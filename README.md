@@ -16,11 +16,11 @@ Then run the tool as `./musicbiz` from the project root.
 ## Usage
 
 ```
-./musicbiz import /Volumes/R16/PROJ003 [--name skylark]
+./musicbiz import /Volumes/R16/PROJ003 [--name skylark] [--open]
 ```
 Finds the songs, recognises the band from them (or pass `--band "Jacks and Aces"`), and
 creates `sessions/<band>/<YYYY-MM-DD-name>/…RPP` from the band's template, with one
-region per song. The date is one written in the folder name, else when it was recorded.
+region per song (`--open` opens it in REAPER when it's done). The date is one written in the folder name, else when it was recorded.
 The name is `--name`, or the project name set on the R16, or the folder name if you
 renamed it (minus `PROJnnn` and the date); with none of those, the session is just the date.
 
