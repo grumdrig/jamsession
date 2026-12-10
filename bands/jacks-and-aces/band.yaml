@@ -1,0 +1,55 @@
+# Band profile. channel = R16 input (MONO-NNN.WAV); roles drive song detection
+# (see detection.roles in config.yaml). Track names here must match the
+# track names in template.RPP; `musicbiz save-template` keeps them in sync.
+name: Jacks and Aces
+publish_dir: ~/Music/snowmound.com/jaxprax
+channels:
+- channel: 0
+  name: guitar jackie
+  roles:
+  - guitar
+- channel: 1
+  name: backing vocals
+  roles:
+  - vocals
+- channel: 2
+  name: guitar eric
+  roles:
+  - guitar
+- channel: 3
+  name: bass
+  roles:
+  - bass
+- channel: 4
+  name: vocals
+  roles:
+  - vocals
+- channel: 5
+  name: drums overhead
+  roles:
+  - drums
+- channel: 6
+  name: drums right side
+  roles:
+  - drums
+- channel: 7
+  name: drum kick
+  roles:
+  - drums
+songs:
+  aliases:
+    Ford Tough: Letter to Gibson
+    Circle: Red
+    Glad to Know Ya: Glad to Know You
+    Glad 2 Kno U: Glad to Know You
+    Not Crying 4U: Not Crying For You
+    W n W: Wax and Wane
+    W ampersand W: Wax and Wane
+    alalingua so you shine: So You Shine
+    fafo fast: FAFO
+    wasted reprise: Wasted
+    Sister Enigmatic ford tough shred heavy: Sister Enigmatic
+    Crying: Not Crying For You
+    Crying For You: Not Crying For You
+    Waste Your Love Notion: Waste Your Love
+    Stutter: Waste Your Love

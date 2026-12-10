@@ -1,0 +1,93 @@
+# MusicBiz
+
+Turns Zoom R16 multitrack practice recordings into individually mixed and tagged
+MP3s, one per song, using REAPER for mixing. See [DESIGN.md](DESIGN.md) for background.
+
+## Setup
+
+Requires REAPER, ffmpeg and Python 3.11+.
+
+```
+python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'
+```
+
+Then run the tool as `./musicbiz` from the project root.
+
+## Usage
+
+```
+./musicbiz import /Volumes/R16/PROJ003 [--name skylark]
+```
+Finds the songs, recognises the band from them (or pass `--band "Jacks and Aces"`), and
+creates `sessions/<band>/<YYYY-MM-DD-name>/…RPP` from the band's template, with one
+region per song. The date is when it was recorded. The name is `--name`, or the project
+name set on the R16, or the folder name if you renamed it, or else `practice`.
+
+The recording is copied into the session as lossless FLAC (`audio/`, about 40% of the WAV
+size; each file is checked sample for sample), with the R16's own project files in `r16/`.
+The R16 folder then goes to the Trash; add `--keep-original` to keep it.
+Older sessions that still play WAVs from an R16 folder: `./musicbiz archive <session.RPP>`
+(quit REAPER first) does the same for them. A folder is only trashed once no session uses it.
+
+In REAPER: adjust the region edges, name each region after its song (no numbers),
+tweak the mix, then save and close. Start a region's name with `_` to leave it out of
+the export (the other songs keep their numbers).
+
+```
+./musicbiz render sessions/jacks-and-aces/2026-12-05-practice/2026-12-05-practice.RPP
+```
+Writes `NN Song.mp3` files to the session's `mp3/` folder and prints a `mv` command that
+moves the folder to the band's `publish_dir` (set in its `band.yaml`). Songs played more than once
+get "(take N)". It always renders every region, whatever REAPER's Render dialog is set to,
+and refuses while any name still has a `?` (save the project first, or add `--force`).
+
+```
+./musicbiz save-template <session.RPP>
+```
+Makes this session's tracks and mix the band's default (without its audio, regions or
+automation). Add `--band "New Band"` to
+create a new band from the session.
+
+### Song names
+
+`import` guesses each song's name from the band's song library. A confident guess is
+used as is, a weaker one gets a `?` (e.g. `Red?`), and anything else stays `untitled N`.
+`render` adds the session's named songs to the library. It skips names ending in `?`
+and names starting with `_`, and `(take N)` / `(reprise)` count as the same song.
+
+**`bands/<band>/songs/index.tsv`** lists every recording in the library, one per line,
+with its song name and where it came from. Edit it in any text editor:
+- change the name in the `song` column to rename a recording;
+- set the name to `-` to exclude it (e.g. a jam or noodling). It stays excluded even if
+  the session is rendered again or the folder is seeded again.
+
+Changes apply the next time the library is used. Other names for a whole song
+(`Ford Tough: Letter to Gibson`) go under `songs: aliases:` in the band's `band.yaml`.
+
+```
+./musicbiz songs list --band "Jacks and Aces"      # songs and how many recordings of each
+./musicbiz songs review --band "Jacks and Aces"    # flag recordings that seem mislabelled
+                                                    # (also noted in index.tsv's check column)
+./musicbiz songs seed <folder> --band X            # add old recordings, named from their
+                                                    # filenames (dry run; --apply to store)
+```
+
+A recording made a different way than the band's usual setup gets a matching setup from
+`setups/`. `stereo-mics` (the R16's built-in mics: two tracks panned hard left and right,
+no reverb) is picked automatically when only 2 tracks were recorded. Override with
+`--setup <name>`, or `--setup none`. That session's `save-template` updates the setup,
+not the band.
+
+Other commands: `./musicbiz detect <R16 dir> --band X` (print the songs only),
+`./musicbiz band list`, `./musicbiz band add <name> --from <band>`.
+`./musicbiz <command> -h` shows the options.
+
+## Configuration
+
+- `config.yaml`: export folder, REAPER path, MP3 quality, song-detection settings.
+- `bands/<band>/band.yaml`: the band's display name and which R16 input is which track.
+- `bands/<band>/template.RPP`: the band's REAPER mix, kept up to date by `save-template`.
+- `bands/<band>/songs/`: the band's song library (one small file per known performance).
+- `setups/<setup>/`: alternative recording setups any band can use (`setup.yaml` + `template.RPP`).
+
+Tests: `.venv/bin/pytest`

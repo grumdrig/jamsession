@@ -1,0 +1,20 @@
+[project]
+name = "musicbiz"
+version = "0.1.0"
+description = "Turn Zoom R16 multitrack practice recordings into per-song MP3s via REAPER"
+requires-python = ">=3.11"
+dependencies = ["numpy", "pyyaml", "rpp"]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[project.scripts]
+musicbiz = "musicbiz.cli:main"
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["musicbiz"]
+package-dir = {"" = "src"}

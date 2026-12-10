@@ -1,0 +1,200 @@
+# Every learned performance of this band's songs. Edit the "song" column to
+# rename one, or set it to - to exclude it from guessing (it stays excluded if
+# the same file is seeded again). Aliases in band.yaml still apply on top.
+# `musicbiz songs review` fills in "check" with performances that look
+# mislabelled (they sound more like another song).
+id	song	source	check
+58ca34b1055e7e7e	Ananthem	file:2019-10-09/02 Ananthem.mp3@recordings
+600b0766f2b9c6f6	Ananthem	file:2020-09-27/4 ananthem (inst).mp3@recordings
+dc14c0aa9c2915fb	Ananthem	file:2020-10-31/Ananthem take 1 (inst).mp3@recordings
+323b8c9602220842	Ananthem	file:2020-11-04/Ananthem (take 3).mp3@recordings
+9e4837f1fad89dd6	Ananthem	file:2021-11-04/2. Ananthem.mp3@recordings
+edd72338bea33707	Ananthem	file:2024-11-14/Ananthem 2024-11-14.mp3@recordings
+9fa8406e2a0562d8	Ananthem	file:2025-02-02/Ananthem 2025-02-02.mp3@recordings
+fc0fa41cd7744b05	Ananthem	file:2025-03-16/Ananthem_take_1_2025-03-16.mp3@recordings
+e4fadf8ad6f00cf1	Ananthem	file:2025-03-16/Ananthem_take_2_2025-03-16.mp3@recordings
+87aa4c8cbe78d276	Ananthem	file:2025-04-24 practice flawless/05 Ananthem.mp3@recordings
+3eab1f7e72ed5a8a	Ananthem	file:2025-04-30 practice/06 Ananthem.mp3@recordings
+17dcff5e9e350f8f	Ananthem	file:2025-04-30 practice/19 Ananthem.mp3@recordings
+2ec38228276bef57	Ananthem	file:2025-05-15 pre-skylark practice/02 Ananthem.mp3@recordings
+c353715dac7b1f38	Ananthem	file:2025-05-15 pre-skylark practice/13 Ananthem.mp3@recordings
+3c8329f3af2066f2	Ananthem	file:FIRST ROUND/Ananthem.mp3@recordings
+fa844279764fadb9	Ananthem	file:Listening_Party/Ananthem 11212026.mp3@recordings
+25b0234a025ca2da	Ananthem	file:ROUND 2/Ananthem MIX 06192026.mp3@recordings
+f83190b9a1451538	Ananthem	file:Round 3 08302026/Ananthem MIX 08302026.mp3@recordings
+44b533ef95a032ad	Ananthem	file:Snocordings/Ananthem 11172025.mp3@recordings
+be791e9ebf67c729	Ananthem	file:Snocordings/Ananthem 11182025 no edits.mp3@recordings
+d85d1b5e94526314	Ananthem	file:Snocordings/Ananthem DEMO 105BPM.mp3@recordings
+6c2b50baf5b640b0	Black Bar	file:2025-04-24 practice flawless/02 Black Bar.mp3@recordings
+2737a3a73eab3625	Black Bar	file:2025-04-24 practice flawless/03 Black Bar.mp3@recordings
+f86ed7ae58960cc6	Black Bar	file:2025-04-24 practice flawless/13 Black Bar.mp3@recordings
+ca85a7c2227271e3	Black Bar	file:2025-04-24 practice flawless/16 Black Bar.mp3@recordings
+e9bdb819be2ed0ad	Black Bar	file:2025-04-24 practice flawless/17 Black Bar silent break edition.mp3@recordings
+b9fcac034b2bc0cd	Black Bar	file:2025-04-24 practice flawless/18 Black Bar.mp3@recordings
+9aa9cea4bc00c96d	Black Bar	file:2025-04-26 no keys/15 Black Bar.mp3@recordings
+75abb96ae1def802	Black Bar	file:2025-04-30 practice/01 Black Bar.mp3@recordings
+b57ae07f6489f9b9	Black Bar	file:2025-04-30 practice/02 Black Bar.mp3@recordings
+28138d13e5eb1e91	Black Bar	file:2025-04-30 practice/16 Black Bar.mp3@recordings
+7ca6aa3cce4c6bcb	Black Bar	file:2025-04-30 practice/17 Black Bar.mp3@recordings
+11d8a367c1a466a3	Black Bar	file:2025-05-10 speedrun/15 Black Bar.mp3@recordings
+762bd2c7eaa99a51	Black Bar	file:2025-05-15 pre-skylark practice/10 Black Bar.mp3@recordings
+a0ccea6e74112d05	Black Bar	file:2025-05-15 pre-skylark practice/21 Black Bar.mp3@recordings
+b7191a54cb370515	Black Bar	file:FIRST ROUND/Black Bar MIX 05252026.mp3@recordings
+f2df6da111709a24	Black Bar	file:Listening_Party/Black Bar 11212026.mp3@recordings
+129928a076aaa76c	Black Bar	file:ROUND 2/Black Bar MIX 06192026.mp3@recordings
+ca184621b8a31991	Black Bar	file:Round 3 08302026/Black Bar MIX 08302026.mp3@recordings
+2ec546f2afff5fef	Black Bar	file:Snocordings/Black Bar DEMO 138BPM.mp3@recordings
+81a345932e9cb1c7	Chill Knife	file:2020-09-27/1 chill knife (inst, terrible).mp3@recordings
+c409c8134a4b9923	Chill Knife	file:2020-10-31/Chill Knife (take 3 inst).mp3@recordings
+5dd3fe18ff3debf9	Chill Knife	file:2020-11-04/Chill Knife (take 1).mp3@recordings
+ab1ca773cf62bc2a	Chill Knife	file:2021-11-04/5. Chill Knife.mp3@recordings
+c544126c45fb9191	Chill Knife	file:2024-11-14/Chill Knife 2024-11-14.mp3@recordings
+824f1af67b33634c	Chill Knife	file:2025-03-16/Chill_Knife_2025-03-16.mp3@recordings
+dda99797f959042e	Chill Knife	file:2025-04-24 practice flawless/06 Chill Knife.mp3@recordings
+93905058d75b3143	Chill Knife	file:2025-05-15 pre-skylark practice/05 Chill Knife.mp3@recordings
+ba849c14f5949209	Chill Knife	file:2025-05-15 pre-skylark practice/16 Chill Knife.mp3@recordings
+799c128b09064ad3	Chill Knife	file:2025-09-06/Chill Knife.mp3@recordings
+f5952c0405ff4864	Chill Knife	file:FIRST ROUND/Chill Knife MIX 06012026.mp3@recordings
+96b2dfa88257f31b	Chill Knife	file:Listening_Party/Chill Knife 11212026.mp3@recordings
+dc38ee5742961ee2	Chill Knife	file:ROUND 2/Chill Knife MIX 06192026.mp3@recordings
+fe26d10719ff4e87	Chill Knife	file:Round 3 08302026/Chill Knife MIX 08302026.mp3@recordings
+2d657441f410c00e	Chill Knife	file:Snocordings/Chill Knife DEMO 68BPM.mp3@recordings
+1383980c510b9b93	Fifteen Degrees	file:2022-04-25/2022-04-25 15° wip.mp3@recordings	sounds more like O Guardian (0.171 vs 0.203 for Fifteen Degrees)
+a85eb922061c3a00	Fifteen Degrees	file:2024-11-14/Fifteen Degrees 2024-11-14.mp3@recordings	sounds more like Navajo Blanket (0.138 vs 0.203 for Fifteen Degrees)
+8cd9420c500bdb8c	Ghost	file:2024-11-14/Ghost 2024-11-14.mp3@recordings
+8700f59f222fb770	Ghost	file:2025-03-16/Ghost_2025-03-16.mp3@recordings
+d895d74afc358d4f	Ghost	file:2025-04-24 practice flawless/01 Ghost.mp3@recordings
+58e31883ce363728	Ghost	file:2025-04-24 practice flawless/12 Ghost.mp3@recordings
+a8a59c6ea20659da	Ghost	file:2025-04-24 practice flawless/15 Ghost.mp3@recordings
+ecb22b3047a13081	Ghost	file:2025-04-26 no keys/01 Ghost.mp3@recordings
+127d9b7e5dca81c3	Ghost	file:2025-04-26 no keys/14 Ghost w dist.mp3@recordings
+ea36e268e64e5032	Ghost	file:2025-04-30 practice/03 Ghost.mp3@recordings
+9e563cd9fd9cfb4c	Ghost	file:2025-04-30 practice/04 Ghost.mp3@recordings
+9e2fcafe9cc14673	Ghost	file:2025-04-30 practice/15 Ghost.mp3@recordings
+cf2b98370a147034	Ghost	file:2025-05-10 speedrun/14 Ghost.mp3@recordings
+595d9100b4370203	Ghost	file:2025-05-15 pre-skylark practice/09 Ghost.mp3@recordings
+b3913f20ee1ed0da	Ghost	file:2025-05-15 pre-skylark practice/20 Ghost.mp3@recordings
+6e1a87b509ba76df	Ghost	file:FIRST ROUND/Ghost MIX 06012026.mp3@recordings
+b9d9b55e199db13b	Ghost	file:Listening_Party/Ghost 11212026.mp3@recordings
+ecab3894df99c4e3	Ghost	file:ROUND 2/Ghost MIX 06192026.mp3@recordings
+352ca1180ff4cbd8	Ghost	file:Round 3 08302026/Ghost MIX 08302026.mp3@recordings
+ea2550feab8ac28b	Ghost	file:Snocordings/Ghost DEMO 108BPM.mp3@recordings
+1e17c071555ceb52	Heat Death	file:2019-10-09/04 Heat Death.mp3@recordings
+0e9c12034c2c09ac	Heat Death	file:2020-10-31/Heat Death take 2 (inst).mp3@recordings
+102cee5bde46e3ba	Heat Death	file:2020-11-04/Heat Death (take 3).mp3@recordings
+ff3238427ed75247	Heat Death	file:2024-11-14/Heat Death 2024-11-14.mp3@recordings
+50f08f095f529c44	Heat Death	file:2025-03-16/Heat_Death_take_1_2025-03-16.mp3@recordings
+87051e462f0410d2	Heat Death	file:2025-03-16/Heat_Death_take_2_2025-03-16.mp3@recordings
+b5779e29f8bee5af	Heat Death	file:2025-04-24 practice flawless/07 Heat Death.mp3@recordings
+a504638d20725c82	Heat Death	file:2025-04-30 practice/11 Heat Death.mp3@recordings
+a7beacd502a4980a	Heat Death	file:2025-04-30 practice/22 Heat Death.mp3@recordings
+58ed4d6b4341831c	Heat Death	file:2025-05-15 pre-skylark practice/06 Heat Death.mp3@recordings
+cc1911d707e61137	Heat Death	file:2025-05-15 pre-skylark practice/17 Heat Death.mp3@recordings
+ee900423af8ae656	Heat Death	file:FIRST ROUND/Heat Death MIX 06012026.mp3@recordings
+038bcf1d08dff62e	Heat Death	file:Listening_Party/Heat Death 11212026.mp3@recordings
+3112e5e2c9e004f7	Heat Death	file:ROUND 2/Heat Death MIX 06192026.mp3@recordings
+78f70883aca5fa10	Heat Death	file:Round 3 08302026/Heat Death MIX 08302026.mp3@recordings
+2840c2f3596f34c7	Heat Death	file:Snocordings/Heat Death DEMO 50BPM.mp3@recordings
+7c4035cf17cd8e23	Heat Death	file:Snocordings/Heat Death DEMO SUPERSPEED.mp3@recordings	sounds more like O Guardian (0.077 vs 0.111 for Heat Death)
+a951c79e732a7270	Janine	file:2024-11-14/Janine 2024-11-14.mp3@recordings
+1e1651304899c792	Janine	file:2025-03-16/Janine_take_4_2025-03-16.mp3@recordings
+1b6b7a9aea1415fe	Janine	file:2025-04-24 practice flawless/09 Janine.mp3@recordings
+5e5eacf6c1c57059	Janine	file:2025-04-24 practice flawless/10 Janine.mp3@recordings
+ac59ae710c2eea36	Janine	file:2025-04-24 practice flawless/14 Janine.mp3@recordings
+31c0a799397addac	Janine	file:2025-04-26 no keys/17 Janine.mp3@recordings
+380081acc49e6e2e	Janine	file:2025-04-30 practice/13 Janine.mp3@recordings
+445de53bf2fcf2ab	Janine	file:2025-04-30 practice/24 Janine.mp3@recordings
+9ce81ddd76448f38	Janine	file:2025-05-15 pre-skylark practice/08 Janine.mp3@recordings
+3ad397ebc80ddfb0	Janine	file:2025-05-15 pre-skylark practice/19 Janine.mp3@recordings
+386a084532c24d17	Janine	file:FIRST ROUND/Janine MIX 06012026.mp3@recordings
+0b5fcb77b836b187	Janine	file:Listening_Party/Janine 11212026.mp3@recordings
+269d9d4d6c41a193	Janine	file:ROUND 2/Janine MIX 06192026.mp3@recordings
+1217a228368eb577	Janine	file:Round 3 08302026/Janine MIX 08302026.mp3@recordings
+41a1fa2671c19f84	Janine	file:Snocordings/Janine DEMO 75 BPM.mp3@recordings
+5135350fc70d22ed	Janine	file:Snocordings/Janine DEMO SUPERSPEED.mp3@recordings
+aad45c843bfbd74b	Landhammer	file:2020-10-31/Landhammer (inst).mp3@recordings
+fbccd5ea8cce287e	Landhammer	file:2020-11-04/Landhammer.mp3@recordings
+0d6e1fb58822e1d4	Landhammer	file:2024-11-14/Landhammer 2024-11-14.mp3@recordings
+73efa06e36b31cdc	Landhammer	file:2025-03-16/Landhammer_2025-03-16.mp3@recordings
+06692e28fda28296	Landhammer	file:2025-04-24 practice flawless/06 Landhammer.mp3@recordings
+1fe713ca6ecf893e	Landhammer	file:2025-04-26 no keys/16 Landhammer.mp3@recordings
+7cf0a9d45c7dbf3c	Landhammer	file:2025-04-30 practice/07 Landhammer.mp3@recordings
+5d62f91bcc1b21af	Landhammer	file:2025-04-30 practice/20 Landhammer.mp3@recordings
+86466878da7058c1	Landhammer	file:2025-05-10 speedrun/08 Landhammer.mp3@recordings
+e3b4fe7711daf742	Landhammer	file:2025-05-15 pre-skylark practice/03 Landhammer.mp3@recordings
+3c80342beea889fe	Landhammer	file:2025-05-15 pre-skylark practice/14 Landhammer.mp3@recordings
+c05a397edc0c3ff0	Landhammer	file:FIRST ROUND/Landhammer MIX 05252026.mp3@recordings
+95213808f96ad421	Landhammer	file:Listening_Party/Landhammer 11212026.mp3@recordings
+8f49630da344e282	Landhammer	file:ROUND 2/Landhammer MIX 06192026.mp3@recordings
+2e09a802526433c9	Landhammer	file:Round 3 08302026/Landhammer MIX 08302026.mp3@recordings
+825ce2cb8e1b1e6c	Landhammer	file:Snocordings/Landhammer DEMO 122BPM.mp3@recordings
+e0236994d754def2	Navajo Blanket	file:2019-10-09/03 Navajo Blanket.mp3@recordings
+1a661dd768ac6309	Navajo Blanket	file:2020-09-27/5 navaho blanket (inst, stool kicker).mp3@recordings
+2ca30a1fb93c2c29	Navajo Blanket	file:2020-10-31/Navajo Blanket take 3 (inst).mp3@recordings
+f7093778c6eceb46	Navajo Blanket	file:2020-11-04/Navaho Blanket.mp3@recordings
+97aced6362f8c317	Navajo Blanket	file:2024-11-14/Navaho Blanket 2024-11-14.mp3@recordings
+509fadae43fc7278	Navajo Blanket	file:2025-03-16/Navaho_Blanket_2025-03-16.mp3@recordings
+e134fa4d2be30927	Navajo Blanket	file:2025-04-24 practice flawless/11 Navaho Blanket.mp3@recordings
+69554ed67d2341ac	Navajo Blanket	file:2025-04-30 practice/14 Navaho Blanket.mp3@recordings
+4011588b4a52eae2	Navajo Blanket	file:2025-05-10 speedrun/28 Navaho Blanket.mp3@recordings
+ff5f101dd0a339e5	Navajo Blanket	file:2025-05-15 pre-skylark practice/11 Navaho Blanket.mp3@recordings
+9c38ee76d83df90b	Navajo Blanket	file:2025-05-15 pre-skylark practice/22 Navaho Blanket downtempo.mp3@recordings
+279212e1279ba6a5	Navajo Blanket	file:2025-05-15 pre-skylark practice/23 Navaho Blanket uptempo.mp3@recordings
+fccaa77fdb8b7204	Navajo Blanket	file:FIRST ROUND/Navajo Blanket MIX 06012026.mp3@recordings
+0eeee3052e1a3294	Navajo Blanket	file:Listening_Party/Navajo Blanket 11212026.mp3@recordings
+3b3e38ddff6654b3	Navajo Blanket	file:ROUND 2/Navajo Blanket MIX 06192026.mp3@recordings
+05b68d6be93e11ae	Navajo Blanket	file:Round 3 08302026/Navajo Blanket MIX 08302026.mp3@recordings
+286d3ed12b54af57	Navajo Blanket	file:Snocordings/Navajo Blanket DEMO 160BPM.mp3@recordings
+3eac985c7c7fce4b	O Guardian	file:2019-10-09/05 Oh! Guardian.mp3@recordings
+27b7e2a8396afc44	O Guardian	file:2020-09-27/2 o guardian (inst).mp3@recordings
+eddc1439e7ff7c9c	O Guardian	file:2020-10-31/O Guardian (take 2 inst).mp3@recordings
+843a958da9724008	O Guardian	file:2020-11-04/O Guardian.mp3@recordings
+a4926c3c12dbbb2c	O Guardian	file:2021-11-04/4. O Guardian.mp3@recordings
+9f9d3419043a5b1c	O Guardian	file:2024-11-14/O Guardian 2024-11-14.mp3@recordings
+31ed19321033b4bb	O Guardian	file:2025-03-16/O_Guardian_2025-03-16.mp3@recordings
+fa5e14e999ff9708	O Guardian	file:2025-04-24 practice flawless/08 O Guardian.mp3@recordings
+3bb7d0cb1c3da46c	O Guardian	file:2025-04-30 practice/12 O Guardian remaster.mp3@recordings
+48b7537ecc38b8d1	O Guardian	file:2025-04-30 practice/12 O Guardian.mp3@recordings
+de46a9d2e12b583c	O Guardian	file:2025-05-10 speedrun/12 O Guardian.mp3@recordings
+d7b541929a784e2d	O Guardian	file:2025-05-10 speedrun/24 O Guardian.mp3@recordings
+001a938f59d08a24	O Guardian	file:2025-05-15 pre-skylark practice/18 O Guardian.mp3@recordings
+8629ff5bcd3f2a61	O Guardian	file:FIRST ROUND/O Gaurdian MIX 06012026.mp3@recordings
+aa94cb4a18b78e31	O Guardian	file:Listening_Party/O Gaurdian 11212026.mp3@recordings
+5c364b82a4e6d98a	O Guardian	file:Snocordings/O Gaurdian DEMO 138BPM.mp3@recordings
+d89d117b60a752f0	Paranoid	file:2025-04-30 practice/10 Paranoid.mp3@recordings	only performance
+6812d0e6110c93f1	Paranoid	file:2025-09-06/Paranoid.mp3@recordings	only performance
+f0b5e84b10ac6321	Remorse	file:2020-09-27/3 remorse (inst).mp3@recordings
+13805aa75a27073e	Remorse	file:2020-10-31/Remorse (take 2 inst).mp3@recordings
+9771d29c42d4f4bd	Remorse	file:2020-11-04/Remorse.mp3@recordings
+346c74daa341cc27	Remorse	file:2021-11-04/3. Remorse.mp3@recordings
+052d670f6deefe95	Remorse	file:2024-11-14/Remorse 2024-11-14.mp3@recordings
+bd87dcf1f9ea3fc5	Remorse	file:2025-03-16/Remorse_take_1_2025-03-16.mp3@recordings
+f892b8cc443966c7	Remorse	file:2025-03-16/Remorse_take_2_2025-03-16.mp3@recordings
+91f3b3c19200e0b6	Remorse	file:2025-03-16/Remorse_take_3_2025-03-16.mp3@recordings
+d9abab401e055ae9	Remorse	file:2025-04-24 practice flawless/07 Remorse fast edition.mp3@recordings
+c24ed6f7ca64185e	Remorse	file:2025-04-30 practice/08 Remorse.mp3@recordings
+a3586707abd7ea43	Remorse	file:2025-04-30 practice/21 Remorse.mp3@recordings
+5b3ef9a0026d4b18	Remorse	file:2025-05-15 pre-skylark practice/04 Remorse.mp3@recordings
+a79ced3b334e211c	Remorse	file:2025-05-15 pre-skylark practice/15 Remorse.mp3@recordings
+1ffb4c78850f3463	Remorse	file:FIRST ROUND/Remorse MIX 06012026.mp3@recordings
+73397b429948b0d3	Remorse	file:Listening_Party/Remorse 11212026.mp3@recordings
+b2656229dbbd64e2	Remorse	file:ROUND 2/Remorse MIX 06192026.mp3@recordings
+6a4a0c181673450a	Remorse	file:Round 3 08302026/Remorse MIX 08302026.mp3@recordings
+0c464e584ce59225	Remorse	file:Snocordings/Remorse 11022025.mp3@recordings
+65dc1dd52af908e3	-	file:2025-05-10 speedrun/17 Static.mp3@recordings	only performance
+11f317993b50b7bb	Stuck in the Mud	file:2019-10-09/01 Stuck in the Mud.mp3@recordings
+4960d35fae3dd73d	Stuck in the Mud	file:2021-11-04/6. Stuck in the Mud.mp3@recordings
+9cb7fc34e2febebc	Stuck in the Mud	file:2024-11-14/Stuck In the Mud 2024-11-14.mp3@recordings
+f9f78125dfb608aa	-	file:2025-09-06/Waawa.mp3@recordings	only performance
+f489e24294903b81	You Can't Get There From Here	file:2020-10-31/YCGTFH take 2 (inst).mp3@recordings
+c5c0ccac0feb34ef	You Can't Get There From Here	file:2020-11-04/YCGTFH (take 2).mp3@recordings
+bdde24deefb0a134	You Can't Get There From Here	file:2021-11-04/1. YCGTFH (abortive).m4a@recordings
+6b4f67ddb22c6d82	You Can't Get There From Here	file:2024-11-14/YCGTFA 2024-11-14.mp3@recordings
+6e2fb735a39abeca	You Can't Get There From Here	file:2025-03-16/YCGTFH_2025-03-16.mp3@recordings
+4d87eae853b2b4f7	You Can't Get There From Here	file:2025-04-24 practice flawless/04 YCGTFH.mp3@recordings
+8a4abf3b0836e396	You Can't Get There From Here	file:2025-04-30 practice/05 YCGTFH.mp3@recordings
+af93ae954512371e	You Can't Get There From Here	file:FIRST ROUND/You cant get there from here MIX 06012026.mp3@recordings
+9b56205eef6399f5	You Can't Get There From Here	file:Listening_Party/You cant get there from here 11212026.mp3@recordings
+8bb96bab9e60fe2f	You Can't Get There From Here	file:ROUND 2/You cant get there from here MIX 06192026.mp3@recordings
+87d16b4f6f1c3ec2	You Can't Get There From Here	file:Round 3 08302026/You cant get there from here MIX 08302026.mp3@recordings
+991ffbf592f3a06f	You Can't Get There From Here	file:Snocordings/You cant get there from here DEMO 149BPM.mp3@recordings

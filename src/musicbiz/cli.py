@@ -1,0 +1,718 @@
+"""musicbiz command line."""
+from __future__ import annotations
+
+import argparse
+import csv
+import datetime as dt
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import numpy as np
+import yaml
+
+from . import audio, reaper, songs as songlib
+from .config import (BANDS_DIR, SETUPS_DIR, Settings, band_exists, list_bands, list_setups, load_settings,
+                     parse_map, setup_exists, slugify, write_band)
+from .detect import DetectParams, Song, find_songs, fmt_time
+from .envelope import rms_envelope_db
+from .r16 import R16Project, load_project
+
+SESSION_META = "musicbiz.yaml"
+AUDIO_EXTS = {".wav", ".mp3", ".flac", ".aif", ".aiff"}
+
+
+def die(msg: str) -> None:
+    print(f"error: {msg}", file=sys.stderr)
+    sys.exit(1)
+
+
+# --- detection ------------------------------------------------------------
+
+def detect_songs(proj: R16Project, settings: Settings) -> list[Song]:
+    det = settings.detection
+    roles = set(det.pop("roles", None) or [])
+    params = DetectParams.from_dict(det)
+    chans = [c.channel for c in settings.channels
+             if set(c.roles) & roles and c.channel in proj.tracks]
+    if not chans:
+        print(f"warning: no tracks with roles {sorted(roles)}; using all tracks", file=sys.stderr)
+        chans = sorted(proj.tracks)
+    all_envs = {c: rms_envelope_db(w, params.window_s) for c, w in proj.tracks.items()}
+    envs = np.stack([all_envs[c] for c in chans])
+    return find_songs(envs, params, proj.duration, np.stack(list(all_envs.values())))
+
+
+def apply_setlist(songs: list[Song], setlist: Path) -> None:
+    names = [l.strip() for l in setlist.read_text().splitlines()
+             if l.strip() and not l.lstrip().startswith("#")]
+    if len(names) != len(songs):
+        print(f"warning: setlist has {len(names)} names but {len(songs)} songs were "
+              "detected; names are assigned in order, check them in REAPER", file=sys.stderr)
+    for i, (s, n) in enumerate(zip(songs, names), 1):
+        s.name = n
+
+
+def print_songs(songs: list[Song]) -> None:
+    print(f"{len(songs)} songs:")
+    for s in songs:
+        print(f"  {s.name:24s} {fmt_time(s.start)} - {fmt_time(s.end)}  ({fmt_time(s.length).strip()})")
+
+
+def song_library(settings: Settings) -> songlib.SongLibrary:
+    cfg = settings.raw.get("songs") or {}
+    return songlib.SongLibrary(settings.band_dir / "songs", songlib.NameRules.from_settings(cfg),
+                               cfg.get("matching"))
+
+
+def guess_names(proj: R16Project, settings: Settings, songs: list[Song],
+                quiet: bool = False) -> list[songlib.Guess]:
+    """Name detected songs from the band's song library, where it's sure enough."""
+    lib = song_library(settings)
+    if not lib.songs():
+        return []
+    wavs = [proj.tracks[c.channel] for c in settings.channels if c.channel in proj.tracks]
+    if not quiet:
+        print(f"matching against {sum(lib.songs().values())} known performances of "
+              f"{len(lib.songs())} songs ...")
+    guesses = []
+    for s in songs:
+        g = lib.guess(songlib.region_chroma(wavs, s.start, s.end))
+        s.name = g.region_name(s.name)
+        guesses.append(g)
+    return guesses
+
+
+def band_and_songs(a, proj: R16Project) -> tuple[Settings, list[Song]]:
+    """Settings and detected (and named) songs. Without --band, try every band
+    that has a song library and pick the one whose songs are recognised."""
+    setup, overrides = choose_setup(proj, a.setup), parse_map(a.map)
+    guess = not a.no_guess
+    if a.band:
+        settings = load_settings(a.band, overrides, setup=setup)
+        songs = detect_songs(proj, settings)
+        if guess and not a.setlist:
+            guess_names(proj, settings, songs)
+    else:
+        if not guess:
+            die("--no-guess needs --band (the band is recognised from its songs)")
+        tried = []
+        for band in list_bands():
+            settings = load_settings(band, overrides, setup=setup)
+            if not song_library(settings).songs():
+                continue
+            print(f"listening for {settings.display_name} songs ...")
+            songs = detect_songs(proj, settings)
+            guesses = guess_names(proj, settings, songs, quiet=True)
+            confident = sum(g.level == "confident" for g in guesses)
+            tried.append((confident, settings, songs))
+        if not tried:
+            die(f"no band has a song library yet; use --band ({', '.join(list_bands())})")
+        tried.sort(key=lambda t: -t[0])
+        best, runner_up = tried[0][0], (tried[1][0] if len(tried) > 1 else 0)
+        summary = ", ".join(f"{s.display_name}: {n}" for n, s, _ in tried)
+        if best < 2 or best < 2 * runner_up:
+            die(f"can't tell which band this is (songs recognised: {summary}); use --band")
+        _, settings, songs = tried[0]
+        print(f"band: {settings.display_name} (songs recognised: {summary})")
+    if a.setlist:
+        apply_setlist(songs, a.setlist)
+    return settings, songs
+
+
+def write_songs_csv(songs: list[Song], path: Path) -> None:
+    with open(path, "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["name", "start_s", "end_s"])
+        for s in songs:
+            w.writerow([s.name, f"{s.start:.2f}", f"{s.end:.2f}"])
+
+
+# --- commands ---------------------------------------------------------------
+
+def cmd_detect(a) -> None:
+    proj = load_project(a.r16_dir)
+    print(f"{proj.root} ({proj.name}): {len(proj.tracks)} tracks, {fmt_time(proj.duration).strip()}")
+    settings, songs = band_and_songs(a, proj)
+    print_songs(songs)
+
+
+def _ensure_template(settings: Settings) -> reaper.Element:
+    if not settings.template_path.exists():
+        print(f"no template for {settings.profile_label} yet; creating {settings.template_path}")
+        reaper.save(reaper.bootstrap_template(settings.channels), settings.template_path)
+    return reaper.load(settings.template_path)
+
+
+def default_session_name(proj: R16Project, label: str | None = None) -> str:
+    """YYYY-MM-DD-<name>: the recording date of the WAVs, then --name, else a
+    name set on the R16 itself (anything but its default PRJnnn), else a folder
+    name you've given it (anything but PROJnnn), else "practice". A name that
+    already starts with a date is used as is."""
+    if label and re.match(r"\d{4}-\d{2}-\d{2}", label):
+        return label
+    mtime = min(w.path.stat().st_mtime for w in proj.tracks.values())
+    date = dt.date.fromtimestamp(mtime).isoformat()
+    if label:
+        pass
+    elif proj.name and not re.fullmatch(r"PRJ\d+", proj.name, re.IGNORECASE) \
+            and proj.name != proj.root.name:
+        label = proj.name
+    elif not re.fullmatch(r"PROJ\d+[a-z]?", proj.root.name, re.IGNORECASE):
+        label = proj.root.name
+    else:
+        label = "practice"
+    return label if label.startswith(date) else f"{date}-{label}"
+
+
+def choose_setup(proj: R16Project, requested: str | None) -> str | None:
+    """--setup wins ("none" = the band's usual setup); otherwise the first
+    setup whose use_when matches this recording (e.g. track_count: 2)."""
+    if requested:
+        return None if requested.lower() == "none" else requested
+    n = len(proj.track_files) or len(proj.tracks)
+    for name in list_setups():
+        rule = (yaml.safe_load((SETUPS_DIR / name / "setup.yaml").read_text()) or {}).get("use_when")
+        if not rule:
+            continue
+        if "track_count" in rule and rule["track_count"] != n:
+            continue
+        if "tracks" in rule and sorted(rule["tracks"]) != sorted(proj.track_files):
+            continue
+        print(f"using setup {name!r} ({n} tracks recorded: "
+              f"{', '.join(map(str, sorted(proj.track_files))) or '?'})")
+        return name
+    return None
+
+
+def cmd_import(a) -> None:
+    proj = load_project(a.r16_dir)
+    print(f"detecting songs in {proj.root} ...")
+    settings, songs = band_and_songs(a, proj)
+    name = default_session_name(proj, a.name)
+    session_dir = settings.path("sessions_dir") / settings.band / name
+    rpp_path = session_dir / f"{name}.RPP"
+    if rpp_path.exists() and not a.force:
+        die(f"{rpp_path} already exists (use --force to overwrite it and lose edits made in REAPER)")
+
+    unmapped = sorted(set(proj.tracks) - {c.channel for c in settings.channels})
+    if unmapped:
+        print(f"warning: R16 tracks {unmapped} are not in the channel map of "
+              f"{settings.profile_label}; skipped (add them to {settings.profile_file.name} "
+              "or use --map NNN=name)", file=sys.stderr)
+
+    print_songs(songs)
+
+    session_dir.mkdir(parents=True, exist_ok=True)
+    flacs = audio.convert_recording(proj.root, session_dir)
+    sources = []
+    for ch in settings.channels:
+        wav = proj.tracks.get(ch.channel)
+        if wav is None:
+            continue
+        sources.append(reaper.TrackSource(ch, flacs[wav.path.resolve()], wav.duration))
+
+    template = _ensure_template(settings)
+    project, warnings = reaper.build_session(template, sources, songs, session_dir / "render")
+    for w in warnings:
+        print(f"warning: {w}", file=sys.stderr)
+    reaper.save(project, rpp_path)
+    write_songs_csv(songs, session_dir / "songs.csv")
+    meta = {"band": settings.band, **({"setup": settings.setup} if settings.setup else {}),
+            "session": name, "source": str(proj.root),
+            "r16_project": proj.name, "audio": audio.AUDIO_DIR,
+            "created": dt.datetime.now().isoformat(timespec="seconds")}
+    (session_dir / SESSION_META).write_text(yaml.safe_dump(meta, sort_keys=False))
+    print(f"\nwrote {rpp_path}")
+    bus = reaper.find_track(project, reaper.REVERB_BUS)
+    mute = reaper.get_line(bus, "MUTESOLO") if bus is not None else None
+    if mute and mute[1:2] == ["1"] \
+            and not any(isinstance(c, reaper.Element) and c.tag == "FXCHAIN" for c in bus.children):
+        print("note: the Reverb bus is muted and has no plugin. In REAPER, add a reverb "
+              "(e.g. ReaVerbate) to it, unmute it, then run `musicbiz save-template` "
+              "so future sessions get it.")
+    if not a.keep_original:
+        audio.trash_recording(proj.root, settings.path("sessions_dir"))
+    if a.open:
+        subprocess.run(["open", str(rpp_path)], check=False)
+    else:
+        print(f'open it with:  open "{rpp_path}"')
+
+
+def reaper_running() -> bool:
+    return subprocess.run(["pgrep", "-x", "REAPER"], capture_output=True).returncode == 0
+
+
+def cmd_archive(a) -> None:
+    """Move an older session's audio into its folder as FLAC, then trash the R16 folder."""
+    rpp_path = a.project.expanduser().resolve()
+    session_dir = rpp_path.parent
+    meta = _session_meta(rpp_path)
+    settings = load_settings(a.band or meta.get("band"), setup=meta.get("setup"))
+    if reaper_running():
+        die("quit REAPER first (saving this project there afterwards would undo the change)")
+    project = reaper.load(rpp_path)
+    wavs = [p for p in audio.media_paths(rpp_path) if p.suffix.lower() == ".wav"]
+    roots = {p.parent.parent for p in wavs if p.parent.name.upper() == "AUDIO"}
+    if wavs and (len(roots) != 1 or not all(p.is_relative_to(next(iter(roots))) for p in wavs)):
+        die("expected the project's WAVs to all come from one R16 folder (<folder>/AUDIO/...)")
+    if wavs:
+        root = roots.pop()
+        if not root.is_dir():
+            die(f"{root} is missing")
+        flacs = audio.convert_recording(root, session_dir)
+        missing = [p for p in wavs if p not in flacs]
+        if missing:
+            die(f"not converted: {', '.join(map(str, missing))}")
+        backup = session_dir / "Backups" / f"{rpp_path.stem}-before-archive.rpp-bak"
+        backup.parent.mkdir(exist_ok=True)
+        shutil.copy2(rpp_path, backup)
+        n = audio.repoint(project, flacs, session_dir)
+        reaper.save(project, rpp_path)
+        meta.pop("copied_audio", None)
+        meta.update(audio=audio.AUDIO_DIR, archived=dt.datetime.now().isoformat(timespec="seconds"))
+        (session_dir / SESSION_META).write_text(yaml.safe_dump(meta, sort_keys=False))
+        print(f"{rpp_path.name} now plays {n} FLAC files from {session_dir / audio.AUDIO_DIR}")
+    else:
+        root = Path(meta["source"]) if meta.get("source") else None
+        print("this session already plays its own FLAC files")
+    if root and root.is_dir() and not a.keep_original:
+        audio.trash_recording(root, settings.path("sessions_dir"))
+
+
+def _session_meta(rpp_path: Path) -> dict:
+    p = rpp_path.parent / SESSION_META
+    return yaml.safe_load(p.read_text()) if p.exists() else {}
+
+
+def cmd_render(a) -> None:
+    rpp_path = a.project.expanduser().resolve()
+    meta = _session_meta(rpp_path)
+    settings = load_settings(a.band or meta.get("band"), setup=meta.get("setup"))
+    session = str(meta.get("session") or rpp_path.stem)
+    project = reaper.load(rpp_path)
+    regions = reaper.read_regions(project)
+    if not regions:
+        die(f"{rpp_path} has no regions")
+    untitled = [r.name for r in regions if not r.name.strip() or r.name.startswith("untitled")]
+    if untitled:
+        print(f"warning: {len(untitled)} regions still unnamed", file=sys.stderr)
+    unsure = [r.name for r in regions if "?" in r.name and not r.name.startswith("_")]
+    if unsure and not a.force:
+        die(f"unconfirmed names: {', '.join(unsure)}\n"
+            "fix them in REAPER (and save), or render anyway with --force")
+    render_dir = rpp_path.parent / "render"
+
+    if not a.skip_reaper:
+        exe = Path(settings.raw["reaper_path"]).expanduser()
+        if not exe.exists():
+            die(f"REAPER not found at {exe} (set reaper_path in config.yaml)")
+        render_dir.mkdir(exist_ok=True)
+        for f in render_dir.iterdir():
+            if f.suffix.lower() in AUDIO_EXTS:
+                f.unlink()
+        # Render a copy whose regions are named by position, so songs played
+        # twice (same name) and REAPER's filename sanitising can't confuse us.
+        tmp = rpp_path.with_name(f".{rpp_path.stem}.render.RPP")
+        numbered = reaper.number_regions(project)
+        reaper.set_line(numbered, "RENDER_FILE", str(render_dir), before="TRACK")
+        reaper.set_line(numbered, "RENDER_PATTERN", "$region", before="TRACK")
+        # Always every region, from the master mix, whatever the project's
+        # render dialog was last set to (e.g. "selected regions").
+        rng = reaper.get_line(numbered, "RENDER_RANGE") or ["RENDER_RANGE", "3", "0", "0", "0", "1000"]
+        reaper.set_line(numbered, "RENDER_RANGE", "3", *rng[2:], before="TRACK")
+        reaper.set_line(numbered, "RENDER_STEMS", "0", before="TRACK")
+        reaper.save(numbered, tmp)
+        print(f"rendering {len(regions)} regions with REAPER ...")
+        try:
+            r = subprocess.run([str(exe), "-nosplash", "-renderproject", str(tmp)],
+                               capture_output=True, text=True, errors="replace")
+            if r.returncode != 0:
+                print(r.stdout[-4000:] + r.stderr[-4000:], file=sys.stderr)
+                die(f"REAPER exited with code {r.returncode}")
+        finally:
+            tmp.unlink(missing_ok=True)
+
+    rendered = {f.stem: f for f in render_dir.glob("*")
+                if f.suffix.lower() in AUDIO_EXTS} if render_dir.exists() else {}
+    if not rendered:
+        die(f"no rendered files in {render_dir}")
+
+    out_dir = rpp_path.parent / "mp3"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    quality = str((settings.raw.get("mp3") or {}).get("quality", 2))
+    artist = settings.display_name
+    titles = song_titles([r.name for r in regions])
+    done, written = [], set()
+    skipped, missing = [], []
+    for n, (region, title) in enumerate(zip(regions, titles), 1):
+        f = rendered.pop(f"{n:03d}", None)
+        if region.name.startswith("_"):
+            # "_name": not exported (but still counts for numbering)
+            skipped.append(region.name)
+            if f is not None:
+                done.append(f)
+            continue
+        if f is None:
+            missing.append(f"{n:02d} {region.name}")
+            continue
+        dest = out_dir / f"{n:02d} {_safe_filename(title)}.mp3"
+        codec = ["-c:a", "copy"] if f.suffix.lower() == ".mp3" else \
+            ["-c:a", "libmp3lame", "-q:a", quality]
+        tags = ["-metadata", f"title={title}", "-metadata", f"artist={artist}",
+                "-metadata", f"album={session}", "-metadata", f"track={n}/{len(regions)}"]
+        subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(f),
+                        "-map_metadata", "-1", *codec, *tags, "-id3v2_version", "3", str(dest)],
+                       check=True)
+        done.append(f)
+        written.add(dest.name)
+        print(f"  {dest.name}")
+    for f in rendered.values():
+        print(f"warning: rendered file {f.name} doesn't match any region; ignored", file=sys.stderr)
+    if not a.keep_render:
+        for f in done:
+            f.unlink()
+    # Remove MP3s left over from an earlier render of this session (e.g. a
+    # region was renamed), so the folder matches the project.
+    if skipped:
+        print(f"  not exported: {', '.join(skipped)}")
+    if len(done) == len(regions):
+        for old in out_dir.glob("*.mp3"):
+            if old.name not in written:
+                old.unlink()
+                print(f"  removed old {old.name}")
+    if missing:
+        die(f"REAPER didn't render: {', '.join(missing)}\n"
+            "old MP3s were left in place and nothing was learned")
+    print(f"done: {len(written)} songs in {out_dir}")
+    publish = settings.raw.get("publish_dir")
+    if publish:
+        dest = Path(publish).expanduser() / session
+        print(f"to publish them:\n  mv {shlex.quote(str(out_dir))} {shlex.quote(str(dest))}"
+              + ("\n  (that folder already exists; mv would put mp3/ inside it)"
+                 if dest.exists() else ""))
+    learn_session(rpp_path, settings, session, project)
+
+
+def learn_session(rpp_path: Path, settings: Settings, session: str,
+                  project: reaper.Element | None = None) -> None:
+    """Add this session's named songs to the band's library (replacing any
+    earlier copy of this session). Unconfirmed names ('Red?', 'untitled 3')
+    and non-songs are skipped."""
+    project = project or reaper.load(rpp_path)
+    files = []
+    for f in reaper.track_files(project):
+        p = Path(f) if Path(f).is_absolute() else rpp_path.parent / f
+        if p.exists():
+            files.append(audio.open_audio(p))
+    if not files:
+        print("warning: can't find the session's audio; songs not learned", file=sys.stderr)
+        return
+    lib = song_library(settings)
+    group = f"session:{settings.band}/{session}"
+    lib.remove_group(group)
+    learned, unsure = [], []
+    for r in reaper.read_regions(project):
+        if r.name.rstrip().endswith("?"):
+            unsure.append(r.name)
+            continue
+        C = songlib.region_chroma(files, r.start, r.end)
+        if lib.add(r.name, f"{group}@{r.start:.2f}", C, group=group):
+            learned.append(r.name)
+    lib.prune_index()
+    print(f"learned {len(learned)} songs for {settings.display_name!r}"
+          + (f"; skipped unconfirmed {', '.join(unsure)}" if unsure else ""))
+
+
+def cmd_songs_learn(a) -> None:
+    rpp_path = a.project.expanduser().resolve()
+    meta = _session_meta(rpp_path)
+    settings = load_settings(a.band or meta.get("band"), setup=meta.get("setup"))
+    learn_session(rpp_path, settings, str(meta.get("session") or rpp_path.stem))
+
+
+def _known_names(settings: Settings) -> list[str]:
+    """Song names already used in this band's sessions (preferred spellings)."""
+    names = []
+    for rpp in (settings.path("sessions_dir") / settings.band).glob("*/*.RPP"):
+        names += [songlib.base_name(r.name) for r in reaper.read_regions(reaper.load(rpp))]
+    return names
+
+
+def cmd_songs_seed(a) -> None:
+    settings = load_settings(a.band)
+    lib = song_library(settings)
+    root = a.folder.expanduser().resolve()
+    plan = songlib.plan_seed(root, lib.rules, _known_names(settings))
+    by_song: dict[str, list[Path]] = {}
+    skipped = []
+    for p, name in plan:
+        (by_song.setdefault(name, []) if name else skipped).append(p)
+    for name in sorted(by_song, key=str.lower):
+        variants = sorted({songlib.name_from_filename(p) for p in by_song[name]} - {name})
+        extra = f"   (from: {', '.join(variants)})" if variants else ""
+        print(f"  {len(by_song[name]):3d}  {name}{extra}")
+    print(f"\n{len(by_song)} songs from {len(plan) - len(skipped)} files; "
+          f"skipping {len(skipped)}: " + ", ".join(p.name for p in skipped))
+    if not a.apply:
+        print("\nnothing stored (dry run). Add aliases under songs: in "
+              f"{settings.profile_file} to fix names, then re-run with --apply. "
+              "Afterwards, exclude non-songs by setting their name to - in "
+              "songs/index.tsv.")
+        return
+    added = 0
+    for i, (p, name) in enumerate(plan, 1):
+        if not name:
+            continue
+        source = f"file:{p.relative_to(root)}@{root.name}"
+        if lib.has_source(source):
+            continue
+        try:
+            C = songlib.soundprint.chroma(songlib.soundprint.decode_file(p))
+        except subprocess.CalledProcessError:
+            print(f"warning: can't decode {p}", file=sys.stderr)
+            continue
+        added += lib.add(name, source, C, group=f"seed:{root}")
+        if i % 25 == 0:
+            print(f"  {i}/{len(plan)} ...", flush=True)
+    print(f"added {added} performances; library now has {len(lib.songs())} songs")
+
+
+def cmd_songs_review(a) -> None:
+    settings = load_settings(a.band)
+    lib = song_library(settings)
+    lib.ensure_index()
+    print(f"comparing {sum(lib.songs().values())} performances with each other ...")
+    flagged = lib.review()
+    for e, song, note in sorted(flagged, key=lambda f: f[1].lower()):
+        print(f"  {song:24s} {note}\n      {e.source}")
+    print(f"\n{len(flagged)} performances look mislabelled. Edit {lib.index_path}:\n"
+          "change the song column to rename, or set it to - to exclude.")
+
+
+def cmd_songs_list(a) -> None:
+    settings = load_settings(a.band)
+    counts = song_library(settings).songs()
+    for name, n in sorted(counts.items(), key=lambda kv: kv[0].lower()):
+        print(f"  {n:3d}  {name}")
+    print(f"{len(counts)} songs, {sum(counts.values())} performances")
+
+
+def song_titles(names: list[str]) -> list[str]:
+    """Number repeated songs: ["FAFO", "Red", "fafo"] -> ["FAFO (take 1)", "Red", "fafo (take 2)"]."""
+    key = lambda n: " ".join(n.lower().split())
+    counts: dict[str, int] = {}
+    for n in names:
+        counts[key(n)] = counts.get(key(n), 0) + 1
+    seen: dict[str, int] = {}
+    out = []
+    for n in names:
+        k = key(n)
+        if counts[k] > 1:
+            seen[k] = seen.get(k, 0) + 1
+            out.append(f"{n.strip()} (take {seen[k]})")
+        else:
+            out.append(n)
+    return out
+
+
+def _safe_filename(name: str) -> str:
+    return re.sub(r'[/\\:*?"<>|]+', "_", name).strip() or "untitled"
+
+
+def cmd_save_template(a) -> None:
+    rpp_path = a.project.expanduser().resolve()
+    meta = _session_meta(rpp_path)
+    band = a.band or meta.get("band")
+    setup = a.setup or meta.get("setup")
+    if not band:
+        die("which band? use --band")
+    project = reaper.load(rpp_path)
+    channels = reaper.track_channels(project)
+    if not channels:
+        die(f"no track in {rpp_path} plays an R16 MONO-NNN.WAV file")
+    if setup:
+        # A session recorded with a special setup updates that setup, never the band.
+        if not band_exists(band):
+            die(f"unknown band {band!r}")
+        old = load_settings(band, setup=setup) if setup_exists(setup) else None
+        if old is None:
+            print(f"creating new recording setup {slugify(setup)!r}")
+    else:
+        old = load_settings(band) if band_exists(band) else None
+        if old is None:
+            print(f"creating new band profile {band!r} in {BANDS_DIR / slugify(band)}")
+    profile_yaml = write_band(str(band), channels, old, setup=setup)
+    settings = load_settings(band, setup=setup)
+    for c in settings.channels:
+        print(f"  {c.channel:03d} -> {c.name}  (roles: {', '.join(c.roles) or 'none'})")
+    print(f"updated {profile_yaml}")
+
+    dest = settings.template_path
+    if dest.exists():
+        stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+        backup = dest.with_name(f"template.{stamp}.RPP.bak")
+        shutil.copy2(dest, backup)
+        print(f"previous template backed up to {backup.name}")
+    template = reaper.strip_session(project)
+    reaper.save(template, dest)
+    print(f"saved {settings.profile_label} template: "
+          f"{', '.join(reaper.track_name(t) for t in reaper.tracks(template))}")
+
+    if meta and (meta.get("band") != settings.band or meta.get("setup") != settings.setup):
+        meta["band"] = settings.band
+        if settings.setup:
+            meta["setup"] = settings.setup
+        (rpp_path.parent / SESSION_META).write_text(yaml.safe_dump(meta, sort_keys=False))
+        print(f"this session now belongs to band {settings.band!r}"
+              + (f", setup {settings.setup!r}" if settings.setup else ""))
+
+
+def cmd_init_template(a) -> None:
+    settings = load_settings(a.band)
+    if settings.template_path.exists() and not a.force:
+        die(f"{settings.template_path} exists; use --force to replace it with a plain template")
+    reaper.save(reaper.bootstrap_template(settings.channels), settings.template_path)
+    print(f"wrote {settings.template_path}")
+
+
+def cmd_band_add(a) -> None:
+    if band_exists(a.name):
+        die(f"band {a.name!r} already exists")
+    src = load_settings(a.copy_from)
+    channels = {c.channel: c.name for c in src.channels}
+    band_yaml = write_band(a.name, channels, src)
+    settings = load_settings(a.name)
+    reaper.save(reaper.bootstrap_template(src.channels), settings.template_path)
+    print(f"created {band_yaml.parent} with {src.display_name!r}'s channel names; edit "
+          f"{band_yaml}, or set up a session in REAPER and run `musicbiz save-template`")
+
+
+def cmd_bands(a) -> None:
+    for b in list_bands():
+        has = "template" if (BANDS_DIR / b / "template.RPP").exists() else "no template yet"
+        print(f"{b}  ({has})")
+    setups = list_setups()
+    if setups:
+        print("\nrecording setups (import --setup):")
+        for su in setups:
+            print(f"  {su}")
+
+
+# --- argument parsing -------------------------------------------------------
+
+def main(argv: list[str] | None = None) -> None:
+    ap = argparse.ArgumentParser(prog="musicbiz", description=__doc__)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    def band_arg(p):
+        p.add_argument("--band", "-b", help='band, e.g. "Jacks and Aces" or jacks-and-aces (import/detect: '
+                       'default is to recognise it from its songs)')
+
+    def setup_arg(p):
+        p.add_argument("--setup", "-s", help="recording setup from setups/ (e.g. stereo-mics), "
+                       "or 'none' for the band's usual tracks (default: chosen from the "
+                       "recording, see use_when in setup.yaml)")
+
+    def map_arg(p):
+        p.add_argument("--map", action="append", metavar="NNN=name",
+                       help="override a channel's track name for this session (repeatable)")
+
+    p = sub.add_parser("detect", help="print the songs detected in an R16 project folder")
+    p.add_argument("r16_dir", type=Path)
+    band_arg(p); setup_arg(p); map_arg(p)
+    p.add_argument("--setlist", type=Path, help="text file of song names, one per line, in order")
+    p.add_argument("--no-guess", action="store_true",
+                   help="don't guess song names from the band's song library")
+    p.set_defaults(func=cmd_detect)
+
+    p = sub.add_parser("import", help="create a REAPER session from an R16 project folder")
+    p.add_argument("r16_dir", type=Path)
+    band_arg(p); setup_arg(p); map_arg(p)
+    p.add_argument("--name", help="session name, after the recording date: --name skylark gives "
+                   "YYYY-MM-DD-skylark (default: the name set on the R16, else the folder "
+                   "name, else 'practice'). Also the MP3 album name.")
+    p.add_argument("--setlist", type=Path, help="text file of song names, one per line, in order")
+    p.add_argument("--no-guess", action="store_true",
+                   help="don't guess song names from the band's song library")
+    p.add_argument("--keep-original", action="store_true",
+                   help="don't move the R16 folder to the Trash after converting it")
+    p.add_argument("--force", action="store_true", help="overwrite an existing session project")
+    p.add_argument("--open", action="store_true", help="open the project in REAPER afterwards")
+    p.set_defaults(func=cmd_import)
+
+    p = sub.add_parser("archive", help="copy a session's audio into its folder as FLAC "
+                       "and move the R16 folder to the Trash")
+    p.add_argument("project", type=Path)
+    band_arg(p)
+    p.add_argument("--keep-original", action="store_true",
+                   help="convert, but don't move the R16 folder to the Trash")
+    p.set_defaults(func=cmd_archive)
+
+    p = sub.add_parser("render", help="render every region to a tagged MP3")
+    p.add_argument("project", type=Path)
+    band_arg(p)
+    p.add_argument("--skip-reaper", action="store_true",
+                   help="don't run REAPER; just convert files already in the render folder")
+    p.add_argument("--keep-render", action="store_true",
+                   help="keep REAPER's intermediate files in the render folder")
+    p.add_argument("--force", action="store_true",
+                   help="render even if some region names still contain '?'")
+    p.set_defaults(func=cmd_render)
+
+    p = sub.add_parser("save-template", help="make this session's tracks and mix the default "
+                       "for its band, or its setup if it has one (creates either if needed)")
+    p.add_argument("project", type=Path)
+    band_arg(p); setup_arg(p)
+    p.set_defaults(func=cmd_save_template)
+
+    p = sub.add_parser("init-template", help="write a plain starting template for a band")
+    band_arg(p)
+    p.add_argument("--force", action="store_true")
+    p.set_defaults(func=cmd_init_template)
+
+    p = sub.add_parser("songs", help="the band's song library, used to guess song names")
+    ssub = p.add_subparsers(dest="songs_cmd", required=True)
+    q = ssub.add_parser("list", help="list known songs")
+    band_arg(q)
+    q.set_defaults(func=cmd_songs_list)
+    q = ssub.add_parser("review", help="flag performances that look mislabelled, in the "
+                        "editable list bands/<band>/songs/index.tsv")
+    band_arg(q)
+    q.set_defaults(func=cmd_songs_review)
+    q = ssub.add_parser("learn", help="learn the named songs in a session "
+                        "(render does this automatically)")
+    q.add_argument("project", type=Path)
+    band_arg(q)
+    q.set_defaults(func=cmd_songs_learn)
+    q = ssub.add_parser("seed", help="learn songs from a folder of older recordings "
+                        "(song names come from filenames)")
+    q.add_argument("folder", type=Path)
+    band_arg(q)
+    q.add_argument("--apply", action="store_true",
+                   help="actually store them (default: just show the names it would use)")
+    q.set_defaults(func=cmd_songs_seed)
+
+    p = sub.add_parser("band", help="manage band profiles")
+    bsub = p.add_subparsers(dest="band_cmd", required=True)
+    q = bsub.add_parser("add", help="create a new band profile")
+    q.add_argument("name")
+    q.add_argument("--from", dest="copy_from", required=True, help="band to copy channel names from")
+    q.set_defaults(func=cmd_band_add)
+    q = bsub.add_parser("list", help="list band profiles")
+    q.set_defaults(func=cmd_bands)
+
+    a = ap.parse_args(argv)
+    try:
+        a.func(a)
+    except (FileNotFoundError, ValueError) as e:
+        die(str(e))
+    except subprocess.CalledProcessError as e:
+        die(f"{e.cmd[0]} failed with exit code {e.returncode}")
+
+
+if __name__ == "__main__":
+    main()

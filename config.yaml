@@ -1,0 +1,46 @@
+# Global MusicBiz settings. A band's bands/<band>/band.yaml can override
+# any of these (dicts are merged key by key).
+
+# There is no default band on purpose: pass --band to `import`. Later commands
+# read the band from the session's musicbiz.yaml.
+
+# Where generated REAPER sessions go (relative to this file, or absolute).
+sessions_dir: sessions
+
+# render writes MP3s to <session folder>/mp3/. If a band.yaml sets
+# publish_dir, render also prints a mv command to move them there.
+
+reaper_path: /Applications/REAPER.app/Contents/MacOS/REAPER
+
+mp3:
+  quality: 2          # LAME VBR quality (0 best .. 9 smallest); ~190 kbps
+
+detection:
+  # Track roles whose activity defines "a song is playing".
+  roles: [drums, bass]
+  window_s: 0.5
+  playing_percentile: 75
+  active_db: 12.0
+  smooth_s: 4.0
+  min_active_fraction: 0.5
+  merge_gap_s: 8.0
+  min_song_s: 45.0
+  pad_before_s: 2.0
+  pad_after_s: 3.0
+  # Extend songs to drum-less intros/endings while the overall sound stays
+  # dense (extend_density of each extend_window_s within extend_db of the
+  # playing level). Choppy talking doesn't count. extend_max_s: 0 = off.
+  extend_db: 14.0
+  extend_window_s: 4.0
+  extend_density: 0.8
+  extend_max_s: 60.0
+
+# Song library (guessing song names on import). A band.yaml can add aliases,
+# e.g. songs: {aliases: {Ford Tough: Letter to Gibson}}. To exclude a recording
+# that isn't a song, set its name to - in bands/<band>/songs/index.tsv.
+songs:
+  matching:
+    confident_margin: 0.012    # guess used as-is (about 9 in 10 right at 0.012-0.02)
+    confident_max_cost: 0.11
+    maybe_margin: 0.005        # guess shown as "Name?"
+    maybe_max_cost: 0.13

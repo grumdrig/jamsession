@@ -1,0 +1,22 @@
+# Recording setup (use with import --setup). The R16's built-in stereo mics:
+# input 0 is left, input 1 is right. No reverb bus.
+# Any band can use it: the band supplies the name; this supplies the tracks.
+name: stereo-mics
+# Chosen automatically for recordings with exactly 2 tracks (the built-in mics
+# were on R16 tracks 7-8 for JPSLOWER). `import --setup none` overrides.
+use_when:
+  track_count: 2
+channels:
+  - {channel: 0, name: mic L, roles: [room], pan: -1}
+  - {channel: 1, name: mic R, roles: [room], pan: 1}
+
+detection:
+  # Room mics hear the talking between songs too, so a track must be closer
+  # to its playing level to count as active.
+  roles: [room]
+  active_db: 8
+  # Intros without drums are much quieter than the full band on room mics,
+  # so extend songs further (tuned on JPSLOWER's corrected regions).
+  extend_db: 18
+  extend_window_s: 4
+  extend_density: 0.7
