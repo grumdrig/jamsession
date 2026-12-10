@@ -22,7 +22,7 @@ from .envelope import rms_envelope_db
 from .r16 import R16Project, load_project
 
 SESSION_META = "musicbiz.yaml"
-AUDIO_EXTS = {".wav", ".mp3", ".flac", ".aif", ".aiff"}
+AUDIO_EXTS = {".wav", ".mp3", ".flac", ".aif", ".aiff", ".m4a"}
 
 
 def die(msg: str) -> None:
@@ -154,8 +154,7 @@ def default_session_name(proj: R16Project, label: str | None = None) -> str:
     already starts with a date is used as is."""
     if label and re.match(r"\d{4}-\d{2}-\d{2}", label):
         return label
-    mtime = min(w.path.stat().st_mtime for w in proj.tracks.values())
-    date = dt.date.fromtimestamp(mtime).isoformat()
+    date = dt.date.fromtimestamp(proj.recorded).isoformat()
     if label:
         pass
     elif proj.name and not re.fullmatch(r"PRJ\d+", proj.name, re.IGNORECASE) \
@@ -213,7 +212,7 @@ def cmd_import(a) -> None:
         wav = proj.tracks.get(ch.channel)
         if wav is None:
             continue
-        sources.append(reaper.TrackSource(ch, flacs[wav.path.resolve()], wav.duration))
+        sources.append(reaper.TrackSource(ch, flacs[proj.files[ch.channel].resolve()], wav.duration))
 
     template = _ensure_template(settings)
     project, warnings = reaper.build_session(template, sources, songs, session_dir / "render")

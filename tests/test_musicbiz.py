@@ -424,3 +424,37 @@ def test_session_meta_keeps_notes(tmp_path):
     assert text == ("band: jacks-and-aces\nsession: s\naudio: audio\ncreated: '2026-12-09T22:20:01'\n"
                     "# my comment\nnotes: |\n  Drums too loud.\n  setup: not a key\n")
     assert yaml.safe_load(text)["notes"] == "Drums too loud.\nsetup: not a key\n"
+
+
+def test_import_of_compressed_tracks(r16_dir, tmp_path):
+    """Recordings later squeezed to m4a: decoded for detection and to FLAC."""
+    import os
+    from musicbiz import audio
+    for wav in sorted((r16_dir / "AUDIO").glob("*.WAV")):
+        subprocess.run(["ffmpeg", "-v", "error", "-i", str(wav), "-c:a", "aac", "-b:a", "64k",
+                        str(wav.with_suffix(".m4a"))], check=True)
+        wav.unlink()
+    prj = r16_dir / "PRJDATA.ZDT"
+    prj.write_bytes(b"ZOOM R-16 PROJECT DATA".ljust(0x600, b"\0"))
+    os.utime(prj, (1_700_000_000, 1_700_000_000))
+    proj = load_project(r16_dir)
+    assert sorted(proj.files) == [0, 1, 2] and proj.files[0].name == "MONO-000.m4a"
+    assert proj.recorded == 1_700_000_000           # the R16's date, not the m4a's
+    assert abs(proj.tracks[0].duration - sum(s for s, _ in LAYOUT)) < 0.2
+    p = DetectParams()
+    envs = np.stack([rms_envelope_db(w, p.window_s) for w in proj.tracks.values()])
+    songs = find_songs(envs, p, proj.duration)
+    assert songs[0].start == pytest.approx(30 - p.pad_before_s, abs=2.5) and len(songs) == 2
+
+    session = tmp_path / "s"
+    copies = audio.convert_recording(r16_dir, session)
+    assert copies[proj.files[1].resolve()] == Path("audio/MONO-001.flac")
+    flac = audio.open_audio(session / "audio" / "MONO-001.flac")
+    assert np.array_equal(flac.segment(SR * 40, SR * 41), proj.tracks[1].segment(SR * 40, SR * 41))
+    srcs = [reaper.TrackSource(ch, copies[proj.files[ch.channel].resolve()], 10) for ch in CHANNELS]
+    proj_rpp, _ = reaper.build_session(reaper.bootstrap_template(CHANNELS), srcs, [], session / "render")
+    assert "<SOURCE FLAC\n" in reaper.rpp.dumps(proj_rpp).replace("\r", "")
+    assert reaper.track_channels(proj_rpp) == {0: "keys", 1: "d side", 2: "bass"}
+    m4a = audio.open_audio(proj.files[0])      # reading m4a directly works too
+    assert m4a.sample_rate == SR and abs(m4a.duration - proj.tracks[0].duration) < 0.1
+    assert len(m4a.segment(SR * 40, SR * 41)) == SR

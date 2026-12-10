@@ -129,7 +129,9 @@ class TrackSource:
     length: float
 
 
-_SOURCE_TYPES = {".flac": "FLAC", ".mp3": "MP3", ".ogg": "VORBIS", ".opus": "OPUS"}
+# m4a/AAC plays through REAPER's video decoder (that's what REAPER itself writes)
+_SOURCE_TYPES = {".flac": "FLAC", ".mp3": "MP3", ".ogg": "VORBIS", ".opus": "OPUS",
+                 ".m4a": "VIDEO", ".mp4": "VIDEO", ".aac": "VIDEO", ".caf": "VIDEO"}
 
 
 def source_type(file) -> str:
@@ -264,7 +266,7 @@ def track_files(project: Element) -> list[str]:
     return out
 
 
-_MONO_RE = re.compile(r"MONO-(\d{3})\.(WAV|FLAC)$", re.IGNORECASE)
+_MONO_RE = re.compile(r"MONO-(\d{3})\.\w+$", re.IGNORECASE)
 
 
 def track_channels(project: Element) -> dict[int, str]:

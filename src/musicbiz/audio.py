@@ -12,14 +12,15 @@ from pathlib import Path
 import numpy as np
 
 from . import reaper
-from .r16 import WavInfo, read_wav_info
+from .r16 import COMPRESSED_EXTS, WavInfo, read_wav_info
 
 AUDIO_DIR = "audio"   # <session>/audio/MONO-000.flac ...
 DEVICE_DIR = "r16"    # <session>/r16/PRJDATA.ZDT ... (the recorder's own small files)
 
 
 @dataclass
-class FlacInfo:
+class EncodedAudio:
+    """A compressed audio file (FLAC, m4a ...), read through ffmpeg."""
     path: Path
     sample_rate: int
     channels: int
@@ -38,33 +39,40 @@ class FlacInfo:
         return np.frombuffer(out.stdout, "<i2")[: max(b - a, 0)]
 
 
-def open_audio(path: Path) -> WavInfo | FlacInfo:
+def open_audio(path: Path) -> WavInfo | EncodedAudio:
     path = Path(path)
-    if path.suffix.lower() != ".flac":
+    if path.suffix.lower() == ".wav":
         return read_wav_info(path)
     out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries",
-                          "stream=sample_rate,channels,duration_ts", "-of", "default=nw=1", str(path)],
-                         capture_output=True, text=True, check=True).stdout
+                          "stream=sample_rate,channels,duration_ts,duration", "-of", "default=nw=1",
+                          str(path)], capture_output=True, text=True, check=True).stdout
     info = dict(line.split("=", 1) for line in out.split())
-    return FlacInfo(path, int(info["sample_rate"]), int(info["channels"]), int(info["duration_ts"]))
+    sr = int(info["sample_rate"])
+    frames = int(info["duration_ts"]) if path.suffix.lower() == ".flac" \
+        else round(float(info["duration"]) * sr)
+    return EncodedAudio(path, sr, int(info["channels"]), frames)
 
 
-def _pcm_md5(path: Path) -> str:
+def _pcm_md5(path: Path, codec: str = "pcm_s32le") -> str:
     """Checksum of the decoded samples (32-bit, so 16- and 24-bit both compare exactly)."""
     return subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-map", "0:a:0",
-                           "-c:a", "pcm_s32le", "-f", "md5", "-"],
+                           "-c:a", codec, "-f", "md5", "-"],
                           capture_output=True, text=True, check=True).stdout.strip()
 
 
 def _to_flac(wav: Path, dest: Path) -> bool:
-    """Encode wav -> dest and check the samples match. False if dest was already good."""
-    want = _pcm_md5(wav)
-    if dest.exists() and _pcm_md5(dest) == want:
+    """Encode wav (or a compressed track, decoded to 16-bit) -> dest and check
+    the samples match. False if dest was already good."""
+    lossy = wav.suffix.lower() != ".wav"
+    codec = "pcm_s16le" if lossy else "pcm_s32le"
+    want = _pcm_md5(wav, codec)
+    if dest.exists() and _pcm_md5(dest, codec) == want:
         return False
     part = dest.with_name(dest.name + ".part")
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(wav), "-map", "0:a:0",
+                    *(["-sample_fmt", "s16"] if lossy else []),
                     "-c:a", "flac", "-compression_level", "8", "-f", "flac", str(part)], check=True)
-    if _pcm_md5(part) != want:
+    if _pcm_md5(part, codec) != want:
         part.unlink()
         raise RuntimeError(f"{dest.name}: FLAC doesn't match {wav} sample for sample")
     part.replace(dest)
@@ -72,9 +80,11 @@ def _to_flac(wav: Path, dest: Path) -> bool:
 
 
 def convert_recording(r16_root: Path, session_dir: Path, log=print) -> dict[Path, Path]:
-    """Copy a whole R16 project folder into the session: every WAV as a verified
-    FLAC in audio/, everything else byte-for-byte in r16/. Returns
-    {original WAV (resolved): FLAC path relative to the session folder}."""
+    """Copy a whole R16 project folder into the session: every track as a
+    verified FLAC in audio/ (tracks that were compressed later, e.g. m4a, are
+    decoded: no further loss, and REAPER renders FLAC reliably), everything else
+    byte-for-byte in r16/. Returns {original track file (resolved): its FLAC,
+    relative to the session folder}."""
     r16_root = Path(r16_root).resolve()
     out = session_dir / AUDIO_DIR
     out.mkdir(parents=True, exist_ok=True)
@@ -82,10 +92,13 @@ def convert_recording(r16_root: Path, session_dir: Path, log=print) -> dict[Path
     wavs, others = [], []
     for p in sorted(r16_root.rglob("*")):
         if p.is_file() and p.suffix.lower() != ".reapeaks":   # REAPER's waveform cache
-            is_audio = p.parent == r16_root / "AUDIO" and p.suffix.lower() == ".wav"
-            (wavs if is_audio else others).append(p)
+            in_audio = p.parent == r16_root / "AUDIO"
+            if in_audio and (p.suffix.lower() == ".wav" or p.suffix.lower() in COMPRESSED_EXTS):
+                wavs.append(p)
+            else:
+                others.append(p)
     if not wavs:
-        raise FileNotFoundError(f"{r16_root}/AUDIO: no WAV files")
+        raise FileNotFoundError(f"{r16_root}/AUDIO: no audio files")
 
     log(f"converting {len(wavs)} tracks to FLAC in {out} ...")
 
@@ -98,13 +111,17 @@ def convert_recording(r16_root: Path, session_dir: Path, log=print) -> dict[Path
 
     with ThreadPoolExecutor(4) as ex:
         done = list(ex.map(one, wavs))
+    _copy_others(others, r16_root, device)
+    return {w: Path(AUDIO_DIR) / dest.name for w, dest in done}
+
+
+def _copy_others(others: list[Path], r16_root: Path, device: Path) -> None:
     for p in others:
         dest = device / p.relative_to(r16_root)
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(p, dest)
         if not filecmp.cmp(p, dest, shallow=False):
             raise RuntimeError(f"copy of {p} doesn't match")
-    return {w: Path(AUDIO_DIR) / dest.name for w, dest in done}
 
 
 def _sources(el: reaper.Element):

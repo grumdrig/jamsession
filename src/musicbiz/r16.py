@@ -1,8 +1,12 @@
 """Reading Zoom R16 project folders and their WAV files."""
 from __future__ import annotations
 
+import atexit
 import re
+import shutil
 import struct
+import subprocess
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -73,13 +77,30 @@ class R16Project:
     name: str
     tracks: dict[int, WavInfo]  # channel index (0-based, from MONO-NNN) -> wav
     track_files: dict[int, str] = field(default_factory=dict)  # R16 track number (1-16) -> file
+    # channel -> the file in the folder (differs from tracks[ch].path when it's
+    # compressed, e.g. MONO-000.m4a, and tracks[ch] is a temporary decoded WAV)
+    files: dict[int, Path] = field(default_factory=dict)
+    recorded: float = 0.0       # timestamp of the recording
 
     @property
     def duration(self) -> float:
         return max(w.duration for w in self.tracks.values())
 
 
-_MONO_RE = re.compile(r"^MONO-(\d{3})\.WAV$", re.IGNORECASE)
+_MONO_RE = re.compile(r"^MONO-(\d{3})\.(\w+)$", re.IGNORECASE)
+# Besides the R16's own WAVs, recordings that were later compressed to save space.
+COMPRESSED_EXTS = {".m4a", ".mp4", ".aac", ".mp3", ".flac", ".ogg", ".opus", ".aif", ".aiff", ".caf"}
+
+
+def _decode_to_wav(src: Path) -> Path:
+    """Decode a compressed track to a temporary 16-bit WAV (deleted at exit)."""
+    tmp = Path(tempfile.mkdtemp(prefix="musicbiz-"))
+    atexit.register(shutil.rmtree, tmp, ignore_errors=True)
+    out = tmp / f"{src.stem}.WAV"
+    print(f"decoding {src.name} ...")
+    subprocess.run(["ffmpeg", "-v", "error", "-i", str(src), "-map", "0:a:0", "-ac", "1",
+                    "-c:a", "pcm_s16le", str(out)], check=True)
+    return out
 
 
 def load_project(root: Path) -> R16Project:
@@ -101,10 +122,23 @@ def load_project(root: Path) -> R16Project:
             if slot:
                 track_files[t + 1] = slot.decode("ascii", "replace")
     tracks: dict[int, WavInfo] = {}
+    files: dict[int, Path] = {}
     for p in sorted(audio.iterdir()):
         m = _MONO_RE.match(p.name)
-        if m:
-            tracks[int(m.group(1))] = read_wav_info(p)
+        ext = p.suffix.lower()
+        if not m or (ext != ".wav" and ext not in COMPRESSED_EXTS):
+            continue
+        ch = int(m.group(1))
+        if ch in files:
+            raise ValueError(f"{audio}: two files for track {ch}: {files[ch].name}, {p.name}")
+        files[ch] = p
+        tracks[ch] = read_wav_info(p if ext == ".wav" else _decode_to_wav(p))
     if not tracks:
-        raise FileNotFoundError(f"{audio}: no MONO-NNN.WAV files")
-    return R16Project(root, name, tracks, track_files)
+        raise FileNotFoundError(f"{audio}: no MONO-NNN audio files")
+    # The WAVs' dates are when they were recorded; compressed copies were made
+    # later, so use the R16's project file instead.
+    if all(p.suffix.lower() == ".wav" for p in files.values()) or not prj.exists():
+        recorded = min(p.stat().st_mtime for p in files.values())
+    else:
+        recorded = prj.stat().st_mtime
+    return R16Project(root, name, tracks, track_files, files, recorded)
