@@ -75,16 +75,18 @@ def _to_flac(wav: Path, dest: Path) -> bool:
     return True
 
 
-def convert_recording(r16_root: Path, session_dir: Path, log=print) -> dict[Path, Path]:
+def convert_recording(r16_root: Path, session_dir: Path, log=print,
+                      subdir: str | None = None) -> dict[Path, Path]:
     """Copy a whole R16 project folder into the session: every WAV as a verified
     FLAC in audio/, tracks that were compressed later (m4a ...) as they are
     (re-encoding would only make them bigger), everything else byte-for-byte in
     r16/. Returns {original track file (resolved): its copy, relative to the
     session folder}."""
     r16_root = Path(r16_root).resolve()
-    out = session_dir / AUDIO_DIR
+    rel = Path(AUDIO_DIR) / subdir if subdir else Path(AUDIO_DIR)   # audio/2/ for a 2nd part
+    out = session_dir / rel
     out.mkdir(parents=True, exist_ok=True)
-    device = session_dir / DEVICE_DIR
+    device = session_dir / DEVICE_DIR / (subdir or "")
     wavs, others = [], []
     for p in sorted(r16_root.rglob("*")):
         if p.is_file() and p.suffix.lower() != ".reapeaks":   # REAPER's waveform cache
@@ -116,7 +118,7 @@ def convert_recording(r16_root: Path, session_dir: Path, log=print) -> dict[Path
     with ThreadPoolExecutor(4) as ex:
         done = list(ex.map(one, wavs))
     _copy_others(others, r16_root, device)
-    return {w: Path(AUDIO_DIR) / dest.name for w, dest in done}
+    return {w: rel / dest.name for w, dest in done}
 
 
 def _copy_others(others: list[Path], r16_root: Path, device: Path) -> None:
@@ -150,6 +152,22 @@ def repoint(project: reaper.Element, mapping: dict[Path, Path], base: Path) -> i
             reaper.set_line(src, "FILE", str(mapping[p]))
             n += 1
     return n
+
+
+def track_audio(track: reaper.Element, base: Path):
+    """A track's items read as one timeline (silence where there's no item), or
+    None if it has none."""
+    from .r16 import TimelineAudio
+    pieces = []
+    for it in (c for c in track.children if isinstance(c, reaper.Element) and c.tag == "ITEM"):
+        src = next((c for c in _sources(it) if reaper.get_line(c, "FILE")), None)
+        if src is None:
+            continue
+        f = Path(reaper.get_line(src, "FILE")[1])
+        num = lambda k, d=0.0: float((reaper.get_line(it, k) or [k, d])[1])
+        pieces.append((num("POSITION"), num("LENGTH"), num("SOFFS"),
+                       open_audio(f if f.is_absolute() else base / f)))
+    return TimelineAudio(pieces) if pieces else None
 
 
 def media_paths(rpp_path: Path) -> list[Path]:

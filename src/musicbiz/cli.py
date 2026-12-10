@@ -20,7 +20,7 @@ from .config import (BANDS_DIR, SETUPS_DIR, Settings, band_exists, list_bands, l
                      parse_map, setup_exists, slugify, write_band)
 from .detect import DetectParams, Song, find_songs, fmt_time
 from .envelope import rms_envelope_db
-from .r16 import R16Project, load_project
+from .r16 import R16Project, combine_projects, load_project
 
 SESSION_META = "musicbiz.yaml"
 AUDIO_EXTS = {".wav", ".mp3", ".flac", ".aif", ".aiff", ".m4a"}
@@ -134,8 +134,20 @@ def write_songs_csv(songs: list[Song], path: Path) -> None:
 
 # --- commands ---------------------------------------------------------------
 
+def load_recording(dirs: list[Path]) -> R16Project:
+    """One R16 project folder, or several recorded one after another (a session
+    that was interrupted), laid end to end."""
+    projects = [load_project(d) for d in dirs]
+    proj = combine_projects(projects)
+    if proj.parts:
+        print(f"combining {len(proj.parts)} recordings, one after another:")
+        for start, p in proj.parts:
+            print(f"  {fmt_time(start)}  {p.root.name} ({fmt_time(p.duration).strip()})")
+    return proj
+
+
 def cmd_detect(a) -> None:
-    proj = load_project(a.r16_dir)
+    proj = load_recording(a.r16_dir)
     print(f"{proj.root} ({proj.name}): {len(proj.tracks)} tracks, {fmt_time(proj.duration).strip()}")
     settings, songs = band_and_songs(a, proj)
     print_songs(songs)
@@ -218,7 +230,7 @@ def choose_setup(proj: R16Project, requested: str | None) -> str | None:
 
 
 def cmd_import(a) -> None:
-    proj = load_project(a.r16_dir)
+    proj = load_recording(a.r16_dir)
     print(f"detecting songs in {proj.root} ...")
     settings, songs = band_and_songs(a, proj)
     name = default_session_name(proj, a.name)
@@ -236,13 +248,16 @@ def cmd_import(a) -> None:
     print_songs(songs)
 
     session_dir.mkdir(parents=True, exist_ok=True)
-    flacs = audio.convert_recording(proj.root, session_dir)
+    parts = proj.parts or [(0.0, proj)]
     sources = []
-    for ch in settings.channels:
-        wav = proj.tracks.get(ch.channel)
-        if wav is None:
-            continue
-        sources.append(reaper.TrackSource(ch, flacs[proj.files[ch.channel].resolve()], wav.duration))
+    for k, (start, part) in enumerate(parts, 1):
+        # each part's tracks in their own folder (audio/1/, audio/2/): both have a MONO-000
+        copies = audio.convert_recording(part.root, session_dir,
+                                         subdir=str(k) if len(parts) > 1 else None)
+        for ch in settings.channels:
+            if ch.channel in part.tracks:
+                sources.append(reaper.TrackSource(ch, copies[part.files[ch.channel].resolve()],
+                                                  part.tracks[ch.channel].duration, start))
 
     template = _ensure_template(settings)
     project, warnings = reaper.build_session(template, sources, songs, session_dir / "render")
@@ -252,9 +267,12 @@ def cmd_import(a) -> None:
     write_songs_csv(songs, session_dir / "songs.csv")
     update_session_meta(session_dir, {
         "band": settings.band, **({"setup": settings.setup} if settings.setup else {}),
-        "session": name, "source": str(proj.root), "r16_project": proj.name,
+        "session": name, "source": str(proj.root),
+        **({"sources": [str(p.root) for _, p in parts]} if len(parts) > 1 else {}),
+        "r16_project": proj.name,
         "audio": audio.AUDIO_DIR, "created": dt.datetime.now().isoformat(timespec="seconds")},
-        remove=("copied_audio", "archived") + (() if settings.setup else ("setup",)))
+        remove=("copied_audio", "archived") + (() if settings.setup else ("setup",))
+        + (() if len(parts) > 1 else ("sources",)))
     print(f"\nwrote {rpp_path}")
     bus = reaper.find_track(project, reaper.REVERB_BUS)
     mute = reaper.get_line(bus, "MUTESOLO") if bus is not None else None
@@ -264,7 +282,8 @@ def cmd_import(a) -> None:
               "(e.g. ReaVerbate) to it, unmute it, then run `musicbiz save-template` "
               "so future sessions get it.")
     if not a.keep_original:
-        audio.trash_recording(proj.root, settings.path("sessions_dir"))
+        for _, part in parts:
+            audio.trash_recording(part.root, settings.path("sessions_dir"))
     if a.open:
         subprocess.run(["open", str(rpp_path)], check=False)
     else:
@@ -391,7 +410,10 @@ def update_session_meta(session_dir: Path, changes: dict, remove: tuple[str, ...
             del lines[i]
     last = -1
     for k, v in changes.items():
-        line = yaml.safe_dump({k: v}, sort_keys=False, width=float("inf")).rstrip("\n")
+        line = yaml.safe_dump({k: v}, sort_keys=False, width=float("inf"),
+                              default_flow_style=isinstance(v, list)).rstrip("\n")
+        if isinstance(v, list):                       # {k: [a, b]} -> k: [a, b]
+            line = line[1:-1]
         assert "\n" not in line, line
         i = key_at(k)
         if i is None:
@@ -569,10 +591,13 @@ def learn_session(rpp_path: Path, settings: Settings, session: str,
     and non-songs are skipped."""
     project = project or reaper.load(rpp_path)
     files = []
-    for f in reaper.track_files(project):
-        p = Path(f) if Path(f).is_absolute() else rpp_path.parent / f
-        if p.exists():
-            files.append(audio.open_audio(p))
+    for t in reaper.tracks(project):       # each track read through its items' positions
+        try:
+            tl = audio.track_audio(t, rpp_path.parent)
+        except (OSError, ValueError, subprocess.CalledProcessError):
+            continue                        # audio missing
+        if tl is not None:
+            files.append(tl)
     if not files:
         print("warning: can't find the session's audio; songs not learned", file=sys.stderr)
         return
@@ -785,15 +810,20 @@ def main(argv: list[str] | None = None) -> None:
                        help="override a channel's track name for this session (repeatable)")
 
     p = sub.add_parser("detect", help="print the songs detected in an R16 project folder")
-    p.add_argument("r16_dir", type=Path)
+    p.add_argument("r16_dir", type=Path, nargs="+",
+                   help="R16 project folder; give several for a session recorded in parts "
+                   "(they're laid out one after another)")
     band_arg(p); setup_arg(p); map_arg(p)
     p.add_argument("--setlist", type=Path, help="text file of song names, one per line, in order")
     p.add_argument("--no-guess", action="store_true",
                    help="don't guess song names from the band's song library")
     p.set_defaults(func=cmd_detect)
 
-    p = sub.add_parser("import", help="create a REAPER session from an R16 project folder")
-    p.add_argument("r16_dir", type=Path)
+    p = sub.add_parser("import", help="create a REAPER session from an R16 project folder "
+                       "(or several, one after another)")
+    p.add_argument("r16_dir", type=Path, nargs="+",
+                   help="R16 project folder; give several for a session recorded in parts "
+                   "(they're laid out one after another)")
     band_arg(p); setup_arg(p); map_arg(p)
     p.add_argument("--name", help="session name, after the recording date: --name skylark gives "
                    "YYYY-MM-DD-skylark (default: the name set on the R16, else the folder "

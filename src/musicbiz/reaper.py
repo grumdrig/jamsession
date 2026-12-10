@@ -127,6 +127,7 @@ class TrackSource:
     channel: Channel
     file: Path          # path as it should be written into the project
     length: float
+    position: float = 0.0   # where on the timeline it starts
 
 
 # m4a/AAC plays through REAPER's video decoder (that's what REAPER itself writes)
@@ -141,7 +142,7 @@ def source_type(file) -> str:
 
 def media_item(src: TrackSource) -> Element:
     return Element("ITEM", [], [
-        ["POSITION", "0"],
+        ["POSITION", _num(src.position)],
         ["LENGTH", _num(src.length)],
         ["LOOP", "0"],
         ["IGUID", _guid()],

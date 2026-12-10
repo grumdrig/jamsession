@@ -26,6 +26,11 @@ renamed it (minus `PROJnnn` and the date); with none of those, the session is ju
 
 The recording is copied into the session as lossless FLAC (`audio/`, about 40% of the WAV
 size; each file is checked sample for sample), with the R16's own project files in `r16/`.
+A session recorded in two parts (say the R16 was stopped and a new project started) can
+be imported as one: `./musicbiz import PROJ003 PROJ004` lays the second recording's tracks
+after the first's, 5 seconds later, on the same tracks. The name and date come from the
+first; each part's audio is kept in its own folder (`audio/1/`, `audio/2/`).
+
 Tracks that were compressed after recording (e.g. `MONO-000.m4a`) work too and are kept
 as they are (REAPER plays and renders them just like FLAC).
 A date in the folder name (`2025-10-06`, `oct 6 2025`, `sept 11, 2025`) is used as the session

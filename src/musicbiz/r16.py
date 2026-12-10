@@ -81,6 +81,8 @@ class R16Project:
     # compressed, e.g. MONO-000.m4a, and tracks[ch] is a temporary decoded WAV)
     files: dict[int, Path] = field(default_factory=dict)
     recorded: float = 0.0       # timestamp of the recording
+    # for recordings made of several R16 projects one after another: (start s, project)
+    parts: list[tuple[float, "R16Project"]] = field(default_factory=list)
 
     @property
     def duration(self) -> float:
@@ -90,6 +92,55 @@ class R16Project:
 _MONO_RE = re.compile(r"^MONO-(\d{3})\.(\w+)$", re.IGNORECASE)
 # Besides the R16's own WAVs, recordings that were later compressed to save space.
 COMPRESSED_EXTS = {".m4a", ".mp4", ".aac", ".mp3", ".flac", ".ogg", ".opus", ".aif", ".aiff", ".caf"}
+
+
+class TimelineAudio:
+    """Pieces of audio laid out on a timeline, read as one track (silence between).
+
+    pieces: (position s, length s, offset into the source s, audio with
+    sample_rate and segment(a, b))."""
+
+    def __init__(self, pieces: list[tuple[float, float, float, object]]):
+        if not pieces:
+            raise ValueError("no audio")
+        self.sample_rate = pieces[0][3].sample_rate
+        if any(p[3].sample_rate != self.sample_rate for p in pieces):
+            raise ValueError("recordings with different sample rates can't be combined")
+        sr = self.sample_rate
+        self.pieces = [(round(pos * sr), round(length * sr), round(offs * sr), a)
+                       for pos, length, offs, a in sorted(pieces, key=lambda p: p[0])]
+        self.frames = max(p + n for p, n, _, _ in self.pieces)
+        self.channels = 1
+
+    @property
+    def duration(self) -> float:
+        return self.frames / self.sample_rate
+
+    def segment(self, a: int, b: int) -> np.ndarray:
+        out = np.zeros(max(b - a, 0), np.int16)
+        for pos, n, offs, audio in self.pieces:
+            lo, hi = max(a, pos), min(b, pos + n)
+            if hi > lo:
+                x = audio.segment(lo - pos + offs, hi - pos + offs)
+                out[lo - a: lo - a + len(x)] = x[: hi - lo]
+        return out
+
+
+def combine_projects(projects: list[R16Project], gap_s: float = 5.0) -> R16Project:
+    """Several R16 projects (a session recorded in parts) as one, laid end to end."""
+    if len(projects) == 1:
+        return projects[0]
+    starts, t = [], 0.0
+    for p in projects:
+        starts.append(t)
+        t += p.duration + gap_s
+    tracks = {}
+    for ch in sorted({c for p in projects for c in p.tracks}):
+        tracks[ch] = TimelineAudio([(s, p.tracks[ch].duration, 0.0, p.tracks[ch])
+                                    for s, p in zip(starts, projects) if ch in p.tracks])
+    first = projects[0]
+    return R16Project(first.root, first.name, tracks, first.track_files, first.files,
+                      first.recorded, list(zip(starts, projects)))
 
 
 def _decode_to_wav(src: Path) -> Path:

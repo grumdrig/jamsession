@@ -192,10 +192,11 @@ def measure_levels(rpp_path: Path, project: Element, regions: list[Song],
 
 def source_levels(rpp_path: Path, regions: list[Song], tracks: list[Element]) -> dict[str, list[float]]:
     """Playing level per track per song of the raw recordings (before effects)."""
+    from .audio import track_audio
+    from .envelope import rms_envelope_db
     out = {}
     for t in tracks:
-        f = Path(_source_file(_items(t)[0]))
-        env = envelope_db(f if f.is_absolute() else rpp_path.parent / f)
+        env = rms_envelope_db(track_audio(t, rpp_path.parent), WINDOW_S)
         out[reaper.track_name(t)] = [playing_level(env, r) for r in regions]
     return out
 

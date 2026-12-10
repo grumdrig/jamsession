@@ -611,3 +611,43 @@ def test_publish_moves_mp3s_to_the_bands_folder(tmp_path, monkeypatch):
     assert (site / "Live at the Miniconcert" / "01 Ghost.mp3").exists()
     with pytest.raises(SystemExit):                     # nothing left to publish
         cli.main(["publish", str(session)])
+
+
+def test_import_two_recordings_one_after_another(r16_dir, tmp_path, monkeypatch):
+    import yaml
+    from musicbiz import audio, cli
+    rng = np.random.default_rng(7)
+    second = tmp_path / "PROJ002"
+    (second / "AUDIO").mkdir(parents=True)
+    for ch in range(3):
+        write_wav(second / "AUDIO" / f"MONO-{ch:03d}.WAV",
+                  session_signal([(20, False), (100, True), (30, False)], rng))
+    settings = _settings(tmp_path, None)
+    settings.raw["sessions_dir"] = str(tmp_path / "sessions")
+    monkeypatch.setattr(cli, "load_settings", lambda band=None, *a, **k: settings)
+    monkeypatch.setattr(cli, "_ensure_template", lambda s: reaper.bootstrap_template(CHANNELS))
+    trashed = []
+    monkeypatch.setattr(audio, "move_to_trash", trashed.append)
+
+    cli.main(["import", str(r16_dir), str(second), "--band", "jacks-and-aces", "--no-guess",
+              "--name", "2026-12-10-two"])
+    session = tmp_path / "sessions" / "jacks-and-aces" / "2026-12-10-two"
+    proj = reaper.load(session / "2026-12-10-two.RPP")
+    first_len = sum(s for s, _ in LAYOUT)
+    keys = reaper.find_track(proj, "keys")
+    items = [(float(reaper.get_line(i, "POSITION")[1]), next(
+        reaper.get_line(c, "FILE")[1] for c in i.children if isinstance(c, reaper.Element)))
+        for i in keys.children if isinstance(i, reaper.Element) and i.tag == "ITEM"]
+    assert items == [(0, "audio/1/MONO-000.flac"), (pytest.approx(first_len + 5), "audio/2/MONO-000.flac")]
+    regions = reaper.read_regions(proj)
+    assert len(regions) == 3 and regions[2].start == pytest.approx(first_len + 5 + 20, abs=3)
+    meta = yaml.safe_load((session / "musicbiz.yaml").read_text())
+    assert meta["sources"] == [str(r16_dir), str(second)]
+    assert sorted(trashed) == sorted([r16_dir, second])
+
+    # The track reads back as one timeline: part 2's audio where its item sits.
+    tl = audio.track_audio(keys, session)
+    start = round((first_len + 5 + 30) * SR)
+    assert np.array_equal(tl.segment(start, start + SR),
+                          read_wav_info(second / "AUDIO" / "MONO-000.WAV").segment(30 * SR, 31 * SR))
+    assert not tl.segment(round((first_len + 1) * SR), round((first_len + 4) * SR)).any()  # the gap
