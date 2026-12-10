@@ -404,6 +404,12 @@ def update_session_meta(session_dir: Path, changes: dict, remove: tuple[str, ...
     path.write_text("\n".join(lines) + "\n")
 
 
+def session_title(meta: dict, session_dir: Path) -> str:
+    """The session's album name: `title` in musicbiz.yaml if you've set one, else
+    the session name. Used for the MP3s' album tag and the published folder."""
+    return str(meta.get("title") or meta.get("session") or session_dir.name).strip()
+
+
 def _session_meta(rpp_path: Path) -> dict:
     p = rpp_path.parent / SESSION_META
     return yaml.safe_load(p.read_text()) if p.exists() else {}
@@ -414,6 +420,7 @@ def cmd_render(a) -> None:
     meta = _session_meta(rpp_path)
     settings = load_settings(a.band or meta.get("band"), setup=meta.get("setup"))
     session = str(meta.get("session") or rpp_path.stem)
+    album = session_title(meta, rpp_path.parent)
     project = reaper.load(rpp_path)
     regions = reaper.read_regions(project)
     if not regions:
@@ -487,7 +494,7 @@ def cmd_render(a) -> None:
         codec = ["-c:a", "copy"] if f.suffix.lower() == ".mp3" else \
             ["-c:a", "libmp3lame", "-q:a", quality]
         tags = ["-metadata", f"title={title}", "-metadata", f"artist={artist}",
-                "-metadata", f"album={session}", "-metadata", f"track={n}/{len(regions)}"]
+                "-metadata", f"album={album}", "-metadata", f"track={n}/{len(regions)}"]
         subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(f),
                         "-map_metadata", "-1", *codec, *tags, "-id3v2_version", "3", str(dest)],
                        check=True)
@@ -542,7 +549,7 @@ def cmd_publish(a) -> None:
     mp3s = sorted(src.glob("*.mp3")) if src.is_dir() else []
     if not mp3s:
         die(f"no MP3s in {src}: render the session first")
-    dest = root / str(meta.get("session") or session_dir.name)
+    dest = root / _safe_filename(session_title(meta, session_dir))
     old = sorted(dest.glob("*.mp3")) if dest.is_dir() else []
     for f in old:                  # an earlier publish of this session
         audio.move_to_trash(f)

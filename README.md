@@ -39,8 +39,15 @@ Each session's `musicbiz.yaml` is a good place for notes about the recording, e.
 notes: |
   Room mics too close to the drums. Good take of Heat Death.
 ```
-The tools only ever change their own lines in it (`band`, `session`, `source`, …), so notes
-and `#` comments are kept, even through a re-import with `--force`.
+To give the session's MP3s a different album name, add a `title`:
+```yaml
+title: Live at the Miniconcert
+```
+It's used for the MP3s' album tag (from the next render) and for the folder `publish` puts
+them in; without one, both use the session name. (Don't edit `session` itself: the song
+library uses it to recognise the session's songs when you render it again.)
+The tools only ever change their own lines in it (`band`, `session`, `source`, …), so notes,
+the title and `#` comments are kept, even through a re-import with `--force`.
 
 In REAPER: adjust the region edges, name each region after its song (no numbers),
 tweak the mix, then save and close. Start a region's name with `_` to leave it out of

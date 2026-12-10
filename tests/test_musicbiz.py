@@ -149,6 +149,14 @@ def test_render_numbers_songs_in_timeline_order(tmp_path, monkeypatch):
                           capture_output=True, text=True).stdout
     assert "title=Wax: Wane?" in tags and "track=3/5" in tags
     assert "artist=Jacks and Aces" in tags and "album=2026-12-06" in tags
+    (session / "musicbiz.yaml").write_text("band: jacks-and-aces\nsession: 2026-12-06\ntitle: Snow Day\n")
+    for stem in ["001", "002", "003", "004", "005"]:
+        write_wav(render / f"{stem}.wav", np.zeros(SR, dtype=np.int16), list_chunk=False)
+    cli.main(["render", str(session / "x.RPP"), "--skip-reaper", "--force"])
+    tags = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format_tags=album",
+                           "-of", "default=nw=1", str(out / "02 Black Bar.mp3")],
+                          capture_output=True, text=True).stdout
+    assert "album=Snow Day" in tags
     # A region REAPER didn't render is an error, and old MP3s stay put.
     for stem in ["001", "002", "003"]:
         write_wav(render / f"{stem}.wav", np.zeros(SR, dtype=np.int16), list_chunk=False)
@@ -594,5 +602,12 @@ def test_publish_moves_mp3s_to_the_bands_folder(tmp_path, monkeypatch):
     cli.main(["publish", str(session / "2026-12-10-miniconcert.RPP")])
     assert sorted(p.name for p in dest.iterdir()) == ["01 Ghost (take 1).mp3", "cover.jpg"]
     assert sorted(trashed) == ["01 Ghost.mp3", "02 Red.mp3"]
+    # A hand-set title names the published folder.
+    (session / "musicbiz.yaml").write_text("band: snowmound\nsession: 2026-12-10-miniconcert\n"
+                                           "title: Live at the Miniconcert\n")
+    (session / "mp3").mkdir()
+    (session / "mp3" / "01 Ghost.mp3").write_bytes(b"z")
+    cli.main(["publish", str(session)])
+    assert (site / "Live at the Miniconcert" / "01 Ghost.mp3").exists()
     with pytest.raises(SystemExit):                     # nothing left to publish
         cli.main(["publish", str(session)])
