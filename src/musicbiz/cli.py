@@ -512,13 +512,47 @@ def cmd_render(a) -> None:
         die(f"REAPER didn't render: {', '.join(missing)}\n"
             "old MP3s were left in place and nothing was learned")
     print(f"done: {len(written)} songs in {out_dir}")
-    publish = settings.raw.get("publish_dir")
-    if publish:
-        dest = Path(publish).expanduser() / session
-        print(f"to publish them:\n  mv {shlex.quote(str(out_dir))} {shlex.quote(str(dest))}"
-              + ("\n  (that folder already exists; mv would put mp3/ inside it)"
-                 if dest.exists() else ""))
+    if settings.raw.get("publish_dir"):
+        print(f"to publish them:  ./musicbiz publish {shlex.quote(_rel(rpp_path.parent))}")
     learn_session(rpp_path, settings, session, project)
+
+
+def _rel(p: Path) -> str:
+    try:
+        return str(p.relative_to(Path.cwd()))
+    except ValueError:
+        return str(p)
+
+
+def cmd_publish(a) -> None:
+    """Move a session's MP3s to the band's publish_dir/<session name>."""
+    target = a.session.expanduser().resolve()
+    session_dir = target.parent if target.suffix.lower() == ".rpp" else target
+    if not (session_dir / SESSION_META).exists():
+        die(f"{session_dir} isn't a session folder (no {SESSION_META})")
+    meta = yaml.safe_load((session_dir / SESSION_META).read_text()) or {}
+    settings = load_settings(a.band or meta.get("band"), setup=meta.get("setup"))
+    if not settings.raw.get("publish_dir"):
+        die(f"no publish_dir for {settings.display_name!r}: add one to {settings.profile_file}")
+    root = Path(settings.raw["publish_dir"]).expanduser()
+    if not root.is_dir():
+        die(f"{root} doesn't exist (is the drive connected? or fix publish_dir in "
+            f"{settings.profile_file})")
+    src = session_dir / "mp3"
+    mp3s = sorted(src.glob("*.mp3")) if src.is_dir() else []
+    if not mp3s:
+        die(f"no MP3s in {src}: render the session first")
+    dest = root / str(meta.get("session") or session_dir.name)
+    old = sorted(dest.glob("*.mp3")) if dest.is_dir() else []
+    for f in old:                  # an earlier publish of this session
+        audio.move_to_trash(f)
+    dest.mkdir(exist_ok=True)
+    for f in mp3s:
+        shutil.move(str(f), dest / f.name)
+    if not any(src.iterdir()):
+        src.rmdir()
+    print(f"published {len(mp3s)} songs to {dest}"
+          + (f" (the {len(old)} MP3s published there before are in the Trash)" if old else ""))
 
 
 def learn_session(rpp_path: Path, settings: Settings, session: str,
@@ -786,6 +820,12 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--dry-run", action="store_true",
                    help="show the level changes it would make, without changing anything")
     p.set_defaults(func=cmd_balance)
+
+    p = sub.add_parser("publish", help="move a session's MP3s to the band's publish_dir, "
+                       "in a folder named after the session")
+    p.add_argument("session", type=Path, help="session folder (or its .RPP)")
+    band_arg(p)
+    p.set_defaults(func=cmd_publish)
 
     p = sub.add_parser("render", help="render every region to a tagged MP3")
     p.add_argument("project", type=Path)

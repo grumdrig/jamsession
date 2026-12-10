@@ -7,8 +7,8 @@
 # Where generated REAPER sessions go (relative to this file, or absolute).
 sessions_dir: sessions
 
-# render writes MP3s to <session folder>/mp3/. If a band.yaml sets
-# publish_dir, render also prints a mv command to move them there.
+# render writes MP3s to <session folder>/mp3/; `musicbiz publish` moves them
+# to the band's publish_dir (set in its band.yaml).
 
 reaper_path: /Applications/REAPER.app/Contents/MacOS/REAPER
 

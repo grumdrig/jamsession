@@ -66,10 +66,16 @@ the changes without making them. `save-template` never keeps per-song levels.
 ```
 ./musicbiz render sessions/jacks-and-aces/2026-12-05-practice/2026-12-05-practice.RPP
 ```
-Writes `NN Song.mp3` files to the session's `mp3/` folder and prints a `mv` command that
-moves the folder to the band's `publish_dir` (set in its `band.yaml`). Songs played more than once
+Writes `NN Song.mp3` files to the session's `mp3/` folder. Songs played more than once
 get "(take N)". It always renders every region, whatever REAPER's Render dialog is set to,
 and refuses while any name still has a `?` (save the project first, or add `--force`).
+
+```
+./musicbiz publish sessions/snowmound/2026-12-10-miniconcert
+```
+Moves the session's MP3s to the band's `publish_dir` (in its `band.yaml`), in a folder named
+after the session, e.g. `~/Music/snowmound.com/recordings/2026-12-10-miniconcert`. Publishing
+again after a re-render moves the MP3s published there before to the Trash.
 
 ```
 ./musicbiz save-template <session.RPP>

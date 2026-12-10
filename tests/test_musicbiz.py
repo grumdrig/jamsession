@@ -567,3 +567,32 @@ def test_balance_ignores_noise_lifted_by_effects():
     adj = balance(heard, songs, raw)
     assert all(v == 0 for v in adj["bass"])
     assert adj["vocals"][2] == pytest.approx(6, abs=0.5)
+
+
+def test_publish_moves_mp3s_to_the_bands_folder(tmp_path, monkeypatch):
+    from musicbiz import audio, cli
+    site = tmp_path / "site"
+    site.mkdir()
+    settings = _settings(tmp_path, None)
+    settings.raw["publish_dir"] = str(site)
+    monkeypatch.setattr(cli, "load_settings", lambda band=None, *a, **k: settings)
+    trashed = []
+    monkeypatch.setattr(audio, "move_to_trash", lambda p: (trashed.append(p.name), p.unlink()))
+    session = tmp_path / "sessions" / "snowmound" / "2026-12-10-miniconcert"
+    (session / "mp3").mkdir(parents=True)
+    (session / "musicbiz.yaml").write_text("band: snowmound\nsession: 2026-12-10-miniconcert\n")
+    for n in ["01 Ghost.mp3", "02 Red.mp3"]:
+        (session / "mp3" / n).write_bytes(b"x")
+    cli.main(["publish", str(session)])
+    dest = site / "2026-12-10-miniconcert"
+    assert sorted(p.name for p in dest.iterdir()) == ["01 Ghost.mp3", "02 Red.mp3"]
+    assert not (session / "mp3").exists()
+    # Re-rendered and published again: the old MP3s go to the Trash, other files stay.
+    (dest / "cover.jpg").write_bytes(b"j")
+    (session / "mp3").mkdir()
+    (session / "mp3" / "01 Ghost (take 1).mp3").write_bytes(b"y")
+    cli.main(["publish", str(session / "2026-12-10-miniconcert.RPP")])
+    assert sorted(p.name for p in dest.iterdir()) == ["01 Ghost (take 1).mp3", "cover.jpg"]
+    assert sorted(trashed) == ["01 Ghost.mp3", "02 Red.mp3"]
+    with pytest.raises(SystemExit):                     # nothing left to publish
+        cli.main(["publish", str(session)])
