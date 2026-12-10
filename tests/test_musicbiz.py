@@ -437,6 +437,7 @@ def test_import_of_compressed_tracks(r16_dir, tmp_path):
     prj = r16_dir / "PRJDATA.ZDT"
     prj.write_bytes(b"ZOOM R-16 PROJECT DATA".ljust(0x600, b"\0"))
     os.utime(prj, (1_700_000_000, 1_700_000_000))
+    os.utime(r16_dir, (1_800_000_000, 1_800_000_000))
     proj = load_project(r16_dir)
     assert sorted(proj.files) == [0, 1, 2] and proj.files[0].name == "MONO-000.m4a"
     assert proj.recorded == 1_700_000_000           # the R16's date, not the m4a's

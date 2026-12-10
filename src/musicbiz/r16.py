@@ -135,10 +135,11 @@ def load_project(root: Path) -> R16Project:
         tracks[ch] = read_wav_info(p if ext == ".wav" else _decode_to_wav(p))
     if not tracks:
         raise FileNotFoundError(f"{audio}: no MONO-NNN audio files")
-    # The WAVs' dates are when they were recorded; compressed copies were made
-    # later, so use the R16's project file instead.
-    if all(p.suffix.lower() == ".wav" for p in files.values()) or not prj.exists():
+    # The WAVs' dates are when they were recorded. Compressed copies were made
+    # later, so use the project folder or the R16's project file, whichever is
+    # older (the R16 re-saves the project file when it's reopened).
+    if all(p.suffix.lower() == ".wav" for p in files.values()):
         recorded = min(p.stat().st_mtime for p in files.values())
     else:
-        recorded = prj.stat().st_mtime
+        recorded = min(p.stat().st_mtime for p in (root, prj) if p.exists())
     return R16Project(root, name, tracks, track_files, files, recorded)
