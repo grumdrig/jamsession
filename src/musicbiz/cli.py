@@ -15,7 +15,7 @@ from pathlib import Path
 import numpy as np
 import yaml
 
-from . import audio, reaper, songs as songlib, split
+from . import audio, balance, reaper, songs as songlib
 from .config import (BANDS_DIR, SETUPS_DIR, Settings, band_exists, list_bands, list_setups, load_settings,
                      parse_map, setup_exists, slugify, write_band)
 from .detect import DetectParams, Song, find_songs, fmt_time
@@ -271,44 +271,44 @@ def cmd_import(a) -> None:
         print(f'open it with:  open "{rpp_path}"')
 
 
-def cmd_split(a) -> None:
-    """One item per song on every track, plus a per-song "Trim Volume" step
-    (after the effects), balanced towards the session's usual mix."""
+def cmd_balance(a) -> None:
+    """A per-song step on each track's Trim Volume (after the effects), set to
+    bring each song back to the session's usual balance."""
     rpp_path = a.project.expanduser().resolve()
     if reaper_running():
-        die("quit REAPER first (split renders with it, and saving the project there "
-            "afterwards would undo the split)")
+        die("quit REAPER first (balance renders with it, and saving the project there "
+            "afterwards would undo the change)")
     meta = _session_meta(rpp_path)
     settings = load_settings(a.band or meta.get("band"), setup=meta.get("setup"))
     project = reaper.load(rpp_path)
     regions = reaper.read_regions(project)
     if not regions:
         die(f"{rpp_path} has no regions")
-    tracks = [t for t in reaper.tracks(project) if split._items(t)]
-    length = max(split._num(i, "POSITION") + split._num(i, "LENGTH")
-                 for t in tracks for i in split._items(t))
-    spans = split.song_spans(regions, length)
-    first = not any(split.has_trim(t) for t in tracks)
+    tracks = [t for t in reaper.tracks(project) if balance._items(t)]
+    length = max(balance._num(i, "POSITION") + balance._num(i, "LENGTH")
+                 for t in tracks for i in balance._items(t))
+    spans = balance.song_spans(regions, length)
+    first = not any(balance.has_trim(t) for t in tracks)
     names = [reaper.track_name(t) for t in tracks]
     adjust = {n: [0.0] * len(regions) for n in names}
-    balanced = not a.no_balance and (first or a.rebalance)
-    if balanced:
+    measured = not a.flat and (first or a.redo)
+    if measured:
         print(f"measuring {len(tracks)} tracks after their effects "
               "(REAPER renders every song; about a minute) ...")
         exe = Path(settings.raw["reaper_path"]).expanduser()
         try:
-            levels = split.measure_levels(rpp_path, project, regions, tracks, exe,
-                                          Path(tempfile.gettempdir()))
+            levels = balance.measure_levels(rpp_path, project, regions, tracks, exe,
+                                            Path(tempfile.gettempdir()))
         except RuntimeError as e:
             die(str(e))
-        adjust = split.balance(levels, regions, split.source_levels(rpp_path, regions, tracks))
+        adjust = balance.balance(levels, regions, balance.source_levels(rpp_path, regions, tracks))
 
     def report():
         for k, r in enumerate(regions):
             changes = [f"{n} {adjust[n][k]:+.1f}" for n in names if adjust[n][k]]
             if changes:
                 print(f"  {r.name}: {', '.join(changes)} dB")
-        if balanced and not any(any(v) for v in adjust.values()):
+        if measured and not any(any(v) for v in adjust.values()):
             print("  every song is already close to the session's balance")
 
     if a.dry_run:
@@ -316,28 +316,26 @@ def cmd_split(a) -> None:
         print("(dry run: nothing changed)")
         return
     for n, t in zip(names, tracks):
-        items_db = split.current_volumes(t, spans)       # item volumes are left as they are
-        now = split.trim_db(t, spans)
-        if a.rebalance:
+        now = balance.trim_db(t, spans)
+        if a.redo:
             trims = adjust[n]
         elif first:
             trims = [c + d for c, d in zip(now, adjust[n])]
         else:
             trims = now          # keep the levels already set; songs may have moved
-        try:
-            split.split_track(t, spans, items_db)
-        except ValueError as e:
-            die(str(e))
-        split.set_trim(t, spans, trims)
-    backup = rpp_path.parent / "Backups" / f"{rpp_path.stem}-before-split-" \
+        balance.set_trim(t, spans, trims)
+    backup = rpp_path.parent / "Backups" / f"{rpp_path.stem}-before-balance-" \
         f"{dt.datetime.now():%Y%m%d-%H%M%S}.rpp-bak"
     backup.parent.mkdir(exist_ok=True)
     shutil.copy2(rpp_path, backup)
     reaper.save(project, rpp_path)
-    print(f"split {len(tracks)} tracks into {len(spans)} songs"
-          + ("" if balanced else " (kept the song levels already set)"))
+    if measured:
+        print(f"balanced {len(tracks)} tracks over {len(spans)} songs")
+    else:
+        print(f"set per-song steps on {len(tracks)} tracks for {len(spans)} songs"
+              + ("" if first or a.flat else " (kept the levels already set)"))
     report()
-    print("per-song levels are each track's Trim Volume line: drag a song's segment up or down")
+    print("each track's Trim Volume line has a step per song: drag a song's segment up or down")
 
 
 def reaper_running() -> bool:
@@ -776,17 +774,18 @@ def main(argv: list[str] | None = None) -> None:
                    help="convert, but don't move the R16 folder to the Trash")
     p.set_defaults(func=cmd_archive)
 
-    p = sub.add_parser("split", help="cut every track into one item per song (for per-song "
-                       "levels) and balance each song towards the session's usual mix")
+    p = sub.add_parser("balance", help="per-song track levels: a step per song on each "
+                       "track's Trim Volume, set to the session's usual mix")
     p.add_argument("project", type=Path)
-    g = p.add_mutually_exclusive_group()
     band_arg(p)
-    g.add_argument("--no-balance", action="store_true", help="just split; don't change any levels")
+    g = p.add_mutually_exclusive_group()
+    g.add_argument("--flat", action="store_true",
+                   help="just add the per-song steps (at 0 dB, or as already set); don't measure")
+    g.add_argument("--redo", action="store_true",
+                   help="measure again, replacing levels set earlier (including by hand)")
     p.add_argument("--dry-run", action="store_true",
                    help="show the level changes it would make, without changing anything")
-    g.add_argument("--rebalance", action="store_true",
-                   help="recompute the balance, replacing levels set earlier (including by hand)")
-    p.set_defaults(func=cmd_split)
+    p.set_defaults(func=cmd_balance)
 
     p = sub.add_parser("render", help="render every region to a tagged MP3")
     p.add_argument("project", type=Path)

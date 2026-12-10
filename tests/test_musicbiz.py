@@ -467,14 +467,14 @@ def test_import_of_compressed_tracks(r16_dir, tmp_path):
 
 
 def test_song_spans_meet_halfway():
-    from musicbiz.split import song_spans
+    from musicbiz.balance import song_spans
     spans = song_spans([Song(50, 80, "b"), Song(10, 40, "a"), Song(90, 120, "c")], 130)
     assert [(s.start, s.end, s.song.name) for s in spans] == \
         [(0, 45, "a"), (45, 85, "b"), (85, 130, "c")]
 
 
 def test_balance_rules():
-    from musicbiz.split import balance
+    from musicbiz.balance import balance
     rng = np.random.default_rng(3)
     names = ["vocals", "guitar", "keys1", "keys2", "drums overhead", "drum kick", "bass"]
     usual = {"vocals": -20, "guitar": -18, "keys1": -22, "keys2": -23, "drums overhead": -15,
@@ -499,8 +499,8 @@ def test_balance_rules():
     assert changed == 4                                # nothing else touched
 
 
-def test_split_command(tmp_path, monkeypatch):
-    from musicbiz import cli, split
+def test_balance_command(tmp_path, monkeypatch):
+    from musicbiz import balance, cli
     rng = np.random.default_rng(1)
     layout = [(10, False), (30, True), (10, False), (30, True), (10, False), (30, True), (10, False)]
     root = tmp_path / "rec" / "AUDIO"
@@ -519,49 +519,46 @@ def test_split_command(tmp_path, monkeypatch):
     monkeypatch.setattr(cli, "reaper_running", lambda: False)
     monkeypatch.setattr(cli, "load_settings", lambda band=None, *a, **k: _settings(tmp_path, band))
     # REAPER isn't available in tests: measure the recordings themselves instead.
-    monkeypatch.setattr(split, "measure_levels",
-                        lambda rpp_path, project, regions, tracks, *a: split.source_levels(rpp_path, regions, tracks))
+    monkeypatch.setattr(balance, "measure_levels",
+                        lambda rpp_path, project, regions, tracks, *a: balance.source_levels(rpp_path, regions, tracks))
 
-    def track(name):
-        t = reaper.find_track(reaper.load(rpp), name)
-        spans = split.song_spans(reaper.read_regions(reaper.load(rpp)), 130)
-        items = [(split._num(i, "POSITION"), split._num(i, "LENGTH"), split._num(i, "SOFFS"),
-                  reaper.get_line(i, "NAME")[1]) for i in split._items(t)]
-        return items, split.trim_db(t, spans), [round(split.item_volume_db(i), 1) for i in split._items(t)]
+    def trim(name):
+        p = reaper.load(rpp)
+        spans = balance.song_spans(reaper.read_regions(p), 130)
+        return balance.trim_db(reaper.find_track(p, name), spans)
 
-    cli.main(["split", str(rpp)])
-    items, trim, vols = track("keys")
-    assert [i[:3] for i in items] == [(0, 45, 0), (45, 40, 45), (85, 45, 85)]
-    assert [i[3] for i in items] == ["One", "Two", "Three"]
-    assert trim == [0, 0, 0] and vols == [0, 0, 0]
-    _, bass, vols = track("bass")
+    cli.main(["balance", str(rpp), "--dry-run"])
+    assert "VOLENV3" not in rpp.read_text()
+    cli.main(["balance", str(rpp)])
+    assert trim("keys") == [0, 0, 0]
+    bass = trim("bass")
     assert bass[0] == bass[2] == 0 and bass[1] == pytest.approx(6, abs=0.6)
-    assert vols == [0, 0, 0]                            # levels go on the trim line, not the items
-    assert "<VOLENV3" in rpp.read_text()
-    assert list((tmp_path / "s" / "Backups").glob("s-before-split-*.rpp-bak"))
+    pts = balance.trim_points(reaper.find_track(reaper.load(rpp), "bass"))
+    assert [t for t, _ in pts] == [0, 45, 85]           # steps meet halfway between songs
+    assert all(len(balance._items(t)) == 1 for t in reaper.tracks(reaper.load(rpp))
+               if balance._items(t))                       # items aren't touched
+    assert list((tmp_path / "s" / "Backups").glob("s-before-balance-*.rpp-bak"))
 
-    # Hand-set a song's trim, move a region: a re-split keeps the levels already set.
+    # Hand-set a song's level, move a region: running it again keeps the levels already set.
     p = reaper.load(rpp)
-    t = reaper.find_track(p, "keys")
-    env = next(c for c in t.children if isinstance(c, reaper.Element) and c.tag == "VOLENV3")
-    pts = [c for c in env.children if isinstance(c, list) and c[0] == "PT"]
-    pts[2][2] = "0.5"
+    env = next(c for c in reaper.find_track(p, "keys").children
+               if isinstance(c, reaper.Element) and c.tag == "VOLENV3")
+    [c for c in env.children if isinstance(c, list) and c[0] == "PT"][2][2] = "0.5"
     for c in p.children:
         if isinstance(c, list) and c[:2] == ["MARKER", "3"] and c[3] == "Three":
             c[2] = "95"
     reaper.save(p, rpp)
-    cli.main(["split", str(rpp)])
-    items, trim, _ = track("keys")
-    assert items[2][0] == 87.5 and trim[2] == pytest.approx(-6, abs=0.1)
-    assert track("bass")[1][1] == pytest.approx(bass[1], abs=0.01)
-    cli.main(["split", str(rpp), "--rebalance"])      # back to the computed balance
-    assert track("keys")[1][2] == 0
-    # Templates never keep per-song levels.
+    cli.main(["balance", str(rpp)])
+    assert trim("keys")[2] == pytest.approx(-6, abs=0.1)
+    assert [t for t, _ in balance.trim_points(reaper.find_track(reaper.load(rpp), "keys"))][2] == 87.5
+    assert trim("bass")[1] == pytest.approx(bass[1], abs=0.01)
+    cli.main(["balance", str(rpp), "--redo"])           # back to the measured balance
+    assert trim("keys")[2] == 0
     assert "VOLENV3" not in reaper.rpp.dumps(reaper.strip_session(reaper.load(rpp)))
 
 
 def test_balance_ignores_noise_lifted_by_effects():
-    from musicbiz.split import balance
+    from musicbiz.balance import balance
     songs = [Song(0, 1, f"s{i}") for i in range(6)]
     heard = {"vocals": [-20, -20, -26, -20, -20, -20], "guitar": [-18] * 6, "keys": [-22] * 6,
              "bass": [-30, -24, -36, -30, -25, -31]}        # amp sim + compressor on hiss

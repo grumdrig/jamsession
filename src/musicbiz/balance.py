@@ -1,8 +1,7 @@
-"""Cut each track into one REAPER item per song, so levels can be set per song,
-and balance each song's mix towards the session's usual balance."""
+"""Per-song track levels: a step per song on each track's Trim Volume envelope,
+set to bring each song's mix back to the session's usual balance."""
 from __future__ import annotations
 
-import copy
 import math
 import re
 import subprocess
@@ -26,14 +25,14 @@ MAX_ADJUST_DB = 6.0
 
 @dataclass
 class Span:
-    start: float   # item start (midway through the gap before the song)
+    start: float   # where the song's step starts (midway through the gap before it)
     end: float
     song: Song
 
 
 def song_spans(regions: list[Song], length: float) -> list[Span]:
     """One span per region, meeting halfway between songs, so nudging a
-    region edge later doesn't land on a cut."""
+    region edge later doesn't land on a step."""
     regions = sorted(regions, key=lambda r: r.start)
     spans = []
     for i, r in enumerate(regions):
@@ -129,69 +128,6 @@ def _source_file(item: Element) -> str | None:
             line = reaper.get_line(c, "FILE")
             return line[1] if line else None
     return None
-
-
-def item_volume_db(item: Element) -> float:
-    v = _num(item, "VOLPAN", 1, 1.0)
-    return 20 * math.log10(v) if v > 0 else -150.0
-
-
-def current_volumes(track: Element, spans: list[Span]) -> list[float]:
-    """Item volume (dB) now playing in the middle of each span's song."""
-    items = _items(track)
-    out = []
-    for sp in spans:
-        mid = (sp.song.start + sp.song.end) / 2
-        out.append(next((item_volume_db(i) for i in items
-                         if _num(i, "POSITION") <= mid < _num(i, "POSITION") + _num(i, "LENGTH")), 0.0))
-    return out
-
-
-def is_split(track: Element) -> bool:
-    return len(_items(track)) > 1
-
-
-def split_track(track: Element, spans: list[Span], volumes_db: list[float]) -> None:
-    """Replace the track's items with one per span, at the given volumes.
-
-    The items must all play one source file in its original alignment (as
-    import made them, or as an earlier split left them)."""
-    items = _items(track)
-    if not items:
-        return
-    files = {_source_file(i) for i in items}
-    origin = {round(_num(i, "POSITION") - _num(i, "SOFFS"), 3) for i in items}
-    if len(files) != 1 or len(origin) != 1:
-        raise ValueError(f"track {reaper.track_name(track)!r}: its items have been moved or "
-                         "edited, so it can't be split automatically")
-    zero = origin.pop()
-    end = max(_num(i, "POSITION") + _num(i, "LENGTH") for i in items)
-    proto = items[0]
-    new_items = []
-    for sp, vol in zip(spans, volumes_db):
-        a, b = max(sp.start, zero), min(sp.end, end)
-        if b <= a:
-            continue
-        it = copy.deepcopy(proto)
-        reaper.set_line(it, "POSITION", reaper._num(a))
-        reaper.set_line(it, "LENGTH", reaper._num(b - a))
-        reaper.set_line(it, "SOFFS", reaper._num(a - zero))
-        reaper.set_line(it, "IGUID", reaper._guid())
-        if reaper.get_line(it, "GUID"):
-            reaper.set_line(it, "GUID", reaper._guid())
-        reaper.set_line(it, "NAME", sp.song.name or "untitled")
-        vp = reaper.get_line(it, "VOLPAN") or ["VOLPAN", "1", "0", "1", "-1"]
-        vp = list(vp)
-        vp[1] = reaper._num(10 ** (vol / 20))
-        reaper.set_line(it, "VOLPAN", *vp[1:])
-        for fade in ("FADEIN", "FADEOUT"):           # no fades at the cuts
-            f = reaper.get_line(it, fade)
-            if f and len(f) > 2:
-                f[2] = "0"
-        new_items.append(it)
-    first = next(k for k, c in enumerate(track.children) if c is items[0])
-    track.children = [c for c in track.children if not any(c is i for i in items)]
-    track.children[first:first] = new_items
 
 
 # --- measuring what you hear: REAPER renders each track's processed output ---
