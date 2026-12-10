@@ -125,7 +125,7 @@ def repoint(project: reaper.Element, mapping: dict[Path, Path], base: Path) -> i
         p = Path(line[1])
         p = (p if p.is_absolute() else base / p).resolve()
         if p in mapping:
-            src.attrib = ["FLAC"]
+            src.attrib = [reaper.source_type(mapping[p])]
             reaper.set_line(src, "FILE", str(mapping[p]))
             n += 1
     return n

@@ -221,11 +221,11 @@ def cmd_import(a) -> None:
         print(f"warning: {w}", file=sys.stderr)
     reaper.save(project, rpp_path)
     write_songs_csv(songs, session_dir / "songs.csv")
-    meta = {"band": settings.band, **({"setup": settings.setup} if settings.setup else {}),
-            "session": name, "source": str(proj.root),
-            "r16_project": proj.name, "audio": audio.AUDIO_DIR,
-            "created": dt.datetime.now().isoformat(timespec="seconds")}
-    (session_dir / SESSION_META).write_text(yaml.safe_dump(meta, sort_keys=False))
+    update_session_meta(session_dir, {
+        "band": settings.band, **({"setup": settings.setup} if settings.setup else {}),
+        "session": name, "source": str(proj.root), "r16_project": proj.name,
+        "audio": audio.AUDIO_DIR, "created": dt.datetime.now().isoformat(timespec="seconds")},
+        remove=("copied_audio", "archived") + (() if settings.setup else ("setup",)))
     print(f"\nwrote {rpp_path}")
     bus = reaper.find_track(project, reaper.REVERB_BUS)
     mute = reaper.get_line(bus, "MUTESOLO") if bus is not None else None
@@ -272,15 +272,40 @@ def cmd_archive(a) -> None:
         shutil.copy2(rpp_path, backup)
         n = audio.repoint(project, flacs, session_dir)
         reaper.save(project, rpp_path)
-        meta.pop("copied_audio", None)
-        meta.update(audio=audio.AUDIO_DIR, archived=dt.datetime.now().isoformat(timespec="seconds"))
-        (session_dir / SESSION_META).write_text(yaml.safe_dump(meta, sort_keys=False))
+        update_session_meta(session_dir, {"audio": audio.AUDIO_DIR,
+                                          "archived": dt.datetime.now().isoformat(timespec="seconds")},
+                            remove=("copied_audio",))
         print(f"{rpp_path.name} now plays {n} FLAC files from {session_dir / audio.AUDIO_DIR}")
     else:
         root = Path(meta["source"]) if meta.get("source") else None
         print("this session already plays its own FLAC files")
     if root and root.is_dir() and not a.keep_original:
         audio.trash_recording(root, settings.path("sessions_dir"))
+
+
+def update_session_meta(session_dir: Path, changes: dict, remove: tuple[str, ...] = ()) -> None:
+    """Set/remove the tool's own top-level keys in musicbiz.yaml, editing just
+    those lines so everything else (notes, comments, formatting) is kept."""
+    path = session_dir / SESSION_META
+    lines = path.read_text().splitlines() if path.exists() else []
+    key_at = lambda k: next((i for i, l in enumerate(lines) if re.match(rf"{re.escape(k)}:(\s|$)", l)), None)
+    for k in remove:
+        i = key_at(k)
+        if i is not None:
+            del lines[i]
+    last = -1
+    for k, v in changes.items():
+        line = yaml.safe_dump({k: v}, sort_keys=False, width=float("inf")).rstrip("\n")
+        assert "\n" not in line, line
+        i = key_at(k)
+        if i is None:
+            # new keys go after the tool's other keys, before the user's notes
+            i = last + 1 if last >= 0 else len(lines)
+            lines.insert(i, line)
+        else:
+            lines[i] = line
+        last = max(last, i)
+    path.write_text("\n".join(lines) + "\n")
 
 
 def _session_meta(rpp_path: Path) -> dict:
@@ -563,10 +588,8 @@ def cmd_save_template(a) -> None:
           f"{', '.join(reaper.track_name(t) for t in reaper.tracks(template))}")
 
     if meta and (meta.get("band") != settings.band or meta.get("setup") != settings.setup):
-        meta["band"] = settings.band
-        if settings.setup:
-            meta["setup"] = settings.setup
-        (rpp_path.parent / SESSION_META).write_text(yaml.safe_dump(meta, sort_keys=False))
+        update_session_meta(rpp_path.parent, {"band": settings.band,
+                                              **({"setup": settings.setup} if settings.setup else {})})
         print(f"this session now belongs to band {settings.band!r}"
               + (f", setup {settings.setup!r}" if settings.setup else ""))
 

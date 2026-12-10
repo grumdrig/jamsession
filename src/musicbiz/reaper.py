@@ -129,6 +129,14 @@ class TrackSource:
     length: float
 
 
+_SOURCE_TYPES = {".flac": "FLAC", ".mp3": "MP3", ".ogg": "VORBIS", ".opus": "OPUS"}
+
+
+def source_type(file) -> str:
+    """REAPER's media source type for a file (a WAVE source can't play FLAC)."""
+    return _SOURCE_TYPES.get(Path(file).suffix.lower(), "WAVE")
+
+
 def media_item(src: TrackSource) -> Element:
     return Element("ITEM", [], [
         ["POSITION", "0"],
@@ -137,7 +145,7 @@ def media_item(src: TrackSource) -> Element:
         ["IGUID", _guid()],
         ["NAME", src.file.name],
         ["SOFFS", "0"],
-        Element("SOURCE", ["WAVE"], [["FILE", str(src.file)]]),
+        Element("SOURCE", [source_type(src.file)], [["FILE", str(src.file)]]),
     ])
 
 

@@ -29,6 +29,14 @@ The R16 folder then goes to the Trash; add `--keep-original` to keep it.
 Older sessions that still play WAVs from an R16 folder: `./musicbiz archive <session.RPP>`
 (quit REAPER first) does the same for them. A folder is only trashed once no session uses it.
 
+Each session's `musicbiz.yaml` is a good place for notes about the recording, e.g.
+```yaml
+notes: |
+  Room mics too close to the drums. Good take of Heat Death.
+```
+The tools only ever change their own lines in it (`band`, `session`, `source`, …), so notes
+and `#` comments are kept, even through a re-import with `--force`.
+
 In REAPER: adjust the region edges, name each region after its song (no numbers),
 tweak the mix, then save and close. Start a region's name with `_` to leave it out of
 the export (the other songs keep their numbers).

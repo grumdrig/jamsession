@@ -401,3 +401,26 @@ def test_archive_converts_to_flac_and_trashes_r16(r16_dir, tmp_path, monkeypatch
     (other / "t.RPP").unlink()
     cli.main(["archive", str(rpp)])
     assert trashed == [r16_dir]
+
+
+def test_flac_tracks_get_a_flac_source(tmp_path):
+    srcs = [reaper.TrackSource(CHANNELS[0], Path("audio/MONO-000.flac"), 10),
+            reaper.TrackSource(CHANNELS[1], Path("/r16/AUDIO/MONO-001.WAV"), 10)]
+    proj, _ = reaper.build_session(reaper.bootstrap_template(CHANNELS), srcs, [], tmp_path / "render")
+    text = reaper.rpp.dumps(proj)
+    assert "<SOURCE FLAC\n" in text.replace("\r", "") and "<SOURCE WAVE\n" in text.replace("\r", "")
+
+
+def test_session_meta_keeps_notes(tmp_path):
+    from musicbiz.cli import update_session_meta
+    import yaml
+    (tmp_path / "musicbiz.yaml").write_text(
+        "band: snowmound\nsetup: stereo-mics\nsession: s\ncopied_audio: false\n"
+        "# my comment\nnotes: |\n  Drums too loud.\n  setup: not a key\n")
+    update_session_meta(tmp_path, {"band": "jacks-and-aces", "session": "s",
+                                   "audio": "audio", "created": "2026-12-09T22:20:01"},
+                        remove=("copied_audio", "setup"))
+    text = (tmp_path / "musicbiz.yaml").read_text()
+    assert text == ("band: jacks-and-aces\nsession: s\naudio: audio\ncreated: '2026-12-09T22:20:01'\n"
+                    "# my comment\nnotes: |\n  Drums too loud.\n  setup: not a key\n")
+    assert yaml.safe_load(text)["notes"] == "Drums too loud.\nsetup: not a key\n"
