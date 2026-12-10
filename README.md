@@ -46,6 +46,19 @@ In REAPER: adjust the region edges, name each region after its song (no numbers)
 tweak the mix, then save and close. Start a region's name with `_` to leave it out of
 the export (the other songs keep their numbers).
 
+For per-song levels (quit REAPER first):
+```
+./musicbiz split <session.RPP> [--dry-run]
+```
+cuts every track into one item per song (meeting halfway between songs), named after the
+song. Drag an item's top edge in REAPER to set that song's level for that track. The first
+split also balances each song towards the session's usual mix: if the vocals sit 4 dB lower
+against the band in one song than they usually do, that song's vocal item is raised 4 dB
+(differences under 1.5 dB are left alone, changes are capped at ±6 dB, and tracks that
+aren't playing in a song aren't touched). Run it again after moving regions: levels already
+set are kept. `--rebalance` recomputes them, `--no-balance` only splits, `--dry-run` shows
+the changes without making them.
+
 ```
 ./musicbiz render sessions/jacks-and-aces/2026-12-05-practice/2026-12-05-practice.RPP
 ```

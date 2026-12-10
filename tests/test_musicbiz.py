@@ -464,3 +464,83 @@ def test_import_of_compressed_tracks(r16_dir, tmp_path):
     m4a = audio.open_audio(session / "audio" / "MONO-000.m4a")
     assert m4a.sample_rate == SR and abs(m4a.duration - proj.tracks[0].duration) < 0.1
     assert len(m4a.segment(SR * 40, SR * 41)) == SR
+
+
+def test_song_spans_meet_halfway():
+    from musicbiz.split import song_spans
+    spans = song_spans([Song(50, 80, "b"), Song(10, 40, "a"), Song(90, 120, "c")], 130)
+    assert [(s.start, s.end, s.song.name) for s in spans] == \
+        [(0, 45, "a"), (45, 85, "b"), (85, 130, "c")]
+
+
+def test_balance_rules():
+    from musicbiz.split import balance
+    rng = np.random.default_rng(3)
+    names = ["vocals", "guitar", "keys1", "keys2", "drums overhead", "drum kick", "bass"]
+    usual = {"vocals": -20, "guitar": -18, "keys1": -22, "keys2": -23, "drums overhead": -15,
+             "drum kick": -12, "bass": -80}                  # bass: silent track
+    songs = [Song(0, 1, f"s{i}") for i in range(12)] + [Song(0, 1, "_jam")]
+    loud = rng.normal(0, 3, len(songs))                       # some songs louder overall
+    lv = {n: [usual[n] + loud[s] + rng.normal(0, 0.3) for s in range(len(songs))] for n in names}
+    lv["vocals"][1] -= 6          # singer off the mic
+    lv["vocals"][3] -= 30         # instrumental: not singing
+    lv["guitar"][2] += 4          # guitar turned up
+    lv["keys1"][4] += 5; lv["keys2"][4] += 5                  # stereo pair moves together
+    lv["vocals"][5] -= 1          # under 1.5 dB: left alone
+    lv["guitar"][12] += 6         # "_" regions aren't balanced
+    adj = balance(lv, songs)
+    assert adj["vocals"][1] == pytest.approx(6, abs=1)
+    assert adj["vocals"][3] == 0                       # don't boost the bleed
+    assert adj["guitar"][2] == pytest.approx(-4, abs=1)
+    assert adj["keys1"][4] == adj["keys2"][4] == pytest.approx(-5, abs=1)
+    assert adj["vocals"][5] == 0
+    assert all(adj[t][12] == 0 for t in adj) and all(v == 0 for v in adj["bass"])
+    changed = sum(1 for t in adj for v in adj[t] if v)
+    assert changed == 4                                # nothing else touched
+
+
+def test_split_command(tmp_path, monkeypatch):
+    from musicbiz import cli, split
+    rng = np.random.default_rng(1)
+    layout = [(10, False), (30, True), (10, False), (30, True), (10, False), (30, True), (10, False)]
+    root = tmp_path / "rec" / "AUDIO"
+    root.mkdir(parents=True)
+    srcs = []
+    for ch in CHANNELS:
+        x = session_signal(layout, rng, loud=3000)
+        if ch.name == "bass":
+            x[50 * SR: 80 * SR] /= 2                     # 6 dB quieter in the 2nd song
+        write_wav(root / f"MONO-{ch.channel:03d}.WAV", x)
+        srcs.append(reaper.TrackSource(ch, root / f"MONO-{ch.channel:03d}.WAV", 130))
+    songs = [Song(10, 40, "One"), Song(50, 80, "Two"), Song(90, 120, "Three")]
+    proj, _ = reaper.build_session(reaper.bootstrap_template(CHANNELS), srcs, songs, tmp_path / "r")
+    rpp = tmp_path / "s" / "s.RPP"
+    reaper.save(proj, rpp)
+    monkeypatch.setattr(cli, "reaper_running", lambda: False)
+
+    def items(name):
+        t = reaper.find_track(reaper.load(rpp), name)
+        return [(split._num(i, "POSITION"), split._num(i, "LENGTH"), split._num(i, "SOFFS"),
+                 round(split.item_volume_db(i), 1), reaper.get_line(i, "NAME")[1]) for i in split._items(t)]
+
+    cli.main(["split", str(rpp)])
+    assert [i[:3] for i in items("keys")] == [(0, 45, 0), (45, 40, 45), (85, 45, 85)]
+    assert [i[4] for i in items("keys")] == ["One", "Two", "Three"]
+    bass = [i[3] for i in items("bass")]
+    assert bass[0] == bass[2] == 0 and bass[1] == pytest.approx(6, abs=0.6)
+    assert [i[3] for i in items("keys")] == [0, 0, 0]
+    assert list((tmp_path / "s" / "Backups").glob("s-before-split-*.rpp-bak"))
+
+    # Hand-set a level, move a region: a re-split keeps the levels already set.
+    p = reaper.load(rpp)
+    t = reaper.find_track(p, "keys")
+    vp = reaper.get_line(split._items(t)[2], "VOLPAN"); vp[1] = "0.5"
+    for c in p.children:
+        if isinstance(c, list) and c[:2] == ["MARKER", "3"] and c[3] == "Three":
+            c[2] = "95"
+    reaper.save(p, rpp)
+    cli.main(["split", str(rpp)])
+    assert items("keys")[2][:1] == (87.5,) and items("keys")[2][3] == pytest.approx(-6, abs=0.1)
+    assert items("bass")[1][3] == pytest.approx(bass[1], abs=0.01)
+    cli.main(["split", str(rpp), "--rebalance"])      # back to the computed balance
+    assert items("keys")[2][3] == 0

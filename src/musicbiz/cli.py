@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 import yaml
 
-from . import audio, reaper, songs as songlib
+from . import audio, reaper, songs as songlib, split
 from .config import (BANDS_DIR, SETUPS_DIR, Settings, band_exists, list_bands, list_setups, load_settings,
                      parse_map, setup_exists, slugify, write_band)
 from .detect import DetectParams, Song, find_songs, fmt_time
@@ -268,6 +268,63 @@ def cmd_import(a) -> None:
         subprocess.run(["open", str(rpp_path)], check=False)
     else:
         print(f'open it with:  open "{rpp_path}"')
+
+
+def cmd_split(a) -> None:
+    """One item per song on every track, balanced towards the session's usual mix."""
+    rpp_path = a.project.expanduser().resolve()
+    if reaper_running() and not a.dry_run:
+        die("quit REAPER first (saving the project there afterwards would undo the split)")
+    project = reaper.load(rpp_path)
+    regions = reaper.read_regions(project)
+    if not regions:
+        die(f"{rpp_path} has no regions")
+    tracks = [t for t in reaper.tracks(project) if split._items(t)]
+    length = max(split._num(i, "POSITION") + split._num(i, "LENGTH")
+                 for t in tracks for i in split._items(t))
+    spans = split.song_spans(regions, length)
+    first = not any(split.is_split(t) for t in tracks)
+    names = [reaper.track_name(t) for t in tracks]
+    adjust = {n: [0.0] * len(regions) for n in names}
+    if not a.no_balance and (first or a.rebalance):
+        print(f"measuring {len(tracks)} tracks ...")
+        levels = {}
+        for n, t in zip(names, tracks):
+            f = Path(split._source_file(split._items(t)[0]))
+            env = split.envelope_db(f if f.is_absolute() else rpp_path.parent / f)
+            levels[n] = [split.playing_level(env, r) for r in regions]
+        adjust = split.balance(levels, regions)
+    if a.dry_run:
+        for k, r in enumerate(regions):
+            changes = [f"{n} {adjust[n][k]:+.1f}" for n in names if adjust[n][k]]
+            print(f"  {r.name}: {', '.join(changes) or '-'}")
+        print("(dry run: nothing changed)")
+        return
+    for n, t in zip(names, tracks):
+        current = split.current_volumes(t, spans)
+        if a.rebalance:
+            vols = adjust[n]
+        elif first:
+            vols = [c + d for c, d in zip(current, adjust[n])]
+        else:
+            vols = current          # keep the levels already set, songs may have moved
+        try:
+            split.split_track(t, spans, vols)
+        except ValueError as e:
+            die(str(e))
+    backup = rpp_path.parent / "Backups" / f"{rpp_path.stem}-before-split-" \
+        f"{dt.datetime.now():%Y%m%d-%H%M%S}.rpp-bak"
+    backup.parent.mkdir(exist_ok=True)
+    shutil.copy2(rpp_path, backup)
+    reaper.save(project, rpp_path)
+    print(f"split {len(tracks)} tracks into {len(spans)} songs"
+          + ("" if first or a.rebalance else " (kept the item levels already set)"))
+    for k, r in enumerate(regions):
+        changes = [f"{n} {adjust[n][k]:+.1f}" for n in names if adjust[n][k]]
+        if changes:
+            print(f"  {r.name}: {', '.join(changes)} dB")
+    if not any(any(v) for v in adjust.values()) and (first or a.rebalance) and not a.no_balance:
+        print("  every song is already close to the session's balance; no levels changed")
 
 
 def reaper_running() -> bool:
@@ -702,6 +759,17 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--keep-original", action="store_true",
                    help="convert, but don't move the R16 folder to the Trash")
     p.set_defaults(func=cmd_archive)
+
+    p = sub.add_parser("split", help="cut every track into one item per song (for per-song "
+                       "levels) and balance each song towards the session's usual mix")
+    p.add_argument("project", type=Path)
+    g = p.add_mutually_exclusive_group()
+    g.add_argument("--no-balance", action="store_true", help="just split; don't change any levels")
+    p.add_argument("--dry-run", action="store_true",
+                   help="show the level changes it would make, without changing anything")
+    g.add_argument("--rebalance", action="store_true",
+                   help="recompute the balance, replacing levels set earlier (including by hand)")
+    p.set_defaults(func=cmd_split)
 
     p = sub.add_parser("render", help="render every region to a tagged MP3")
     p.add_argument("project", type=Path)
