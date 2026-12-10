@@ -52,7 +52,7 @@ way, so channel names and mix settings live in a per-band profile under
    `sessions/<band>/<name>/<name>.RPP`. The name is the
    recording date followed by the project name set on the R16 (if it isn't
    the default `PRJnnn`), or the folder name (if it isn't the default
-   `PROJnnn`), or else "practice". It is also the album name in the MP3s. It uses the band's template, adds one
+   `PROJnnn`), or nothing (just the date). It is also the album name in the MP3s. It uses the band's template, adds one
    track per R16 input pointing at a lossless FLAC copy in the session's `audio/`
    folder (the R16 folder is then moved to the Trash), and adds one region per
    song.

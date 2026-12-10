@@ -191,15 +191,15 @@ def test_default_session_name(tmp_path):
     import datetime
     import os
     from musicbiz.cli import default_session_name
-    cases = [("PROJ007", "PRJ007", "2026-12-05-practice"),
-             ("proj002a", "PRJ002", "2026-12-05-practice"),
+    cases = [("PROJ007", "PRJ007", "2026-12-05"),
+             ("proj002a", "PRJ002", "2026-12-05"),
              ("PROJ000a", "JPSLOWER", "2026-12-05-JPSLOWER"),            # named on the R16
              ("Gig at Joe's", "PRJ003", "2026-12-05-Gig at Joe's"),      # folder renamed
              ("2026-12-05 gig", None, "2026-12-05-gig"),                 # already dated
              ("PROJ004 snowmound oct 6 2025", None, "2025-10-06-snowmound"),  # date in the name wins
              ("PROJ001 snomound Sept 11, 2025", None, "2025-09-11-snomound"),
              ("PROJ000 solo 2020-10-29 i guess", None, "2020-10-29-solo i guess"),
-             ("PROJ009 2025-06-24", None, "2025-06-24-practice")]
+             ("PROJ009 2025-06-24", None, "2025-06-24")]
     for i, (folder, device_name, expected) in enumerate(cases):
         root = tmp_path / str(i) / folder
         (root / "AUDIO").mkdir(parents=True)

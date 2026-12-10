@@ -20,8 +20,9 @@ Then run the tool as `./musicbiz` from the project root.
 ```
 Finds the songs, recognises the band from them (or pass `--band "Jacks and Aces"`), and
 creates `sessions/<band>/<YYYY-MM-DD-name>/…RPP` from the band's template, with one
-region per song. The date is when it was recorded. The name is `--name`, or the project
-name set on the R16, or the folder name if you renamed it, or else `practice`.
+region per song. The date is one written in the folder name, else when it was recorded.
+The name is `--name`, or the project name set on the R16, or the folder name if you
+renamed it (minus `PROJnnn` and the date); with none of those, the session is just the date.
 
 The recording is copied into the session as lossless FLAC (`audio/`, about 40% of the WAV
 size; each file is checked sample for sample), with the R16's own project files in `r16/`.

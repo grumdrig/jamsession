@@ -175,8 +175,8 @@ def default_session_name(proj: R16Project, label: str | None = None) -> str:
     """YYYY-MM-DD-<name>. The date is one written in the folder name, else when
     it was recorded. The name is --name, else a name set on the R16 itself
     (anything but its default PRJnnn), else a folder name you've given it (minus
-    PROJnnn and the date), else "practice". A --name that already starts with a
-    date is used as is."""
+    PROJnnn and the date); with none of those it's just the date. A --name that
+    already starts with a date is used as is."""
     if label and re.match(r"\d{4}-\d{2}-\d{2}", label):
         return label
     in_name = date_in_name(proj.root.name)
@@ -192,7 +192,7 @@ def default_session_name(proj: R16Project, label: str | None = None) -> str:
     elif folder:
         label = folder
     else:
-        label = "practice"
+        return date
     return label if label.startswith(date) else f"{date}-{label}"
 
 
@@ -685,7 +685,7 @@ def main(argv: list[str] | None = None) -> None:
     band_arg(p); setup_arg(p); map_arg(p)
     p.add_argument("--name", help="session name, after the recording date: --name skylark gives "
                    "YYYY-MM-DD-skylark (default: the name set on the R16, else the folder "
-                   "name, else 'practice'). Also the MP3 album name.")
+                   "name, else just the date). Also the MP3 album name.")
     p.add_argument("--setlist", type=Path, help="text file of song names, one per line, in order")
     p.add_argument("--no-guess", action="store_true",
                    help="don't guess song names from the band's song library")
