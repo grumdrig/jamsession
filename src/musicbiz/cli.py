@@ -9,6 +9,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -271,10 +272,14 @@ def cmd_import(a) -> None:
 
 
 def cmd_split(a) -> None:
-    """One item per song on every track, balanced towards the session's usual mix."""
+    """One item per song on every track, plus a per-song "Trim Volume" step
+    (after the effects), balanced towards the session's usual mix."""
     rpp_path = a.project.expanduser().resolve()
-    if reaper_running() and not a.dry_run:
-        die("quit REAPER first (saving the project there afterwards would undo the split)")
+    if reaper_running():
+        die("quit REAPER first (split renders with it, and saving the project there "
+            "afterwards would undo the split)")
+    meta = _session_meta(rpp_path)
+    settings = load_settings(a.band or meta.get("band"), setup=meta.get("setup"))
     project = reaper.load(rpp_path)
     regions = reaper.read_regions(project)
     if not regions:
@@ -283,48 +288,56 @@ def cmd_split(a) -> None:
     length = max(split._num(i, "POSITION") + split._num(i, "LENGTH")
                  for t in tracks for i in split._items(t))
     spans = split.song_spans(regions, length)
-    first = not any(split.is_split(t) for t in tracks)
+    first = not any(split.has_trim(t) for t in tracks)
     names = [reaper.track_name(t) for t in tracks]
     adjust = {n: [0.0] * len(regions) for n in names}
-    if not a.no_balance and (first or a.rebalance):
-        print(f"measuring {len(tracks)} tracks ...")
-        levels = {}
-        for n, t in zip(names, tracks):
-            f = Path(split._source_file(split._items(t)[0]))
-            env = split.envelope_db(f if f.is_absolute() else rpp_path.parent / f)
-            levels[n] = [split.playing_level(env, r) for r in regions]
-        adjust = split.balance(levels, regions)
-    if a.dry_run:
+    balanced = not a.no_balance and (first or a.rebalance)
+    if balanced:
+        print(f"measuring {len(tracks)} tracks after their effects "
+              "(REAPER renders every song; about a minute) ...")
+        exe = Path(settings.raw["reaper_path"]).expanduser()
+        try:
+            levels = split.measure_levels(rpp_path, project, regions, tracks, exe,
+                                          Path(tempfile.gettempdir()))
+        except RuntimeError as e:
+            die(str(e))
+        adjust = split.balance(levels, regions, split.source_levels(rpp_path, regions, tracks))
+
+    def report():
         for k, r in enumerate(regions):
             changes = [f"{n} {adjust[n][k]:+.1f}" for n in names if adjust[n][k]]
-            print(f"  {r.name}: {', '.join(changes) or '-'}")
+            if changes:
+                print(f"  {r.name}: {', '.join(changes)} dB")
+        if balanced and not any(any(v) for v in adjust.values()):
+            print("  every song is already close to the session's balance")
+
+    if a.dry_run:
+        report()
         print("(dry run: nothing changed)")
         return
     for n, t in zip(names, tracks):
-        current = split.current_volumes(t, spans)
+        items_db = split.current_volumes(t, spans)       # item volumes are left as they are
+        now = split.trim_db(t, spans)
         if a.rebalance:
-            vols = adjust[n]
+            trims = adjust[n]
         elif first:
-            vols = [c + d for c, d in zip(current, adjust[n])]
+            trims = [c + d for c, d in zip(now, adjust[n])]
         else:
-            vols = current          # keep the levels already set, songs may have moved
+            trims = now          # keep the levels already set; songs may have moved
         try:
-            split.split_track(t, spans, vols)
+            split.split_track(t, spans, items_db)
         except ValueError as e:
             die(str(e))
+        split.set_trim(t, spans, trims)
     backup = rpp_path.parent / "Backups" / f"{rpp_path.stem}-before-split-" \
         f"{dt.datetime.now():%Y%m%d-%H%M%S}.rpp-bak"
     backup.parent.mkdir(exist_ok=True)
     shutil.copy2(rpp_path, backup)
     reaper.save(project, rpp_path)
     print(f"split {len(tracks)} tracks into {len(spans)} songs"
-          + ("" if first or a.rebalance else " (kept the item levels already set)"))
-    for k, r in enumerate(regions):
-        changes = [f"{n} {adjust[n][k]:+.1f}" for n in names if adjust[n][k]]
-        if changes:
-            print(f"  {r.name}: {', '.join(changes)} dB")
-    if not any(any(v) for v in adjust.values()) and (first or a.rebalance) and not a.no_balance:
-        print("  every song is already close to the session's balance; no levels changed")
+          + ("" if balanced else " (kept the song levels already set)"))
+    report()
+    print("per-song levels are each track's Trim Volume line: drag a song's segment up or down")
 
 
 def reaper_running() -> bool:
@@ -438,8 +451,11 @@ def cmd_render(a) -> None:
         reaper.save(numbered, tmp)
         print(f"rendering {len(regions)} regions with REAPER ...")
         try:
-            r = subprocess.run([str(exe), "-nosplash", "-renderproject", str(tmp)],
-                               capture_output=True, text=True, errors="replace")
+            try:
+                r = subprocess.run([str(exe), "-nosplash", "-renderproject", str(tmp)],
+                                   capture_output=True, text=True, errors="replace", timeout=1800)
+            except subprocess.TimeoutExpired:
+                die("REAPER didn't finish rendering within 30 minutes (is it showing a dialog?)")
             if r.returncode != 0:
                 print(r.stdout[-4000:] + r.stderr[-4000:], file=sys.stderr)
                 die(f"REAPER exited with code {r.returncode}")
@@ -764,6 +780,7 @@ def main(argv: list[str] | None = None) -> None:
                        "levels) and balance each song towards the session's usual mix")
     p.add_argument("project", type=Path)
     g = p.add_mutually_exclusive_group()
+    band_arg(p)
     g.add_argument("--no-balance", action="store_true", help="just split; don't change any levels")
     p.add_argument("--dry-run", action="store_true",
                    help="show the level changes it would make, without changing anything")
