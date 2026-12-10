@@ -147,21 +147,50 @@ def _ensure_template(settings: Settings) -> reaper.Element:
     return reaper.load(settings.template_path)
 
 
+_MONTHS = {m: i for i, m in enumerate(
+    ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], 1)}
+_MONTH = r"(jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*\.?"
+_DATE_PATTERNS = [  # (regex, (year, month, day) group numbers)
+    (re.compile(r"(?<!\d)(\d{4})-(\d{1,2})-(\d{1,2})(?!\d)"), (1, 2, 3)),                   # 2025-10-06
+    (re.compile(rf"\b{_MONTH}\s+(\d{{1,2}})(?:st|nd|rd|th)?,?\s+(\d{{4}})\b", re.I), (3, 1, 2)),  # oct 6 2025
+    (re.compile(rf"\b(\d{{1,2}})\s+{_MONTH}\s+(\d{{4}})\b", re.I), (3, 2, 1)),                   # 6 oct 2025
+]
+
+
+def date_in_name(text: str) -> tuple[dt.date, str] | None:
+    """A date written in a folder name ("2025-10-06", "oct 6 2025", "sept 11, 2025"),
+    and the text that matched."""
+    for rx, (y, m, d) in _DATE_PATTERNS:
+        for found in rx.finditer(text):
+            month = found.group(m)
+            month = int(month) if month.isdigit() else _MONTHS[month.lower()[:3]]
+            try:
+                return dt.date(int(found.group(y)), month, int(found.group(d))), found.group(0)
+            except ValueError:
+                continue
+    return None
+
+
 def default_session_name(proj: R16Project, label: str | None = None) -> str:
-    """YYYY-MM-DD-<name>: the recording date of the WAVs, then --name, else a
-    name set on the R16 itself (anything but its default PRJnnn), else a folder
-    name you've given it (anything but PROJnnn), else "practice". A name that
-    already starts with a date is used as is."""
+    """YYYY-MM-DD-<name>. The date is one written in the folder name, else when
+    it was recorded. The name is --name, else a name set on the R16 itself
+    (anything but its default PRJnnn), else a folder name you've given it (minus
+    PROJnnn and the date), else "practice". A --name that already starts with a
+    date is used as is."""
     if label and re.match(r"\d{4}-\d{2}-\d{2}", label):
         return label
-    date = dt.date.fromtimestamp(proj.recorded).isoformat()
+    in_name = date_in_name(proj.root.name)
+    date = (in_name[0] if in_name else dt.date.fromtimestamp(proj.recorded)).isoformat()
+    folder = proj.root.name.replace(in_name[1], " ") if in_name else proj.root.name
+    folder = re.sub(r"^\s*PROJ\d+[a-z]?\b", "", folder, flags=re.I)
+    folder = re.sub(r"\s+", " ", folder).strip(" -_,")
     if label:
         pass
     elif proj.name and not re.fullmatch(r"PRJ\d+", proj.name, re.IGNORECASE) \
             and proj.name != proj.root.name:
         label = proj.name
-    elif not re.fullmatch(r"PROJ\d+[a-z]?", proj.root.name, re.IGNORECASE):
-        label = proj.root.name
+    elif folder:
+        label = folder
     else:
         label = "practice"
     return label if label.startswith(date) else f"{date}-{label}"

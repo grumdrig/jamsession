@@ -195,7 +195,11 @@ def test_default_session_name(tmp_path):
              ("proj002a", "PRJ002", "2026-12-05-practice"),
              ("PROJ000a", "JPSLOWER", "2026-12-05-JPSLOWER"),            # named on the R16
              ("Gig at Joe's", "PRJ003", "2026-12-05-Gig at Joe's"),      # folder renamed
-             ("2026-12-05 gig", None, "2026-12-05 gig")]                 # already dated
+             ("2026-12-05 gig", None, "2026-12-05-gig"),                 # already dated
+             ("PROJ004 snowmound oct 6 2025", None, "2025-10-06-snowmound"),  # date in the name wins
+             ("PROJ001 snomound Sept 11, 2025", None, "2025-09-11-snomound"),
+             ("PROJ000 solo 2020-10-29 i guess", None, "2020-10-29-solo i guess"),
+             ("PROJ009 2025-06-24", None, "2025-06-24-practice")]
     for i, (folder, device_name, expected) in enumerate(cases):
         root = tmp_path / str(i) / folder
         (root / "AUDIO").mkdir(parents=True)
@@ -207,8 +211,10 @@ def test_default_session_name(tmp_path):
             head = b"ZOOM R-16  PROJECT DATA VER0001".ljust(0x34, b" ")
             (root / "PRJDATA.ZDT").write_bytes(head + device_name.encode().ljust(8, b" ") + bytes(64))
         assert default_session_name(load_project(root)) == expected, folder
-    assert default_session_name(load_project(root), "skylark") == "2026-12-05-skylark"
-    assert default_session_name(load_project(root), "2025-01-01 old") == "2025-01-01 old"
+    plain = load_project(tmp_path / "0" / "PROJ007")
+    assert default_session_name(plain, "skylark") == "2026-12-05-skylark"
+    assert default_session_name(plain, "2025-01-01 old") == "2025-01-01 old"
+    assert default_session_name(load_project(root), "skylark") == "2025-06-24-skylark"
 
 
 def test_song_titles_number_repeats():
@@ -427,7 +433,7 @@ def test_session_meta_keeps_notes(tmp_path):
 
 
 def test_import_of_compressed_tracks(r16_dir, tmp_path):
-    """Recordings later squeezed to m4a: decoded for detection and to FLAC."""
+    """Recordings later squeezed to m4a: decoded for detection, kept as they are."""
     import os
     from musicbiz import audio
     for wav in sorted((r16_dir / "AUDIO").glob("*.WAV")):
@@ -449,13 +455,12 @@ def test_import_of_compressed_tracks(r16_dir, tmp_path):
 
     session = tmp_path / "s"
     copies = audio.convert_recording(r16_dir, session)
-    assert copies[proj.files[1].resolve()] == Path("audio/MONO-001.flac")
-    flac = audio.open_audio(session / "audio" / "MONO-001.flac")
-    assert np.array_equal(flac.segment(SR * 40, SR * 41), proj.tracks[1].segment(SR * 40, SR * 41))
+    assert copies[proj.files[1].resolve()] == Path("audio/MONO-001.m4a")
+    assert (session / "audio" / "MONO-001.m4a").read_bytes() == proj.files[1].read_bytes()
     srcs = [reaper.TrackSource(ch, copies[proj.files[ch.channel].resolve()], 10) for ch in CHANNELS]
     proj_rpp, _ = reaper.build_session(reaper.bootstrap_template(CHANNELS), srcs, [], session / "render")
-    assert "<SOURCE FLAC\n" in reaper.rpp.dumps(proj_rpp).replace("\r", "")
+    assert "<SOURCE VIDEO\n" in reaper.rpp.dumps(proj_rpp).replace("\r", "")
     assert reaper.track_channels(proj_rpp) == {0: "keys", 1: "d side", 2: "bass"}
-    m4a = audio.open_audio(proj.files[0])      # reading m4a directly works too
+    m4a = audio.open_audio(session / "audio" / "MONO-000.m4a")
     assert m4a.sample_rate == SR and abs(m4a.duration - proj.tracks[0].duration) < 0.1
     assert len(m4a.segment(SR * 40, SR * 41)) == SR

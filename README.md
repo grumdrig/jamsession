@@ -25,8 +25,10 @@ name set on the R16, or the folder name if you renamed it, or else `practice`.
 
 The recording is copied into the session as lossless FLAC (`audio/`, about 40% of the WAV
 size; each file is checked sample for sample), with the R16's own project files in `r16/`.
-Tracks that were compressed after recording (e.g. `MONO-000.m4a`) work too; they become
-FLAC as well, with no further loss, and the date comes from the R16's project file.
+Tracks that were compressed after recording (e.g. `MONO-000.m4a`) work too and are kept
+as they are (REAPER plays and renders them just like FLAC).
+A date in the folder name (`2025-10-06`, `oct 6 2025`, `sept 11, 2025`) is used as the session
+date; otherwise it's when the tracks were recorded.
 The R16 folder then goes to the Trash; add `--keep-original` to keep it.
 Older sessions that still play WAVs from an R16 folder: `./musicbiz archive <session.RPP>`
 (quit REAPER first) does the same for them. A folder is only trashed once no session uses it.

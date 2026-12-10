@@ -53,26 +53,22 @@ def open_audio(path: Path) -> WavInfo | EncodedAudio:
     return EncodedAudio(path, sr, int(info["channels"]), frames)
 
 
-def _pcm_md5(path: Path, codec: str = "pcm_s32le") -> str:
+def _pcm_md5(path: Path) -> str:
     """Checksum of the decoded samples (32-bit, so 16- and 24-bit both compare exactly)."""
     return subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-map", "0:a:0",
-                           "-c:a", codec, "-f", "md5", "-"],
+                           "-c:a", "pcm_s32le", "-f", "md5", "-"],
                           capture_output=True, text=True, check=True).stdout.strip()
 
 
 def _to_flac(wav: Path, dest: Path) -> bool:
-    """Encode wav (or a compressed track, decoded to 16-bit) -> dest and check
-    the samples match. False if dest was already good."""
-    lossy = wav.suffix.lower() != ".wav"
-    codec = "pcm_s16le" if lossy else "pcm_s32le"
-    want = _pcm_md5(wav, codec)
-    if dest.exists() and _pcm_md5(dest, codec) == want:
+    """Encode wav -> dest and check the samples match. False if dest was already good."""
+    want = _pcm_md5(wav)
+    if dest.exists() and _pcm_md5(dest) == want:
         return False
     part = dest.with_name(dest.name + ".part")
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(wav), "-map", "0:a:0",
-                    *(["-sample_fmt", "s16"] if lossy else []),
                     "-c:a", "flac", "-compression_level", "8", "-f", "flac", str(part)], check=True)
-    if _pcm_md5(part, codec) != want:
+    if _pcm_md5(part) != want:
         part.unlink()
         raise RuntimeError(f"{dest.name}: FLAC doesn't match {wav} sample for sample")
     part.replace(dest)
@@ -80,11 +76,11 @@ def _to_flac(wav: Path, dest: Path) -> bool:
 
 
 def convert_recording(r16_root: Path, session_dir: Path, log=print) -> dict[Path, Path]:
-    """Copy a whole R16 project folder into the session: every track as a
-    verified FLAC in audio/ (tracks that were compressed later, e.g. m4a, are
-    decoded: no further loss, and REAPER renders FLAC reliably), everything else
-    byte-for-byte in r16/. Returns {original track file (resolved): its FLAC,
-    relative to the session folder}."""
+    """Copy a whole R16 project folder into the session: every WAV as a verified
+    FLAC in audio/, tracks that were compressed later (m4a ...) as they are
+    (re-encoding would only make them bigger), everything else byte-for-byte in
+    r16/. Returns {original track file (resolved): its copy, relative to the
+    session folder}."""
     r16_root = Path(r16_root).resolve()
     out = session_dir / AUDIO_DIR
     out.mkdir(parents=True, exist_ok=True)
@@ -100,11 +96,19 @@ def convert_recording(r16_root: Path, session_dir: Path, log=print) -> dict[Path
     if not wavs:
         raise FileNotFoundError(f"{r16_root}/AUDIO: no audio files")
 
-    log(f"converting {len(wavs)} tracks to FLAC in {out} ...")
+    log(f"copying {len(wavs)} tracks to {out} ...")
 
     def one(w: Path) -> tuple[Path, Path]:
-        dest = out / f"{w.stem}.flac"
-        made = _to_flac(w, dest)
+        if w.suffix.lower() == ".wav":
+            dest = out / f"{w.stem}.flac"
+            made = _to_flac(w, dest)
+        else:
+            dest = out / w.name
+            made = not (dest.exists() and filecmp.cmp(w, dest, shallow=False))
+            if made:
+                shutil.copy2(w, dest)
+                if not filecmp.cmp(w, dest, shallow=False):
+                    raise RuntimeError(f"copy of {w} doesn't match")
         log(f"  {dest.name}  {w.stat().st_size >> 20} MB -> {dest.stat().st_size >> 20} MB"
             + ("" if made else "  (already there)"))
         return w, dest
