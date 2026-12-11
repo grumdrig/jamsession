@@ -355,6 +355,8 @@ def cmd_balance(a) -> None:
               + ("" if first or a.flat else " (kept the levels already set)"))
     report()
     print("each track's Trim Volume line has a step per song: drag a song's segment up or down")
+    if a.open:
+        subprocess.run(["open", str(rpp_path)], check=False)
 
 
 def reaper_running() -> bool:
@@ -541,9 +543,11 @@ def cmd_render(a) -> None:
         die(f"REAPER didn't render: {', '.join(missing)}\n"
             "old MP3s were left in place and nothing was learned")
     print(f"done: {len(written)} songs in {out_dir}")
-    if settings.raw.get("publish_dir"):
-        print(f"to publish them:  ./musicbiz publish {shlex.quote(_rel(rpp_path.parent))}")
     learn_session(rpp_path, settings, session, project)
+    if a.publish:
+        publish_session(rpp_path.parent, a.band)
+    elif settings.raw.get("publish_dir"):
+        print(f"to publish them:  ./musicbiz publish {shlex.quote(_rel(rpp_path.parent))}")
 
 
 def _rel(p: Path) -> str:
@@ -554,13 +558,16 @@ def _rel(p: Path) -> str:
 
 
 def cmd_publish(a) -> None:
-    """Move a session's MP3s to the band's publish_dir/<session name>."""
     target = a.session.expanduser().resolve()
-    session_dir = target.parent if target.suffix.lower() == ".rpp" else target
+    publish_session(target.parent if target.suffix.lower() == ".rpp" else target, a.band)
+
+
+def publish_session(session_dir: Path, band: str | None = None) -> None:
+    """Move a session's MP3s to the band's publish_dir/<session title>."""
     if not (session_dir / SESSION_META).exists():
         die(f"{session_dir} isn't a session folder (no {SESSION_META})")
     meta = yaml.safe_load((session_dir / SESSION_META).read_text()) or {}
-    settings = load_settings(a.band or meta.get("band"), setup=meta.get("setup"))
+    settings = load_settings(band or meta.get("band"), setup=meta.get("setup"))
     if not settings.raw.get("publish_dir"):
         die(f"no publish_dir for {settings.display_name!r}: add one to {settings.profile_file}")
     root = Path(settings.raw["publish_dir"]).expanduser()
@@ -856,6 +863,7 @@ def main(argv: list[str] | None = None) -> None:
                    help="measure again, replacing levels set earlier (including by hand)")
     p.add_argument("--dry-run", action="store_true",
                    help="show the level changes it would make, without changing anything")
+    p.add_argument("--open", action="store_true", help="open the project in REAPER afterwards")
     p.set_defaults(func=cmd_balance)
 
     p = sub.add_parser("publish", help="move a session's MP3s to the band's publish_dir, "
@@ -871,6 +879,8 @@ def main(argv: list[str] | None = None) -> None:
                    help="don't run REAPER; just convert files already in the render folder")
     p.add_argument("--keep-render", action="store_true",
                    help="keep REAPER's intermediate files in the render folder")
+    p.add_argument("--publish", action="store_true",
+                   help="then move the MP3s to the band's publish_dir (like `musicbiz publish`)")
     p.add_argument("--force", action="store_true",
                    help="render even if some region names still contain '?'")
     p.set_defaults(func=cmd_render)

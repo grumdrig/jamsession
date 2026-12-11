@@ -163,6 +163,19 @@ def test_render_numbers_songs_in_timeline_order(tmp_path, monkeypatch):
     with pytest.raises(SystemExit):
         cli.main(["render", str(session / "x.RPP"), "--skip-reaper", "--force"])
     assert (out / "04 Ghost (take 2).mp3").exists()
+    # --publish moves them on to the band's publish_dir, named after the title.
+    site = tmp_path / "site"
+    site.mkdir()
+    def with_site(band=None, *a, **k):
+        st = _settings(tmp_path, band)
+        st.raw["publish_dir"] = str(site)
+        return st
+    monkeypatch.setattr(cli, "load_settings", with_site)
+    for stem in ["001", "002", "003", "004", "005"]:
+        write_wav(render / f"{stem}.wav", np.zeros(SR, dtype=np.int16), list_chunk=False)
+    cli.main(["render", str(session / "x.RPP"), "--skip-reaper", "--force", "--publish"])
+    assert sorted(p.name for p in (site / "Snow Day").iterdir())[:2] == ["01 Ghost (take 1).mp3", "02 Black Bar.mp3"]
+    assert not (session / "mp3").exists()
 
 
 def test_save_template_creates_band_from_session(tmp_path, monkeypatch):

@@ -60,7 +60,7 @@ the export (the other songs keep their numbers).
 
 For per-song levels (quit REAPER first):
 ```
-./musicbiz balance <session.RPP> [--dry-run]
+./musicbiz balance <session.RPP> [--dry-run] [--open]
 ```
 gives each track a **Trim Volume** line with one flat step per song (steps meet halfway
 between songs). It's applied after the track's effects, so to change a song's level on a
@@ -73,7 +73,8 @@ vocal step is raised 4 dB. Differences under 1.5 dB are left alone, changes are 
 ±6 dB, tracks with nothing on them or not playing in a song aren't touched, and stereo
 pairs move together. Run it again after moving regions: levels already set are kept.
 `--redo` measures again (replacing them), `--flat` only adds the steps, `--dry-run` shows
-the changes without making them. `save-template` never keeps per-song levels.
+the changes without making them, `--open` opens the project in REAPER afterwards.
+`save-template` never keeps per-song levels.
 
 ```
 ./musicbiz render sessions/jacks-and-aces/2026-12-05-practice/2026-12-05-practice.RPP
@@ -88,6 +89,7 @@ and refuses while any name still has a `?` (save the project first, or add `--fo
 Moves the session's MP3s to the band's `publish_dir` (in its `band.yaml`), in a folder named
 after the session, e.g. `~/Music/snowmound.com/recordings/2026-12-10-miniconcert`. Publishing
 again after a re-render moves the MP3s published there before to the Trash.
+`render --publish` renders and publishes in one go.
 
 ```
 ./musicbiz save-template <session.RPP>
