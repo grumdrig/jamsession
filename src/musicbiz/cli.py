@@ -15,7 +15,7 @@ from pathlib import Path
 import numpy as np
 import yaml
 
-from . import audio, balance, reaper, songs as songlib
+from . import audio, balance, r16, reaper, songs as songlib
 from .config import (BANDS_DIR, SETUPS_DIR, Settings, band_exists, list_bands, list_setups, load_settings,
                      parse_map, setup_exists, slugify, write_band)
 from .detect import DetectParams, Song, find_songs, fmt_time
@@ -720,6 +720,24 @@ def _safe_filename(name: str) -> str:
     return re.sub(r'[/\\:*?"<>|]+', "_", name).strip() or "untitled"
 
 
+def _session_channel_of(session_dir: Path):
+    """file path in a session -> its R16 channel, from the R16 project file
+    copied into r16/ (r16/2/ for audio/2/...), or None if unknown."""
+    tables: dict[str, dict[str, int]] = {}
+
+    def channel_of(file: str) -> int | None:
+        path = Path(file)
+        sub = path.parent.name if path.parent.name.isdigit() else ""
+        if sub not in tables:
+            prj = session_dir / audio.DEVICE_DIR / sub / "PRJDATA.ZDT"
+            try:
+                tables[sub] = r16.file_channels(r16.read_project_file(prj)[1])
+            except (OSError, ValueError):
+                tables[sub] = {}
+        return tables[sub].get(path.stem.upper())
+    return channel_of
+
+
 def cmd_save_template(a) -> None:
     rpp_path = a.project.expanduser().resolve()
     meta = _session_meta(rpp_path)
@@ -728,7 +746,7 @@ def cmd_save_template(a) -> None:
     if not band:
         die("which band? use --band")
     project = reaper.load(rpp_path)
-    channels = reaper.track_channels(project)
+    channels = reaper.track_channels(project, _session_channel_of(rpp_path.parent))
     if not channels:
         die(f"no track in {rpp_path} plays an R16 MONO-NNN.WAV file")
     if setup:

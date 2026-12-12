@@ -270,8 +270,10 @@ def track_files(project: Element) -> list[str]:
 _MONO_RE = re.compile(r"MONO-(\d{3})\.\w+$", re.IGNORECASE)
 
 
-def track_channels(project: Element) -> dict[int, str]:
-    """R16 channel -> track name, from which MONO-NNN file (WAV or FLAC) each track's items play."""
+def track_channels(project: Element, channel_of=None) -> dict[int, str]:
+    """R16 channel -> track name, from which MONO-NNN file (WAV or FLAC) each track's items play.
+    channel_of(file path) gives a file's channel (from the R16's track table)
+    when it knows it; otherwise MONO-NNN is channel NNN."""
     out: dict[int, str] = {}
     for t in tracks(project):
         for item in (c for c in t.children if isinstance(c, Element) and c.tag == "ITEM"):
@@ -279,9 +281,10 @@ def track_channels(project: Element) -> dict[int, str]:
                 line = get_line(src, "FILE")
                 m = _MONO_RE.search(line[1]) if line and len(line) > 1 else None
                 if m:
-                    ch = int(m.group(1))
+                    ch = channel_of(line[1]) if channel_of else None
+                    ch = int(m.group(1)) if ch is None else ch
                     if ch in out and out[ch] != track_name(t):
-                        raise ValueError(f"MONO-{ch:03d}.WAV is used on two tracks: "
+                        raise ValueError(f"R16 channel {ch} is used on two tracks: "
                                          f"{out[ch]!r} and {track_name(t)!r}")
                     out[ch] = track_name(t)
     return out

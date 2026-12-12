@@ -75,10 +75,10 @@ def read_wav_info(path: Path) -> WavInfo:
 class R16Project:
     root: Path
     name: str
-    tracks: dict[int, WavInfo]  # channel index (0-based, from MONO-NNN) -> wav
+    tracks: dict[int, WavInfo]  # channel (R16 track - 1, 0-based) -> wav
     track_files: dict[int, str] = field(default_factory=dict)  # R16 track number (1-16) -> file
-    # channel -> the file in the folder (differs from tracks[ch].path when it's
-    # compressed, e.g. MONO-000.m4a, and tracks[ch] is a temporary decoded WAV)
+    # channel -> the file in the folder (MONO-NNN, where NNN needn't be the channel; differs from
+    # tracks[ch].path when it's compressed, e.g. MONO-000.m4a, and tracks[ch] is a temporary decoded WAV)
     files: dict[int, Path] = field(default_factory=dict)
     recorded: float = 0.0       # timestamp of the recording
     # for recordings made of several R16 projects one after another: (start s, project)
@@ -154,6 +154,29 @@ def _decode_to_wav(src: Path) -> Path:
     return out
 
 
+def read_project_file(prj: Path) -> tuple[str, dict[int, str]]:
+    """The R16 project's name and its track -> file table (track 1-16 ->
+    "MONO-NNN.WAV"; tracks with nothing recorded are absent)."""
+    data = Path(prj).read_bytes()
+    if not data.startswith(b"ZOOM R-16"):
+        raise ValueError(f"{prj}: not a ZOOM R-16 project file")
+    name = data[0x34:0x3C].split(b"\0")[0].decode("ascii", "replace").strip()
+    # 16 slots of 16 bytes. Files are numbered in the order they were created,
+    # so they needn't match the track: with track 4 empty, track 2 can be MONO-006.
+    track_files = {}
+    for t in range(16):
+        slot = data[0x4A8 + 16 * t: 0x4A8 + 16 * (t + 1)].split(b"\0")[0]
+        if slot:
+            track_files[t + 1] = slot.decode("ascii", "replace")
+    return name, track_files
+
+
+def file_channels(track_files: dict[int, str]) -> dict[str, int]:
+    """File stem ("MONO-006", any extension: tracks may have been compressed
+    since) -> channel (R16 track - 1), from the project's track table."""
+    return {Path(f).stem.upper(): t - 1 for t, f in track_files.items()}
+
+
 def load_project(root: Path) -> R16Project:
     root = Path(root).expanduser().resolve()
     audio = root / "AUDIO"
@@ -163,23 +186,22 @@ def load_project(root: Path) -> R16Project:
     track_files: dict[int, str] = {}
     prj = root / "PRJDATA.ZDT"
     if prj.exists():
-        data = prj.read_bytes()
-        if not data.startswith(b"ZOOM R-16"):
-            raise ValueError(f"{prj}: not a ZOOM R-16 project file")
-        name = data[0x34:0x3C].split(b"\0")[0].decode("ascii", "replace").strip() or name
-        # Track -> file table: 16 slots of 16 bytes (e.g. "MONO-000.WAV").
-        for t in range(16):
-            slot = data[0x4A8 + 16 * t: 0x4A8 + 16 * (t + 1)].split(b"\0")[0]
-            if slot:
-                track_files[t + 1] = slot.decode("ascii", "replace")
+        name, track_files = read_project_file(prj)
+        name = name or root.name
     tracks: dict[int, WavInfo] = {}
     files: dict[int, Path] = {}
+    table = file_channels(track_files)
     for p in sorted(audio.iterdir()):
         m = _MONO_RE.match(p.name)
         ext = p.suffix.lower()
         if not m or (ext != ".wav" and ext not in COMPRESSED_EXTS):
             continue
         ch = int(m.group(1))
+        if table:   # the R16's own track assignment, e.g. track 2 -> MONO-006
+            if p.stem.upper() not in table:
+                print(f"note: {p.name} isn't on any track of the R16 project; skipped")
+                continue
+            ch = table[p.stem.upper()]
         if ch in files:
             raise ValueError(f"{audio}: two files for track {ch}: {files[ch].name}, {p.name}")
         files[ch] = p

@@ -664,3 +664,32 @@ def test_import_two_recordings_one_after_another(r16_dir, tmp_path, monkeypatch)
     assert np.array_equal(tl.segment(start, start + SR),
                           read_wav_info(second / "AUDIO" / "MONO-000.WAV").segment(30 * SR, 31 * SR))
     assert not tl.segment(round((first_len + 1) * SR), round((first_len + 4) * SR)).any()  # the gap
+
+
+def _prjdata(track_files: dict[int, str]) -> bytes:
+    data = bytearray(b"ZOOM R-16 PROJECT DATA".ljust(0x600, b"\0"))
+    for t, f in track_files.items():
+        data[0x4A8 + 16 * (t - 1): 0x4A8 + 16 * (t - 1) + len(f)] = f.encode()
+    return bytes(data)
+
+
+def test_channels_follow_r16_track_table(r16_dir, tmp_path):
+    """Track 2 empty, recorded later: the R16 numbers files in the order made,
+    so track 3 is MONO-001 and track 2 is MONO-002."""
+    from musicbiz import cli
+    table = {1: "MONO-000.WAV", 2: "MONO-002.WAV", 3: "MONO-001.WAV"}
+    (r16_dir / "PRJDATA.ZDT").write_bytes(_prjdata(table))
+    write_wav(r16_dir / "AUDIO" / "MONO-007.WAV", np.zeros(SR))   # on no track
+    proj = load_project(r16_dir)
+    assert proj.track_files == table
+    assert {ch: f.name for ch, f in proj.files.items()} == \
+        {0: "MONO-000.WAV", 1: "MONO-002.WAV", 2: "MONO-001.WAV"}
+    assert proj.tracks[1].path.name == "MONO-002.WAV"
+
+    # save-template reads the same table from the session's copy of the project file
+    session = tmp_path / "session"
+    (session / "r16").mkdir(parents=True)
+    (session / "r16" / "PRJDATA.ZDT").write_bytes(_prjdata(table))
+    channel_of = cli._session_channel_of(session)
+    assert channel_of("audio/MONO-002.flac") == 1 and channel_of("audio/MONO-001.flac") == 2
+    assert channel_of("audio/2/MONO-001.flac") is None     # no r16/2/ here
