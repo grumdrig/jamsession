@@ -52,8 +52,8 @@ It's used for the MP3s' album tag (from the next render) and as the album's titl
 snowmound.com (`publish` puts it in the folder's `album.json`); without one, the album is
 called after its folder. Two more settings are for albums made of several sessions:
 ```yaml
-album: 2026-12 Winter     # publish into this folder (default: the session name)
-disc: 2                   # number the MP3s 2-01, 2-02, ... (from the next render)
+destination: 2026-12 Winter   # publish into this folder (default: the session name)
+disc: 2                      # number the MP3s 2-01, 2-02, ... (from the next render)
 ``` (Don't edit `session` itself: the song
 library uses it to recognise the session's songs when you render it again.)
 The tools only ever change their own lines in it (`band`, `session`, `source`, …), so notes,
@@ -105,12 +105,13 @@ and refuses while any name is still marked `#?` (fix it and save first, or add `
 ./musicbiz publish sessions/snowmound/2026-12-10-miniconcert
 ```
 Moves the session's MP3s to the band's `publish_dir` (in its `band.yaml`), in a folder named
-after the session (or its `album`), e.g. `~/Music/snowmound.com/jaxprax/2026-12-10-miniconcert`,
-and sets the album's title in that folder's `album.json` if the session has a `title`.
+after the session (or its `destination`), e.g. `~/Music/snowmound.com/jaxprax/2026-12-10-miniconcert`,
+and updates that folder's `album.json`: the album's `title` if the session has one, and its
+`date`, to the session's date (from its name) if that's newer than the one already there.
 Publishing again after a re-render moves the MP3s that session published there before to the
 Trash. Published MP3s are never changed (snowmound.com identifies songs by a hash of the file).
 
-Sessions with the same `album` share its folder. Each MP3 carries a tag naming its session
+Sessions with the same `destination` share its folder. Each MP3 carries a tag naming its session
 (`musicbiz_session`, e.g. `snowmound/2026-12-10-miniconcert`), so a session only ever replaces
 its own files; an MP3 in the folder without that tag (e.g. not from musicbiz) stops the
 publish: move it away first. An MP3 with the same name as another session's gets the session's

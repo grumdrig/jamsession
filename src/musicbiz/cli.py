@@ -431,14 +431,14 @@ def update_session_meta(session_dir: Path, changes: dict, remove: tuple[str, ...
 
 def session_title(meta: dict, session_dir: Path) -> str:
     """The session's album name, for the MP3s' album tag: `title` in
-    musicbiz.yaml if you've set one, else its album folder's name."""
-    return str(meta.get("title") or album_folder(meta, session_dir)).strip()
+    musicbiz.yaml if you've set one, else its publish folder's name."""
+    return str(meta.get("title") or publish_folder(meta, session_dir)).strip()
 
 
-def album_folder(meta: dict, session_dir: Path) -> str:
-    """The folder `publish` puts the MP3s in: `album` in musicbiz.yaml (several
-    sessions can share one), else the session name."""
-    return str(meta.get("album") or meta.get("session") or session_dir.name).strip()
+def publish_folder(meta: dict, session_dir: Path) -> str:
+    """The folder `publish` puts the MP3s in: `destination` in musicbiz.yaml
+    (several sessions can share one), else the session name."""
+    return str(meta.get("destination") or meta.get("session") or session_dir.name).strip()
 
 
 def session_disc(meta: dict, session_dir: Path) -> int | None:
@@ -591,7 +591,7 @@ def cmd_publish(a) -> None:
 
 
 def publish_session(session_dir: Path, band: str | None = None) -> None:
-    """Move a session's MP3s to the band's publish_dir/<album folder>,
+    """Move a session's MP3s to the band's publish_dir/<destination>,
     replacing the ones it published there before (only MP3s tagged with this
     session are ever trashed), and keep the folder's album.json up to date.
     Several sessions can share a folder; any MP3 there without a session tag
@@ -611,7 +611,7 @@ def publish_session(session_dir: Path, band: str | None = None) -> None:
     mp3s = sorted(src.glob("*.mp3")) if src.is_dir() else []
     if not mp3s:
         die(f"no MP3s in {src}: render the session first")
-    dest = root / _safe_filename(album_folder(meta, session_dir))
+    dest = root / _safe_filename(publish_folder(meta, session_dir))
     mine = session_id(settings.band, meta, session_dir)
     old, others, untagged = [], {}, []
     for f in sorted(dest.glob("*.mp3")) if dest.is_dir() else []:
@@ -656,7 +656,12 @@ def publish_session(session_dir: Path, band: str | None = None) -> None:
     if title and config.get("title") not in (None, title):
         print(f"note: album title was {config['title']!r}, now {title!r}", file=sys.stderr)
     files = {**others, **{n: mine for n in names.values()}}
-    new = albumlib.update_config(config, files, title, {p.name for p in dest.iterdir()})
+    found = date_in_name(session)
+    if not found:
+        print(f"note: no date in the session name {session!r}, so the album date "
+              "wasn't updated", file=sys.stderr)
+    new = albumlib.update_config(config, files, title, {p.name for p in dest.iterdir()},
+                                 found[0] if found else None)
     if albumlib.write_config(dest, new):
         placed = sum(1 for e in new.get("songs", []) if isinstance(e, dict) and e.get("file") in files)
         print(f"  updated {albumlib.ALBUM_JSON}"

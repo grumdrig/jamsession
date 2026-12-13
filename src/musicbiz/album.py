@@ -9,6 +9,7 @@ unique and carry the number.
 """
 from __future__ import annotations
 
+import datetime as dt
 import json
 import posixpath
 import re
@@ -58,18 +59,26 @@ def read_config(folder: Path) -> dict:
 
 
 def update_config(config: dict, files: dict[str, str], title: str | None,
-                  existing: set[str]) -> dict:
+                  existing: set[str], date: dt.date | None = None) -> dict:
     """album.json after a publish. files: the folder's MP3s from musicbiz
     (filename -> session); existing: every file in the folder.
 
-    Sets the title if one is given. publish owns the placement of its own
-    files: entries for them (or for files no longer there) are replaced by
-    explicit track numbers when the filenames alone would put the sessions'
-    songs out of order, e.g. two sessions both numbered from 01. Other
-    entries and keys are kept."""
+    Sets the title if one is given, and the date to the session's date if
+    that's newer (a date there that isn't YYYY-MM-DD is left alone). publish
+    owns the placement of its own files: entries for them (or for files no
+    longer there) are replaced by explicit track numbers when the filenames
+    alone would put the sessions' songs out of order, e.g. two sessions both
+    numbered from 01. Other entries and keys are kept."""
     config = dict(config)
     if title:
         config["title"] = title
+    if date:
+        try:
+            old = dt.date.fromisoformat(str(config["date"])) if "date" in config else None
+        except ValueError:
+            old = date
+        if old is None or date > old:
+            config["date"] = date.isoformat()
 
     def ours_or_gone(entry) -> bool:
         f = entry if isinstance(entry, str) else entry.get("file", "") if isinstance(entry, dict) else ""
