@@ -573,9 +573,9 @@ def cmd_publish(a) -> None:
 
 def publish_session(session_dir: Path, band: str | None = None) -> None:
     """Move a session's MP3s to the band's publish_dir/<session title>,
-    replacing the ones it published there before. Several sessions with the
-    same title share the folder: each MP3 is tagged with its session, and the
-    other sessions' files are left alone."""
+    replacing the ones it published there before (only MP3s tagged with this
+    session are ever trashed). Several sessions with the same title share the
+    folder; any MP3 there without a session tag stops the publish."""
     if not (session_dir / SESSION_META).exists():
         die(f"{session_dir} isn't a session folder (no {SESSION_META})")
     meta = yaml.safe_load((session_dir / SESSION_META).read_text()) or {}
@@ -601,14 +601,9 @@ def publish_session(session_dir: Path, band: str | None = None) -> None:
             others[f.name] = sid
         else:
             untagged.append(f)
-    if others:
-        # MP3s from before session tags can't be told apart: keep them
-        if untagged:
-            print(f"note: kept {len(untagged)} MP3s in {dest} that don't say which session "
-                  f"they're from: {', '.join(f.name for f in untagged)}", file=sys.stderr)
-            others.update((f.name, "an untagged earlier publish") for f in untagged)
-    else:
-        old += untagged            # the folder was only ever this session's
+    if untagged:
+        die(f"{dest} has MP3s without a {audio.SESSION_TAG} tag, so it can't tell whose they "
+            f"are: {', '.join(f.name for f in untagged)}\nmove them away first; nothing was published")
     clashes = [f"{f.name} (from {others[f.name]})" for f in mp3s if f.name in others]
     if clashes:
         die(f"{dest} already has MP3s with these names from another session: "

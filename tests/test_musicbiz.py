@@ -584,6 +584,12 @@ def test_balance_ignores_noise_lifted_by_effects():
     assert adj["vocals"][2] == pytest.approx(6, abs=0.5)
 
 
+def _tagged_mp3(path: Path, session: str) -> None:
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "anullsrc=r=8000:cl=mono",
+                    "-t", "0.2", "-c:a", "libmp3lame", "-metadata", f"musicbiz_session={session}",
+                    str(path)], check=True)
+
+
 def test_publish_moves_mp3s_to_the_bands_folder(tmp_path, monkeypatch):
     from musicbiz import audio, cli
     site = tmp_path / "site"
@@ -596,8 +602,9 @@ def test_publish_moves_mp3s_to_the_bands_folder(tmp_path, monkeypatch):
     session = tmp_path / "sessions" / "snowmound" / "2026-12-10-miniconcert"
     (session / "mp3").mkdir(parents=True)
     (session / "musicbiz.yaml").write_text("band: snowmound\nsession: 2026-12-10-miniconcert\n")
+    sid = f"{settings.band}/2026-12-10-miniconcert"
     for n in ["01 Ghost.mp3", "02 Red.mp3"]:
-        (session / "mp3" / n).write_bytes(b"x")
+        _tagged_mp3(session / "mp3" / n, sid)
     cli.main(["publish", str(session)])
     dest = site / "2026-12-10-miniconcert"
     assert sorted(p.name for p in dest.iterdir()) == ["01 Ghost.mp3", "02 Red.mp3"]
@@ -605,15 +612,21 @@ def test_publish_moves_mp3s_to_the_bands_folder(tmp_path, monkeypatch):
     # Re-rendered and published again: the old MP3s go to the Trash, other files stay.
     (dest / "cover.jpg").write_bytes(b"j")
     (session / "mp3").mkdir()
-    (session / "mp3" / "01 Ghost (take 1).mp3").write_bytes(b"y")
+    _tagged_mp3(session / "mp3" / "01 Ghost (take 1).mp3", sid)
     cli.main(["publish", str(session / "2026-12-10-miniconcert.RPP")])
     assert sorted(p.name for p in dest.iterdir()) == ["01 Ghost (take 1).mp3", "cover.jpg"]
     assert sorted(trashed) == ["01 Ghost.mp3", "02 Red.mp3"]
+    # An MP3 there without a session tag stops it, and nothing is trashed or moved.
+    (dest / "old.mp3").write_bytes(b"x")
+    (session / "mp3").mkdir()
+    _tagged_mp3(session / "mp3" / "01 Ghost.mp3", sid)
+    with pytest.raises(SystemExit):
+        cli.main(["publish", str(session)])
+    assert (dest / "01 Ghost (take 1).mp3").exists() and (session / "mp3" / "01 Ghost.mp3").exists()
+    assert len(trashed) == 2
     # A hand-set title names the published folder.
     (session / "musicbiz.yaml").write_text("band: snowmound\nsession: 2026-12-10-miniconcert\n"
                                            "title: Live at the Miniconcert\n")
-    (session / "mp3").mkdir()
-    (session / "mp3" / "01 Ghost.mp3").write_bytes(b"z")
     cli.main(["publish", str(session)])
     assert (site / "Live at the Miniconcert" / "01 Ghost.mp3").exists()
     with pytest.raises(SystemExit):                     # nothing left to publish
@@ -731,9 +744,7 @@ def test_sessions_sharing_a_publish_folder(tmp_path, monkeypatch):
         (d / "mp3").mkdir(parents=True, exist_ok=True)
         (d / "musicbiz.yaml").write_text(f"band: snowmound\nsession: {session}\ntitle: Winter\n")
         for n in names:
-            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "anullsrc=r=8000:cl=mono",
-                            "-t", "0.2", "-c:a", "libmp3lame", "-metadata",
-                            f"musicbiz_session={settings.band}/{session}", str(d / "mp3" / n)], check=True)
+            _tagged_mp3(d / "mp3" / n, f"{settings.band}/{session}")
         return d
 
     a = rendered("2026-12-01", ["01 Ghost.mp3", "02 Red.mp3"])

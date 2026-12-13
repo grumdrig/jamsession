@@ -105,7 +105,8 @@ again after a re-render moves the MP3s that session published there before to th
 Sessions with the same `title` publish to the same folder: each MP3 carries a tag naming its
 session (`musicbiz_session`, e.g. `snowmound/2026-12-10-miniconcert`), so a session only ever
 replaces its own files, and `publish` stops rather than overwrite another session's MP3 of the
-same name. Files already published never change.
+same name. Any MP3 in the folder without that tag (e.g. published before the tag existed)
+also stops it: move it away first. Files already published never change.
 `render --publish` renders and publishes in one go.
 
 ```
