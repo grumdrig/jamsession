@@ -435,6 +435,11 @@ def session_title(meta: dict, session_dir: Path) -> str:
     return str(meta.get("title") or meta.get("session") or session_dir.name).strip()
 
 
+def session_id(band: str, meta: dict, session_dir: Path) -> str:
+    """What MP3s are tagged with to say which session they're from: band/session."""
+    return f"{band}/{meta.get('session') or session_dir.name}"
+
+
 def _session_meta(rpp_path: Path) -> dict:
     p = rpp_path.parent / SESSION_META
     return yaml.safe_load(p.read_text()) if p.exists() else {}
@@ -446,6 +451,7 @@ def cmd_render(a) -> None:
     settings = load_settings(a.band or meta.get("band"), setup=meta.get("setup"))
     session = str(meta.get("session") or rpp_path.stem)
     album = session_title(meta, rpp_path.parent)
+    sid = session_id(settings.band, meta, rpp_path.parent)
     project = reaper.load(rpp_path)
     regions = reaper.read_regions(project)
     if not regions:
@@ -520,7 +526,8 @@ def cmd_render(a) -> None:
         codec = ["-c:a", "copy"] if f.suffix.lower() == ".mp3" else \
             ["-c:a", "libmp3lame", "-q:a", quality]
         tags = ["-metadata", f"title={title}", "-metadata", f"artist={artist}",
-                "-metadata", f"album={album}", "-metadata", f"track={n}/{len(regions)}"]
+                "-metadata", f"album={album}", "-metadata", f"track={n}/{len(regions)}",
+                "-metadata", f"{audio.SESSION_TAG}={sid}"]
         subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(f),
                         "-map_metadata", "-1", *codec, *tags, "-id3v2_version", "3", str(dest)],
                        check=True)
@@ -565,7 +572,10 @@ def cmd_publish(a) -> None:
 
 
 def publish_session(session_dir: Path, band: str | None = None) -> None:
-    """Move a session's MP3s to the band's publish_dir/<session title>."""
+    """Move a session's MP3s to the band's publish_dir/<session title>,
+    replacing the ones it published there before. Several sessions with the
+    same title share the folder: each MP3 is tagged with its session, and the
+    other sessions' files are left alone."""
     if not (session_dir / SESSION_META).exists():
         die(f"{session_dir} isn't a session folder (no {SESSION_META})")
     meta = yaml.safe_load((session_dir / SESSION_META).read_text()) or {}
@@ -581,7 +591,28 @@ def publish_session(session_dir: Path, band: str | None = None) -> None:
     if not mp3s:
         die(f"no MP3s in {src}: render the session first")
     dest = root / _safe_filename(session_title(meta, session_dir))
-    old = sorted(dest.glob("*.mp3")) if dest.is_dir() else []
+    mine = session_id(settings.band, meta, session_dir)
+    old, others, untagged = [], {}, []
+    for f in sorted(dest.glob("*.mp3")) if dest.is_dir() else []:
+        sid = audio.mp3_session(f)
+        if sid == mine:
+            old.append(f)
+        elif sid:
+            others[f.name] = sid
+        else:
+            untagged.append(f)
+    if others:
+        # MP3s from before session tags can't be told apart: keep them
+        if untagged:
+            print(f"note: kept {len(untagged)} MP3s in {dest} that don't say which session "
+                  f"they're from: {', '.join(f.name for f in untagged)}", file=sys.stderr)
+            others.update((f.name, "an untagged earlier publish") for f in untagged)
+    else:
+        old += untagged            # the folder was only ever this session's
+    clashes = [f"{f.name} (from {others[f.name]})" for f in mp3s if f.name in others]
+    if clashes:
+        die(f"{dest} already has MP3s with these names from another session: "
+            f"{', '.join(clashes)}\nnothing was published")
     for f in old:                  # an earlier publish of this session
         audio.move_to_trash(f)
     dest.mkdir(exist_ok=True)

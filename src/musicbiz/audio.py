@@ -184,6 +184,18 @@ def users_of(r16_root: Path, sessions_dir: Path) -> list[Path]:
             and any(p.is_relative_to(r16_root) for p in media_paths(rpp))]
 
 
+SESSION_TAG = "musicbiz_session"   # ID3 TXXX frame naming the session an MP3 came from
+
+
+def mp3_session(path: Path) -> str | None:
+    """The session an MP3 was rendered from (its SESSION_TAG), or None."""
+    r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", f"format_tags={SESSION_TAG}",
+                        "-of", "default=nw=1:nk=1", str(path)], capture_output=True, text=True)
+    if r.returncode != 0:
+        return None
+    return r.stdout.strip() or None
+
+
 def move_to_trash(path: Path) -> None:
     trash = Path("/usr/bin/trash")
     if trash.exists():

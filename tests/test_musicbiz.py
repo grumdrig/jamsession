@@ -144,10 +144,12 @@ def test_render_numbers_songs_in_timeline_order(tmp_path, monkeypatch):
     assert sorted(p.name for p in out.iterdir()) == \
         ["01 Ghost (take 1).mp3", "02 Black Bar.mp3", "03 Wax_ Wane.mp3", "04 Ghost (take 2).mp3"]
     assert not list(render.glob("*.wav"))   # intermediates cleaned up
-    tags = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format_tags=title,track,album,artist",
+    tags = subprocess.run(["ffprobe", "-v", "error", "-show_entries",
+                           "format_tags=title,track,album,artist,musicbiz_session",
                            "-of", "default=nw=1", str(out / "03 Wax_ Wane.mp3")],
                           capture_output=True, text=True).stdout
     assert "title=Wax: Wane" in tags and "track=3/5" in tags
+    assert "musicbiz_session=jacks-and-aces/2026-12-06" in tags
     assert "artist=Jacks and Aces" in tags and "album=2026-12-06" in tags
     (session / "musicbiz.yaml").write_text("band: jacks-and-aces\nsession: 2026-12-06\ntitle: Snow Day\n")
     for stem in ["001", "002", "003", "004", "005"]:
@@ -710,3 +712,44 @@ def test_region_name_tags():
     with pytest.raises(TagError) as e:
         parse_regions(["A #nope", "B", "C #z"])
     assert "'A #nope'" in str(e.value) and "'C #z'" in str(e.value)
+
+
+def test_sessions_sharing_a_publish_folder(tmp_path, monkeypatch):
+    """Same title: one folder. Each session replaces only its own MP3s (known by
+    their session tag), and never overwrites another session's."""
+    from musicbiz import audio, cli
+    site = tmp_path / "site"
+    site.mkdir()
+    settings = _settings(tmp_path, None)
+    settings.raw["publish_dir"] = str(site)
+    monkeypatch.setattr(cli, "load_settings", lambda band=None, *a, **k: settings)
+    trashed = []
+    monkeypatch.setattr(audio, "move_to_trash", lambda p: (trashed.append(p.name), p.unlink()))
+
+    def rendered(session, names):
+        d = tmp_path / "sessions" / session
+        (d / "mp3").mkdir(parents=True, exist_ok=True)
+        (d / "musicbiz.yaml").write_text(f"band: snowmound\nsession: {session}\ntitle: Winter\n")
+        for n in names:
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "anullsrc=r=8000:cl=mono",
+                            "-t", "0.2", "-c:a", "libmp3lame", "-metadata",
+                            f"musicbiz_session={settings.band}/{session}", str(d / "mp3" / n)], check=True)
+        return d
+
+    a = rendered("2026-12-01", ["01 Ghost.mp3", "02 Red.mp3"])
+    cli.main(["publish", str(a)])
+    b = rendered("2026-12-08", ["03 Wax.mp3"])
+    cli.main(["publish", str(b)])
+    dest = site / "Winter"
+    assert sorted(p.name for p in dest.iterdir()) == ["01 Ghost.mp3", "02 Red.mp3", "03 Wax.mp3"]
+    assert audio.mp3_session(dest / "03 Wax.mp3") == f"{settings.band}/2026-12-08"
+    assert trashed == []
+    rendered("2026-12-01", ["01 Ghost.mp3"])           # re-rendered without Red
+    cli.main(["publish", str(a)])
+    assert sorted(p.name for p in dest.iterdir()) == ["01 Ghost.mp3", "03 Wax.mp3"]
+    assert trashed == ["01 Ghost.mp3", "02 Red.mp3"]
+    rendered("2026-12-08", ["01 Ghost.mp3"])           # would overwrite the other session's
+    with pytest.raises(SystemExit):
+        cli.main(["publish", str(b)])
+    assert audio.mp3_session(dest / "01 Ghost.mp3") == f"{settings.band}/2026-12-01"
+    assert (dest / "03 Wax.mp3").exists() and (b / "mp3" / "01 Ghost.mp3").exists()

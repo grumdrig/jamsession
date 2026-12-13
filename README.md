@@ -101,7 +101,11 @@ and refuses while any name is still marked `#?` (fix it and save first, or add `
 ```
 Moves the session's MP3s to the band's `publish_dir` (in its `band.yaml`), in a folder named
 after the session, e.g. `~/Music/snowmound.com/recordings/2026-12-10-miniconcert`. Publishing
-again after a re-render moves the MP3s published there before to the Trash.
+again after a re-render moves the MP3s that session published there before to the Trash.
+Sessions with the same `title` publish to the same folder: each MP3 carries a tag naming its
+session (`musicbiz_session`, e.g. `snowmound/2026-12-10-miniconcert`), so a session only ever
+replaces its own files, and `publish` stops rather than overwrite another session's MP3 of the
+same name. Files already published never change.
 `render --publish` renders and publishes in one go.
 
 ```
