@@ -128,7 +128,7 @@ def test_render_numbers_songs_in_timeline_order(tmp_path, monkeypatch):
     # characters REAPER replaces in filenames.
     songs = [Song(10, 12, "Black Bar"), Song(0, 2, "Ghost"), Song(20, 22, "Wax: Wane #?"),
              Song(30, 32, "Ghost"),   # played twice
-             Song(40, 42, "_Ages (partial)")]   # "_": not exported
+             Song(40, 42, "Ages (partial) #ignore")]   # not exported
     proj, _ = reaper.build_session(reaper.bootstrap_template(CHANNELS), [], songs, render)
     reaper.save(proj, session / "x.RPP")
     (session / "musicbiz.yaml").write_text("band: jacks-and-aces\nsession: 2026-12-06\n")
@@ -315,7 +315,6 @@ def test_library_guesses_other_performance(tmp_path):
     lib = sl.SongLibrary(tmp_path / "songs", sl.NameRules.from_settings({}))
     assert lib.add("Song A (take 1)", "a1", sp.chroma(_progression(SONG_A, 2.0, seed=1)))
     assert lib.add("Song B", "b1", sp.chroma(_progression(SONG_B, 2.0, seed=2)))
-    assert not lib.add("_freds noodling", "n1", sp.chroma(_progression(SONG_B, 2.0)))  # "_": not a song
     assert lib.songs() == {"Song A": 1, "Song B": 1}
     # A new, slower performance of A is recognised confidently, with no "?".
     g = lib.guess(sp.chroma(_progression(SONG_A, 2.4, seed=3)))
@@ -326,13 +325,6 @@ def test_library_guesses_other_performance(tmp_path):
     other = [[61, 65, 68], [63, 66, 70], [68, 72, 75], [58, 61, 65]] * 12
     g = lib.guess(sp.chroma(_progression(other, 2.0, seed=4)))
     assert g.level != "confident"
-
-
-def test_underscore_regions_are_not_learned():
-    from musicbiz import songs as sl
-    rules = sl.NameRules.from_settings({})
-    assert rules.canonical("_Ages (partial)") is None
-    assert rules.canonical("Ages (partial)") == "Ages"
 
 
 def test_setup_chosen_from_track_count(tmp_path, monkeypatch):
@@ -500,7 +492,7 @@ def test_balance_rules():
     names = ["vocals", "guitar", "keys1", "keys2", "drums overhead", "drum kick", "bass"]
     usual = {"vocals": -20, "guitar": -18, "keys1": -22, "keys2": -23, "drums overhead": -15,
              "drum kick": -12, "bass": -80}                  # bass: silent track
-    songs = [Song(0, 1, f"s{i}") for i in range(12)] + [Song(0, 1, "_jam")]
+    songs = [Song(0, 1, f"s{i}") for i in range(12)] + [Song(0, 1, "jam #ignore")]
     loud = rng.normal(0, 3, len(songs))                       # some songs louder overall
     lv = {n: [usual[n] + loud[s] + rng.normal(0, 0.3) for s in range(len(songs))] for n in names}
     lv["vocals"][1] -= 6          # singer off the mic
@@ -508,7 +500,7 @@ def test_balance_rules():
     lv["guitar"][2] += 4          # guitar turned up
     lv["keys1"][4] += 5; lv["keys2"][4] += 5                  # stereo pair moves together
     lv["vocals"][5] -= 1          # under 1.5 dB: left alone
-    lv["guitar"][12] += 6         # "_" regions aren't balanced
+    lv["guitar"][12] += 6         # #ignore regions aren't balanced
     adj = balance(lv, songs)
     assert adj["vocals"][1] == pytest.approx(6, abs=1)
     assert adj["vocals"][3] == 0                       # don't boost the bleed
@@ -698,7 +690,7 @@ def test_channels_follow_r16_track_table(r16_dir, tmp_path):
 def test_region_name_tags():
     from musicbiz.tags import TagError, escape, parse_regions
     names = ["Red", "Jam #x! #1", "Wasted #i", "Ages", "Free #INCLUDE! #maybe",
-             "C## Blues #oneon", "_Olida (bass learning)", "Gone #?"]
+             "C## Blues #oneon", "Olida #ignore", "Gone #?", "Hum #x #1"]
     got = [(t.title, t.render, t.learn, t.maybe) for t in parse_regions(names)]
     assert got == [("Red", True, True, False),
                    ("Jam", False, False, False),      # #x! from here on; #1 just this one
@@ -706,10 +698,13 @@ def test_region_name_tags():
                    ("Ages", False, True, False),
                    ("Free", True, True, True),
                    ("C# Blues", True, True, False),
-                   ("_Olida (bass learning)", False, False, False),   # legacy "_"
-                   ("Gone", True, True, True)]
+                   ("Olida", False, False, False),
+                   ("Gone", True, True, True),
+                   ("Hum", False, False, False)]
+    assert [t.ignored for t in parse_regions(["Olida #ignore", "Hum #x", "Hum #x #1"])] == \
+        [True, False, True]
     assert escape("C# Blues") == "C## Blues"
-    for bad in ["Red #xx", "Red #", "Red #x #i", "Red #?!", "Red #maybe!", "Red #x,"]:
+    for bad in ["Red #xx", "Red #", "Red #x #i", "Red #ignore #oneon", "Red #ig", "Red #?!", "Red #maybe!", "Red #x,"]:
         with pytest.raises(TagError):
             parse_regions(["Fine", bad])
     with pytest.raises(TagError) as e:

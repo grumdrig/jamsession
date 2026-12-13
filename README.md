@@ -64,12 +64,12 @@ tweak the mix, then save and close. Tags in a region's name change how it's trea
 | `#oneoff` | `#1` | don't add it to the song library (a jam, a one-time cover) |
 | `#oneon` | | add it to the song library (the default) |
 | `#maybe` | `#?` | the name is a guess; `render` refuses until you remove it |
+| `#ignore` | | not a song (talking, noodling): not rendered, not learned, and `balance` leaves it alone |
 
 A `!` after a tag makes it the default from that region on, until another `!` tag changes it:
 `Jam #x!` … `Red #i!` leaves out everything in between. A tag on a single region overrides
 the default. Tags are left out of the MP3's title, `##` is a `#` in a song's name, and
-an unknown tag (or a lone `#`) is an error. A name starting with `_` (the older way) is
-neither rendered nor learned.
+an unknown tag (or a lone `#`) is an error.
 
 For per-song levels (quit REAPER first):
 ```
@@ -115,8 +115,8 @@ create a new band from the session.
 
 `import` guesses each song's name from the band's song library. A confident guess is
 used as is, a weaker one gets `#?` (e.g. `Red #?`), and anything else stays `untitled N`.
-`render` adds the session's named songs to the library. It skips names tagged `#?` or `#1`
-and names starting with `_`, and `(take N)` / `(reprise)` count as the same song.
+`render` adds the session's named songs to the library. It skips names tagged `#?`, `#1`
+or `#ignore`, and `(take N)` / `(reprise)` count as the same song.
 
 **`bands/<band>/songs/index.tsv`** lists every recording in the library, one per line,
 with its song name and where it came from. Edit it in any text editor:

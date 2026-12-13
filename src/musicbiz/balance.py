@@ -11,7 +11,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import reaper
+from . import reaper, tags
 from .detect import Song
 from .reaper import Element
 
@@ -75,14 +75,14 @@ def balance(levels: dict[str, list[float]], songs: list[Song],
     whether an instrument is playing at all (effects can lift noise and bleed
     to playing level); defaults to levels. Tracks of a stereo pair are
     balanced as one instrument. Silent tracks, songs where an instrument isn't
-    playing, regions starting with "_" and small differences get 0."""
+    playing, #ignore regions and small differences get 0."""
     raw = raw or levels
     groups: dict[str, list[str]] = {}
     for t in levels:
         groups.setdefault(instrument(t), []).append(t)
     L = {g: np.mean([levels[t] for t in ts], axis=0) for g, ts in groups.items()}
     A = {g: np.max([raw[t] for t in ts], axis=0) for g, ts in groups.items()}
-    usable = [not s.name.startswith("_") for s in songs]
+    usable = [not t.ignored for t in tags.parse_regions([s.name for s in songs])]
     pick = (lambda v: v[usable]) if any(usable) else (lambda v: v)
     L = {g: v for g, v in L.items() if np.median(pick(A[g])) > SILENT_DB}
     adj = {t: [0.0] * len(songs) for t in levels}

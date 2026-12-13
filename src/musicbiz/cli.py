@@ -303,6 +303,7 @@ def cmd_balance(a) -> None:
     regions = reaper.read_regions(project)
     if not regions:
         die(f"{rpp_path} has no regions")
+    region_tags(regions)          # stop on bad tags before the slow part
     tracks = [t for t in reaper.tracks(project) if balance._items(t)]
     length = max(balance._num(i, "POSITION") + balance._num(i, "LENGTH")
                  for t in tracks for i in balance._items(t))
@@ -507,7 +508,7 @@ def cmd_render(a) -> None:
     for n, (region, title, t) in enumerate(zip(regions, titles, tags), 1):
         f = rendered.pop(f"{n:03d}", None)
         if not t.render:
-            # "#x" or "_name": not exported (but still counts for numbering)
+            # "#x": not exported (but still counts for numbering)
             skipped.append(region.name)
             if f is not None:
                 done.append(f)
@@ -619,7 +620,7 @@ def learn_session(rpp_path: Path, settings: Settings, session: str,
             unsure.append(t.title)
             continue
         if not t.learn:
-            if not t.legacy:
+            if not t.ignored:
                 oneoff.append(t.title)
             continue
         C = songlib.region_chroma(files, r.start, r.end)
@@ -647,7 +648,7 @@ def _known_names(settings: Settings) -> list[str]:
         except tagslib.TagError as e:
             print(f"warning: {rpp.name}: {e}", file=sys.stderr)
             continue
-        names += [songlib.base_name(t.title) for t in tags if not t.maybe and not t.legacy]
+        names += [songlib.base_name(t.title) for t in tags if not t.maybe and not t.ignored]
     return names
 
 

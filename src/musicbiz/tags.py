@@ -3,25 +3,25 @@
     #exclude #x    don't render          #include #i   render (the default)
     #oneoff  #1    don't fingerprint     #oneon        fingerprint (the default)
     #maybe   #?    the name is a guess: render refuses until it's confirmed
+    #ignore        not a song: like #x #1, and balance leaves it alone too
 
 A "!" after a tag (not #maybe) makes it the default from that region on, until
 another default changes it: "Jam #x!" ... "Red #i!". A tag on a single region
 beats the default. "##" is a "#" in the song's name. Unknown tags are errors.
-
-Legacy: a name starting with "_" is neither rendered nor fingerprinted.
 """
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass
 
-# tag -> (setting, value); "maybe" can't be a default
+# tag -> ((setting, value), ...); "maybe" can't be a default
 TAGS = {
-    "exclude": ("render", False), "x": ("render", False),
-    "include": ("render", True), "i": ("render", True),
-    "oneoff": ("learn", False), "1": ("learn", False),
-    "oneon": ("learn", True),
-    "maybe": ("maybe", True), "?": ("maybe", True),
+    "exclude": (("render", False),), "x": (("render", False),),
+    "include": (("render", True),), "i": (("render", True),),
+    "oneoff": (("learn", False),), "1": (("learn", False),),
+    "oneon": (("learn", True),),
+    "ignore": (("render", False), ("learn", False)),
+    "maybe": (("maybe", True),), "?": (("maybe", True),),
 }
 
 _TOKEN = re.compile(r"##|#([^\s#]*)")
@@ -37,7 +37,11 @@ class RegionTags:
     render: bool
     learn: bool      # add to the band's song library (fingerprint)
     maybe: bool      # unconfirmed name
-    legacy: bool     # "_name"
+
+    @property
+    def ignored(self) -> bool:
+        """Not a song at all (#ignore, or #x #1)."""
+        return not self.render and not self.learn
 
 
 def _parse(name: str) -> tuple[str, dict[str, bool], dict[str, bool], bool]:
@@ -58,16 +62,16 @@ def _parse(name: str) -> tuple[str, dict[str, bool], dict[str, bool], bool]:
             problems.append(f"unknown tag #{word}" if word else
                             'a lone "#" (write ## for a # in the name)')
             return " "
-        setting, value = TAGS[tag]
-        if setting == "maybe":
-            if sticky:
-                problems.append(f"#{word}: #maybe can't be a default")
-            maybe = True
-            return " "
-        for d in (own, defaults) if sticky else (own,):
-            if d.get(setting, value) != value:
-                problems.append(f"#{word} contradicts another tag")
-            d[setting] = value
+        for setting, value in TAGS[tag]:
+            if setting == "maybe":
+                if sticky:
+                    problems.append(f"#{word}: #maybe can't be a default")
+                maybe = True
+                continue
+            for d in (own, defaults) if sticky else (own,):
+                if d.get(setting, value) != value:
+                    problems.append(f"#{word} contradicts another tag")
+                d[setting] = value
         return " "
 
     title = " ".join(_TOKEN.sub(token, name).split())
@@ -89,9 +93,7 @@ def parse_regions(names: list[str]) -> list[RegionTags]:
             continue
         default.update(new_defaults)
         s = {**default, **own}
-        legacy = name.lstrip().startswith("_")
-        out.append(RegionTags(title, s["render"] and not legacy, s["learn"] and not legacy,
-                              maybe, legacy))
+        out.append(RegionTags(title, s["render"], s["learn"], maybe))
     if errors:
         raise TagError("bad region names:\n  " + "\n  ".join(errors))
     return out

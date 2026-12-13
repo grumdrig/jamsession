@@ -56,8 +56,6 @@ class NameRules:
 
     def canonical(self, name: str) -> str | None:
         """Display name of the song, or None if it isn't a song to learn/guess."""
-        if name.lstrip().startswith("_"):     # "_name": marked as not for export
-            return None
         b = base_name(name)
         if not b or re.fullmatch(r"untitled( \d+)?", b, re.IGNORECASE):
             return None
