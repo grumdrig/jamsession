@@ -588,11 +588,11 @@ def _rel(p: Path) -> str:
 def cmd_publish(a) -> None:
     target = a.session.expanduser().resolve()
     publish_session(target.parent if target.suffix.lower() == ".rpp" else target, a.band,
-                    dry_run=a.dry_run, album_only=a.album_only)
+                    dry_run=a.dry_run, metadata_only=a.metadata_only)
 
 
 def publish_session(session_dir: Path, band: str | None = None, dry_run: bool = False,
-                    album_only: bool = False) -> None:
+                    metadata_only: bool = False) -> None:
     """Move a session's MP3s to the band's publish_dir/<destination>,
     replacing the ones it published there before (only MP3s tagged with this
     session are ever trashed), and keep the folder's album.json up to date.
@@ -600,7 +600,7 @@ def publish_session(session_dir: Path, band: str | None = None, dry_run: bool = 
     stops the publish. Published MP3s are never changed (the site hashes
     them), though another session's publish may move them in album.json.
     dry_run: check everything and say what would happen, changing nothing.
-    album_only: just bring album.json up to date with the session's settings,
+    metadata_only: just bring album.json up to date with the session's settings,
     leaving the MP3s (published and not) where they are."""
     if not (session_dir / SESSION_META).exists():
         die(f"{session_dir} isn't a session folder (no {SESSION_META})")
@@ -613,8 +613,8 @@ def publish_session(session_dir: Path, band: str | None = None, dry_run: bool = 
         die(f"{root} doesn't exist (is the drive connected? or fix publish_dir in "
             f"{settings.profile_file})")
     src = session_dir / "mp3"
-    mp3s = [] if album_only else audio.listdir(src, "*.mp3")
-    if not mp3s and not album_only:
+    mp3s = [] if metadata_only else audio.listdir(src, "*.mp3")
+    if not mp3s and not metadata_only:
         die(f"no MP3s in {src}: render the session first")
     dest = root / _safe_filename(publish_folder(meta, session_dir))
     mine = session_id(settings.band, meta, session_dir)
@@ -630,7 +630,7 @@ def publish_session(session_dir: Path, band: str | None = None, dry_run: bool = 
     if untagged:
         die(f"{dest} has MP3s without a {audio.SESSION_TAG} tag, so it can't tell whose they "
             f"are: {', '.join(f.name for f in untagged)}\nmove them away first; nothing was published")
-    if album_only and not old:
+    if metadata_only and not old:
         die(f"this session has nothing published in {dest}, so it has no album.json to update")
     # Same name as another session's MP3: add this session's name (the site
     # takes titles from the tags, so only the number at the start matters).
@@ -651,7 +651,7 @@ def publish_session(session_dir: Path, band: str | None = None, dry_run: bool = 
     notes = meta.get("notes")       # a string, or a list of paragraphs (as album.json takes)
     notes = [str(n).strip() for n in notes] if isinstance(notes, list) else \
         str(notes).strip() if notes else None
-    if album_only:                  # this session's published MP3s stay
+    if metadata_only:               # this session's published MP3s stay
         files = {**others, **{f.name: mine for f in old}}
         after = {p.name for p in dest.iterdir()}
     else:
@@ -675,7 +675,7 @@ def publish_session(session_dir: Path, band: str | None = None, dry_run: bool = 
     album_note = f"{albumlib.ALBUM_JSON}" + (
         f" (sets the order of {placed} songs from {len(set(files.values()))} sessions)" if placed else "")
 
-    if album_only:
+    if metadata_only:
         for n in remarks:
             print(f"note: {n}", file=sys.stderr)
         if album_text is None:
@@ -1048,7 +1048,7 @@ def main(argv: list[str] | None = None) -> None:
     band_arg(p)
     p.add_argument("--dry-run", action="store_true",
                    help="show what would be moved, trashed and written, changing nothing")
-    p.add_argument("--album-only", action="store_true",
+    p.add_argument("--metadata-only", action="store_true",
                    help="only update album.json (title, notes, date, order) from the session; "
                         "no MP3s are moved")
     p.set_defaults(func=cmd_publish)
