@@ -40,14 +40,13 @@ Settings and notes for a session go in its `musicbiz.yaml` (see below).
 In REAPER: adjust the region edges, name each region after its song (no numbers),
 tweak the mix, then save and close. Tags in a region's name change how it's treated:
 
-| tag | short | meaning |
-|---|---|---|
-| `#exclude` | `#x` | don't render it (the other songs keep their numbers) |
-| `#include` | `#i` | render it (the default) |
-| `#oneoff` | `#1` | don't add it to the song library (a jam, a one-time cover) |
-| `#oneon` | | add it to the song library (the default) |
-| `#maybe` | `#?` | the name is a guess; `render` refuses until you remove it |
-| `#ignore` | | not a song (talking, noodling): not rendered, not learned, and `balance` leaves it alone |
+- `#exclude` or `#x`: don't render it (the other songs keep their numbers).
+- `#include` or `#i`: render it (the default).
+- `#oneoff` or `#1`: don't add it to the song library (a jam, a one-time cover).
+- `#oneon`: add it to the song library (the default).
+- `#maybe` or `#?`: the name is a guess; `render` refuses until you remove it.
+- `#ignore`: not a song (talking, noodling): not rendered, not learned, and `balance`
+  leaves it alone.
 
 A `!` after a tag makes it the default from that region on, until another `!`
 tag changes it: `Jam #x!` … `Red #i!` leaves out everything in between. A tag
@@ -114,18 +113,9 @@ create a new band from the session.
 
 ### The session's `musicbiz.yaml`
 
-Each session folder has a `musicbiz.yaml`. `import` writes the first part; the rest is yours
-to add. The tools only ever change their own lines in it, so your settings, notes and `#`
-comments are kept, even through a re-import with `--force`.
-
-Settings you can add:
-
-| key | what it does |
-|---|---|
-| `title` | The album name: the MP3s' album tag (from the next render) and the album's title on snowmound.com (`publish` puts it in `album.json`). Without one, the album is called after its folder. |
-| `notes` | Notes about the recording, published as the album's notes in `album.json`. Text, or a list of paragraphs. Keep private remarks in `#` comments. |
-| `destination` | The folder in `publish_dir` that `publish` puts the MP3s in (default: the session name). Sessions with the same `destination` share one album. |
-| `disc` | A number from 1 to 99: the MP3s are numbered disc-track, `2-01`, `2-02`, … (from the next render), with a disc tag. For albums made of several sessions. |
+Each session folder has a `musicbiz.yaml`. `import` writes the first part; the settings
+below it are yours to add. The tools only ever change their own lines, so your settings,
+notes and `#` comments are kept, even through a re-import with `--force`.
 
 ```yaml
 title: Live at the Miniconcert
@@ -136,19 +126,45 @@ destination: 2026-12 Winter
 disc: 2
 ```
 
-Written by the tools:
+Settings you can add:
 
-| key | what it is |
-|---|---|
-| `band` | The session's band, used by every later command (`--band` overrides it). `save-template --band` changes it. |
-| `setup` | The recording setup (`setups/<setup>/`) it was imported with, if not the band's usual one. |
-| `session` | The session's name. Don't edit it: the song library and the MP3s' `musicbiz_session` tag use it to recognise the session's songs, and its date is the album's date. |
-| `source` | The R16 folder it was imported from (`archive` uses it to trash that folder). |
-| `sources` | All the R16 folders, for a session imported from several (`import A B`). |
-| `r16_project` | The project name stored on the R16. |
-| `audio` | The folder in the session with its own copy of the recording (always `audio`). Just a note: nothing reads it. |
-| `created` | When it was imported. |
-| `archived` | When `archive` switched an older session from the R16's WAVs to its own FLACs. |
+- `title`: the album's name. `render` uses it for the MP3s' album tag (from the next
+  render), and `publish` puts it in the album's `album.json` as its title on snowmound.com.
+  Without one, the album tag is the `destination` (or the session name), and the site
+  makes a title from the folder name.
+- `notes`: notes about the recording. `publish` puts them in `album.json` as the album's
+  notes, replacing any there, so they're public; keep private remarks in `#` comments.
+  Text, or a list of paragraphs.
+- `destination`: the folder in the band's `publish_dir` that `publish` puts the MP3s in;
+  without one, it's the session name. Sessions with the same `destination` make one album.
+- `disc`: a number from 1 to 99, for albums made of several sessions. `render` numbers the
+  MP3s disc-track (`2-01`, `2-02`, …) and gives them a disc tag, and `publish` puts the
+  sessions in disc order.
+
+Written by the tools (only change them if the description says so):
+
+- `band`: the session's band, from `import --band` (or the band whose songs it recognised).
+  Every later command (`render`, `balance`, `publish`, `archive`, `songs learn`,
+  `save-template`) uses that band's settings, template, song library and `publish_dir`;
+  their `--band` overrides it. `save-template --band` changes it.
+- `setup`: the recording setup (`setups/<setup>/`) it was imported with, from
+  `import --setup` or chosen by the recording's tracks; absent for the band's usual setup.
+  The same commands then use the setup's tracks and template, and `save-template` updates
+  the setup rather than the band. `save-template --setup` changes it.
+- `session`: the session's name, from `import` (the date, plus `--name` or a name from the
+  R16 folder). Don't edit it: `render` tags the MP3s with it (`musicbiz_session`) and the
+  song library files the session's songs under it, so that rendering and publishing again
+  replace the session's own earlier ones; `publish` also takes the album's date from it.
+- `source`: the R16 folder it was imported from. `archive` uses it to move that folder to
+  the Trash once no session needs it.
+- `sources`: every R16 folder, for a session imported from several (`import A B`).
+  Just a record.
+- `r16_project`: the project name stored on the R16. Just a record.
+- `audio`: the folder in the session holding its own copy of the recording (always
+  `audio`), written by `import` and `archive`. Just a record.
+- `created`: when `import` made the session. Just a record.
+- `archived`: when `archive` switched an older session from the R16's WAVs to its own
+  FLACs (removed by a re-import). Just a record.
 
 Older sessions may also have `copied_audio`, which `import --force` and `archive` remove.
 
