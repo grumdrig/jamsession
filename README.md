@@ -42,9 +42,10 @@ tweak the mix, then save and close. Tags in a region's name change how it's trea
 
 - `#exclude` or `#x`: don't render it (the other songs keep their numbers).
 - `#include` or `#i`: render it (the default).
-- `#oneoff` or `#1`: don't add it to the song library (a jam, a one-time cover).
+- `#oneoff` or `#1`: don't add it to the song fingerprint library (e.g. a
+  one-time jam or partial song).
 - `#oneon`: add it to the song library (the default).
-- `#maybe` or `#?`: the name is a guess; `render` refuses until you remove it.
+- `#maybe` or `#?`: the name is a guess made by the tool, to be confirmed or corrected
 - `#ignore`: not a song (talking, noodling): not rendered, not learned, and `balance`
   leaves it alone.
 
@@ -171,26 +172,41 @@ Older sessions may also have `copied_audio`, which `import --force` and `archive
 ### Song names
 
 `import` guesses each song's name from the band's song library. A confident guess is
-used as is, a weaker one gets `#?` (e.g. `Red #?`), and anything else stays `untitled N`.
+used as is; a weaker one gets tagged with `#?` (e.g. `Red #?`), and anything else stays `untitled N`.
+
 `render` adds the session's named songs to the library. It skips names tagged `#?`, `#1`
 or `#ignore`, and `(take N)` / `(reprise)` count as the same song.
 
-**`bands/<band>/songs/index.tsv`** lists every recording in the library, one per line,
-with its song name and where it came from. Edit it in any text editor:
-- change the name in the `song` column to rename a recording;
-- set the name to `-` to exclude it (e.g. a jam or noodling). It stays excluded even if
-  the session is rendered again or the folder is seeded again.
+The identity of a song is determined using the
+file **`bands/<band>/songs/index.tsv`**, which maps an audio fingerprint to
+the song name for every recording in the library, and also where it came
+from. Edit erroneous entries to correctly map fingerprints to their correct
+song name, if the name gotten from the source file is in error.
+
+If the fingerprint should not be used for detection (e.g. a broken or half
+song, or a one-off jam), set the name to `-`. It will stay excluded thus even
+if the session is rendered again or the folder is seeded again.
 
 Changes apply the next time the library is used. Other names for a whole song
 (`Ford Tough: Letter to Gibson`) go under `songs: aliases:` in the band's `band.yaml`.
 
-```
-./musicbiz songs list --band "Jacks and Aces"      # songs and how many recordings of each
-./musicbiz songs review --band "Jacks and Aces"    # flag recordings that seem mislabelled
-                                                    # (also noted in index.tsv's check column)
-./musicbiz songs seed <folder> --band X            # add old recordings, named from their
-                                                    # filenames (dry run; --apply to store)
-```
+The `song` command deals with the fingerprint database:
+
+    ./musicbiz songs list --band "Jacks and Aces"
+
+lists songs and how many fingerprints there are of each.
+
+    ./musicbiz songs review --band "Jacks and Aces"
+
+compares every recording in the library with every other, and flags ones that sound more
+like another song than like the other recordings filed under their own name. It only fills
+in index.tsv's `check` column: listen, then fix the name there, set it to `-`, or leave it.
+
+    ./musicbiz songs seed <folder> --band X
+
+adds old recordings to the fingerprint db, with song titles gleaned from their
+filenames. (By default this command does a dry run; use `--apply` to actually
+store the records.)
 
 A recording made a different way than the band's usual setup gets a matching setup from
 `setups/`. `stereo-mics` (the R16's built-in mics: two tracks panned hard left and right,
