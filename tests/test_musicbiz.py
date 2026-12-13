@@ -1,3 +1,4 @@
+import json
 import struct
 import subprocess
 from pathlib import Path
@@ -165,7 +166,8 @@ def test_render_numbers_songs_in_timeline_order(tmp_path, monkeypatch):
     with pytest.raises(SystemExit):
         cli.main(["render", str(session / "x.RPP"), "--skip-reaper", "--force"])
     assert (out / "04 Ghost (take 2).mp3").exists()
-    # --publish moves them on to the band's publish_dir, named after the title.
+    # --publish moves them on to the band's publish_dir, in a folder named after
+    # the session, with the title in album.json.
     site = tmp_path / "site"
     site.mkdir()
     def with_site(band=None, *a, **k):
@@ -176,8 +178,22 @@ def test_render_numbers_songs_in_timeline_order(tmp_path, monkeypatch):
     for stem in ["001", "002", "003", "004", "005"]:
         write_wav(render / f"{stem}.wav", np.zeros(SR, dtype=np.int16), list_chunk=False)
     cli.main(["render", str(session / "x.RPP"), "--skip-reaper", "--force", "--publish"])
-    assert sorted(p.name for p in (site / "Snow Day").iterdir())[:2] == ["01 Ghost (take 1).mp3", "02 Black Bar.mp3"]
+    assert sorted(p.name for p in (site / "2026-12-06").iterdir())[:2] == ["01 Ghost (take 1).mp3", "02 Black Bar.mp3"]
+    assert json.loads((site / "2026-12-06" / "album.json").read_text()) == {"title": "Snow Day"}
     assert not (session / "mp3").exists()
+    # disc: numbers them disc-track, with a disc tag.
+    (session / "musicbiz.yaml").write_text("band: jacks-and-aces\nsession: 2026-12-06\ndisc: 2\n")
+    for stem in ["001", "002", "003", "004", "005"]:
+        write_wav(render / f"{stem}.wav", np.zeros(SR, dtype=np.int16), list_chunk=False)
+    cli.main(["render", str(session / "x.RPP"), "--skip-reaper", "--force"])
+    assert sorted(p.name for p in out.iterdir())[:2] == ["2-01 Ghost (take 1).mp3", "2-02 Black Bar.mp3"]
+    tags = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format_tags=disc,track",
+                           "-of", "default=nw=1", str(out / "2-02 Black Bar.mp3")],
+                          capture_output=True, text=True).stdout
+    assert "disc=2" in tags and "track=2/5" in tags
+    (session / "musicbiz.yaml").write_text("band: jacks-and-aces\nsession: 2026-12-06\ndisc: two\n")
+    with pytest.raises(SystemExit):
+        cli.main(["render", str(session / "x.RPP"), "--skip-reaper", "--force"])
 
 
 def test_save_template_creates_band_from_session(tmp_path, monkeypatch):
@@ -624,11 +640,15 @@ def test_publish_moves_mp3s_to_the_bands_folder(tmp_path, monkeypatch):
         cli.main(["publish", str(session)])
     assert (dest / "01 Ghost (take 1).mp3").exists() and (session / "mp3" / "01 Ghost.mp3").exists()
     assert len(trashed) == 2
-    # A hand-set title names the published folder.
+    # A hand-set title goes in album.json, keeping what else is there.
+    (dest / "old.mp3").unlink()
+    (dest / "album.json").write_text('{"notes": "Snowy."}')
     (session / "musicbiz.yaml").write_text("band: snowmound\nsession: 2026-12-10-miniconcert\n"
                                            "title: Live at the Miniconcert\n")
     cli.main(["publish", str(session)])
-    assert (site / "Live at the Miniconcert" / "01 Ghost.mp3").exists()
+    assert (dest / "01 Ghost.mp3").exists()
+    assert json.loads((dest / "album.json").read_text()) == \
+        {"notes": "Snowy.", "title": "Live at the Miniconcert"}
     with pytest.raises(SystemExit):                     # nothing left to publish
         cli.main(["publish", str(session)])
 
@@ -728,8 +748,9 @@ def test_region_name_tags():
 
 
 def test_sessions_sharing_a_publish_folder(tmp_path, monkeypatch):
-    """Same title: one folder. Each session replaces only its own MP3s (known by
-    their session tag), and never overwrites another session's."""
+    """album: puts several sessions in one folder. Each replaces only its own
+    MP3s (known by their session tag); a clashing name gets the session's name
+    added, and album.json fixes the order when the numbers alone don't."""
     from musicbiz import audio, cli
     site = tmp_path / "site"
     site.mkdir()
@@ -739,28 +760,49 @@ def test_sessions_sharing_a_publish_folder(tmp_path, monkeypatch):
     trashed = []
     monkeypatch.setattr(audio, "move_to_trash", lambda p: (trashed.append(p.name), p.unlink()))
 
-    def rendered(session, names):
+    def rendered(session, names, extra=""):
         d = tmp_path / "sessions" / session
         (d / "mp3").mkdir(parents=True, exist_ok=True)
-        (d / "musicbiz.yaml").write_text(f"band: snowmound\nsession: {session}\ntitle: Winter\n")
+        (d / "musicbiz.yaml").write_text(f"band: x\nsession: {session}\nalbum: Winter\n{extra}")
         for n in names:
             _tagged_mp3(d / "mp3" / n, f"{settings.band}/{session}")
         return d
 
+    dest = site / "Winter"
+    order = lambda: json.loads((dest / "album.json").read_text())["songs"]
     a = rendered("2026-12-01", ["01 Ghost.mp3", "02 Red.mp3"])
     cli.main(["publish", str(a)])
-    b = rendered("2026-12-08", ["03 Wax.mp3"])
+    assert not (dest / "album.json").exists()            # nothing to say
+    b = rendered("2026-12-08", ["01 Wax.mp3", "02 Red.mp3"], "title: Winter Songs\n")
     cli.main(["publish", str(b)])
-    dest = site / "Winter"
-    assert sorted(p.name for p in dest.iterdir()) == ["01 Ghost.mp3", "02 Red.mp3", "03 Wax.mp3"]
-    assert audio.mp3_session(dest / "03 Wax.mp3") == f"{settings.band}/2026-12-08"
-    assert trashed == []
+    assert sorted(p.name for p in dest.glob("*.mp3")) == \
+        ["01 Ghost.mp3", "01 Wax.mp3", "02 Red (2026-12-08).mp3", "02 Red.mp3"]
+    assert audio.mp3_session(dest / "02 Red (2026-12-08).mp3") == f"{settings.band}/2026-12-08"
+    assert order() == [{"file": "01 Ghost.mp3", "track": 1}, {"file": "02 Red.mp3", "track": 2},
+                       {"file": "01 Wax.mp3", "track": 3}, {"file": "02 Red (2026-12-08).mp3", "track": 4}]
+    assert json.loads((dest / "album.json").read_text())["title"] == "Winter Songs"
     rendered("2026-12-01", ["01 Ghost.mp3"])           # re-rendered without Red
     cli.main(["publish", str(a)])
-    assert sorted(p.name for p in dest.iterdir()) == ["01 Ghost.mp3", "03 Wax.mp3"]
     assert trashed == ["01 Ghost.mp3", "02 Red.mp3"]
-    rendered("2026-12-08", ["01 Ghost.mp3"])           # would overwrite the other session's
-    with pytest.raises(SystemExit):
-        cli.main(["publish", str(b)])
-    assert audio.mp3_session(dest / "01 Ghost.mp3") == f"{settings.band}/2026-12-01"
-    assert (dest / "03 Wax.mp3").exists() and (b / "mp3" / "01 Ghost.mp3").exists()
+    # 01 Ghost, 01 Wax, 02 Red (2026-12-08): the numbers alone get it right now
+    assert "songs" not in json.loads((dest / "album.json").read_text())
+    # As discs, the numbers say it all: album.json loses its song order.
+    rendered("2026-12-01", ["1-01 Ghost.mp3"], "disc: 1\n")
+    cli.main(["publish", str(a)])
+    rendered("2026-12-08", ["2-01 Wax.mp3", "2-02 Red.mp3"], "disc: 2\n")
+    cli.main(["publish", str(b)])
+    assert sorted(p.name for p in dest.glob("*.mp3")) == ["1-01 Ghost.mp3", "2-01 Wax.mp3", "2-02 Red.mp3"]
+    assert "songs" not in json.loads((dest / "album.json").read_text())
+
+
+def test_album_json_keeps_other_entries():
+    from musicbiz import album
+    config = {"notes": "n", "songs": [{"file": "../Other/Song.mp3", "track": 8},
+                                      {"file": "gone", "track": 2}, "kept.mp3",
+                                      {"file": "01 Red", "track": 5}]}
+    files = {"01 Red.mp3": "a/2", "01 Wax.mp3": "a/1"}     # by name, Red would come first
+    new = album.update_config(config, files, None, {"01 Red.mp3", "01 Wax.mp3", "kept.mp3"})
+    assert new["songs"] == [{"file": "../Other/Song.mp3", "track": 8}, "kept.mp3",
+                            {"file": "01 Wax.mp3", "track": 1}, {"file": "01 Red.mp3", "track": 2}]
+    assert album.site_order(["10 B.mp3", "x.mp3", "2-01 C.mp3", "02 A.mp3"]) == \
+        ["02 A.mp3", "10 B.mp3", "2-01 C.mp3", "x.mp3"]

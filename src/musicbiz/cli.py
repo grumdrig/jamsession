@@ -15,7 +15,7 @@ from pathlib import Path
 import numpy as np
 import yaml
 
-from . import audio, balance, r16, reaper, songs as songlib, tags as tagslib
+from . import album as albumlib, audio, balance, r16, reaper, songs as songlib, tags as tagslib
 from .config import (BANDS_DIR, SETUPS_DIR, Settings, band_exists, list_bands, list_setups, load_settings,
                      parse_map, setup_exists, slugify, write_band)
 from .detect import DetectParams, Song, find_songs, fmt_time
@@ -430,9 +430,25 @@ def update_session_meta(session_dir: Path, changes: dict, remove: tuple[str, ...
 
 
 def session_title(meta: dict, session_dir: Path) -> str:
-    """The session's album name: `title` in musicbiz.yaml if you've set one, else
-    the session name. Used for the MP3s' album tag and the published folder."""
-    return str(meta.get("title") or meta.get("session") or session_dir.name).strip()
+    """The session's album name, for the MP3s' album tag: `title` in
+    musicbiz.yaml if you've set one, else its album folder's name."""
+    return str(meta.get("title") or album_folder(meta, session_dir)).strip()
+
+
+def album_folder(meta: dict, session_dir: Path) -> str:
+    """The folder `publish` puts the MP3s in: `album` in musicbiz.yaml (several
+    sessions can share one), else the session name."""
+    return str(meta.get("album") or meta.get("session") or session_dir.name).strip()
+
+
+def session_disc(meta: dict, session_dir: Path) -> int | None:
+    """`disc` in musicbiz.yaml: MP3s are numbered disc-track, e.g. "2-08"."""
+    disc = meta.get("disc")
+    if disc is None:
+        return None
+    if isinstance(disc, bool) or not isinstance(disc, int) or not 1 <= disc <= 99:
+        die(f"{session_dir / SESSION_META}: disc should be a number from 1 to 99, not {disc!r}")
+    return disc
 
 
 def session_id(band: str, meta: dict, session_dir: Path) -> str:
@@ -452,6 +468,7 @@ def cmd_render(a) -> None:
     session = str(meta.get("session") or rpp_path.stem)
     album = session_title(meta, rpp_path.parent)
     sid = session_id(settings.band, meta, rpp_path.parent)
+    disc = session_disc(meta, rpp_path.parent)
     project = reaper.load(rpp_path)
     regions = reaper.read_regions(project)
     if not regions:
@@ -522,12 +539,14 @@ def cmd_render(a) -> None:
         if f is None:
             missing.append(f"{n:02d} {region.name}")
             continue
-        dest = out_dir / f"{n:02d} {_safe_filename(title)}.mp3"
+        number = f"{disc}-{n:02d}" if disc else f"{n:02d}"
+        dest = out_dir / f"{number} {_safe_filename(title)}.mp3"
         codec = ["-c:a", "copy"] if f.suffix.lower() == ".mp3" else \
             ["-c:a", "libmp3lame", "-q:a", quality]
         tags = ["-metadata", f"title={title}", "-metadata", f"artist={artist}",
                 "-metadata", f"album={album}", "-metadata", f"track={n}/{len(regions)}",
-                "-metadata", f"{audio.SESSION_TAG}={sid}"]
+                "-metadata", f"{audio.SESSION_TAG}={sid}",
+                *(["-metadata", f"disc={disc}"] if disc else [])]
         subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(f),
                         "-map_metadata", "-1", *codec, *tags, "-id3v2_version", "3", str(dest)],
                        check=True)
@@ -572,10 +591,12 @@ def cmd_publish(a) -> None:
 
 
 def publish_session(session_dir: Path, band: str | None = None) -> None:
-    """Move a session's MP3s to the band's publish_dir/<session title>,
+    """Move a session's MP3s to the band's publish_dir/<album folder>,
     replacing the ones it published there before (only MP3s tagged with this
-    session are ever trashed). Several sessions with the same title share the
-    folder; any MP3 there without a session tag stops the publish."""
+    session are ever trashed), and keep the folder's album.json up to date.
+    Several sessions can share a folder; any MP3 there without a session tag
+    stops the publish. Published MP3s are never changed (the site hashes
+    them), though another session's publish may move them in album.json."""
     if not (session_dir / SESSION_META).exists():
         die(f"{session_dir} isn't a session folder (no {SESSION_META})")
     meta = yaml.safe_load((session_dir / SESSION_META).read_text()) or {}
@@ -590,7 +611,7 @@ def publish_session(session_dir: Path, band: str | None = None) -> None:
     mp3s = sorted(src.glob("*.mp3")) if src.is_dir() else []
     if not mp3s:
         die(f"no MP3s in {src}: render the session first")
-    dest = root / _safe_filename(session_title(meta, session_dir))
+    dest = root / _safe_filename(album_folder(meta, session_dir))
     mine = session_id(settings.band, meta, session_dir)
     old, others, untagged = [], {}, []
     for f in sorted(dest.glob("*.mp3")) if dest.is_dir() else []:
@@ -604,19 +625,43 @@ def publish_session(session_dir: Path, band: str | None = None) -> None:
     if untagged:
         die(f"{dest} has MP3s without a {audio.SESSION_TAG} tag, so it can't tell whose they "
             f"are: {', '.join(f.name for f in untagged)}\nmove them away first; nothing was published")
-    clashes = [f"{f.name} (from {others[f.name]})" for f in mp3s if f.name in others]
-    if clashes:
-        die(f"{dest} already has MP3s with these names from another session: "
-            f"{', '.join(clashes)}\nnothing was published")
+    # Same name as another session's MP3: add this session's name (the site
+    # takes titles from the tags, so only the number at the start matters).
+    session = str(meta.get("session") or session_dir.name)
+    names = {}
+    for f in mp3s:
+        name = f.name if f.name not in others else \
+            f"{f.stem} ({_safe_filename(session)}){f.suffix}"
+        if name in others or name in names.values():
+            die(f"{dest} already has {name} from {others.get(name, 'this session')}; "
+                "nothing was published")
+        names[f] = name
+    try:
+        config = albumlib.read_config(dest)
+    except ValueError as e:
+        die(f"{e}\nfix it first; nothing was published")
     for f in old:                  # an earlier publish of this session
         audio.move_to_trash(f)
     dest.mkdir(exist_ok=True)
-    for f in mp3s:
-        shutil.move(str(f), dest / f.name)
+    for f, name in names.items():
+        shutil.move(str(f), dest / name)
     if not any(src.iterdir()):
         src.rmdir()
     print(f"published {len(mp3s)} songs to {dest}"
           + (f" (the {len(old)} MP3s published there before are in the Trash)" if old else ""))
+    renamed = [n for f, n in names.items() if n != f.name]
+    if renamed:
+        print(f"  renamed to not clash with another session's: {', '.join(renamed)}")
+    title = str(meta["title"]).strip() if meta.get("title") else None
+    if title and config.get("title") not in (None, title):
+        print(f"note: album title was {config['title']!r}, now {title!r}", file=sys.stderr)
+    files = {**others, **{n: mine for n in names.values()}}
+    new = albumlib.update_config(config, files, title, {p.name for p in dest.iterdir()})
+    if albumlib.write_config(dest, new):
+        placed = sum(1 for e in new.get("songs", []) if isinstance(e, dict) and e.get("file") in files)
+        print(f"  updated {albumlib.ALBUM_JSON}"
+              + (f" (sets the order of {placed} songs from {len(set(files.values()))} sessions)"
+                 if placed else ""))
 
 
 def learn_session(rpp_path: Path, settings: Settings, session: str,
