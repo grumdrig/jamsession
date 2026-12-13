@@ -652,6 +652,14 @@ def test_publish_moves_mp3s_to_the_bands_folder(tmp_path, monkeypatch):
     assert (dest / "01 Ghost.mp3").exists()
     assert json.loads((dest / "album.json").read_text()) == \
         {"notes": "Snowy.", "title": "Live at the Miniconcert"}
+    # So do the session's notes.
+    (session / "musicbiz.yaml").write_text("band: snowmound\nsession: 2026-12-10-miniconcert\n"
+                                           "notes: >\n  No bass,\n  sadly.\n")
+    (session / "mp3").mkdir()
+    _tagged_mp3(session / "mp3" / "01 Ghost.mp3", sid)
+    cli.main(["publish", str(session)])
+    assert json.loads((dest / "album.json").read_text()) == \
+        {"notes": "No bass, sadly.", "title": "Live at the Miniconcert"}
     with pytest.raises(SystemExit):                     # nothing left to publish
         cli.main(["publish", str(session)])
 

@@ -643,20 +643,25 @@ def publish_session(session_dir: Path, band: str | None = None, dry_run: bool = 
     except ValueError as e:
         die(f"{e}\nfix it first; nothing was published")
     title = str(meta["title"]).strip() if meta.get("title") else None
+    notes = meta.get("notes")       # a string, or a list of paragraphs (as album.json takes)
+    notes = [str(n).strip() for n in notes] if isinstance(notes, list) else \
+        str(notes).strip() if notes else None
     files = {**others, **{n: mine for n in names.values()}}
     found = date_in_name(session)
     after = ({p.name for p in dest.iterdir()} if dest.is_dir() else set()) \
         - {f.name for f in old} | set(names.values())
     new = albumlib.update_config(config, files, title, after,
-                                 found[0] if found else None, dest.name)
+                                 found[0] if found else None, dest.name, notes)
     album_text = albumlib.config_text(dest, new)
 
-    notes = []
+    remarks = []
     renamed = [(f.name, n) for f, n in names.items() if n != f.name]
     if title and config.get("title") not in (None, title):
-        notes.append(f"album title was {config['title']!r}, now {title!r}")
+        remarks.append(f"album title was {config['title']!r}, now {title!r}")
+    if notes and config.get("notes") not in (None, notes):
+        remarks.append(f"album notes replaced (they were: {config['notes']!r})")
     if not found:
-        notes.append(f"no date in the session name {session!r}, so the album date isn't updated")
+        remarks.append(f"no date in the session name {session!r}, so the album date isn't updated")
     placed = sum(1 for e in new.get("songs", []) if isinstance(e, dict) and e.get("file") in files)
     album_note = f"{albumlib.ALBUM_JSON}" + (
         f" (sets the order of {placed} songs from {len(set(files.values()))} sessions)" if placed else "")
@@ -672,7 +677,7 @@ def publish_session(session_dir: Path, band: str | None = None, dry_run: bool = 
             print(f"  {a} would be named {b}: another session has a {a}")
         if others:
             print(f"  left alone: {len(others)} MP3s from {', '.join(sorted(set(others.values())))}")
-        for n in notes:
+        for n in remarks:
             print(f"  note: {n}")
         if album_text is None:
             print(f"  {albumlib.ALBUM_JSON}: no change")
@@ -696,7 +701,7 @@ def publish_session(session_dir: Path, band: str | None = None, dry_run: bool = 
           + (f" (the {len(old)} MP3s published there before are in the Trash)" if old else ""))
     if renamed:
         print(f"  renamed to not clash with another session's: {', '.join(b for _, b in renamed)}")
-    for n in notes:
+    for n in remarks:
         print(f"note: {n}", file=sys.stderr)
     if albumlib.write_config(dest, new):
         print(f"  updated {album_note}")

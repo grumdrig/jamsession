@@ -80,11 +80,11 @@ def read_config(folder: Path) -> dict:
 
 def update_config(config: dict, files: dict[str, str], title: str | None,
                   existing: set[str], date: dt.date | None = None,
-                  folder: str = "") -> dict:
+                  folder: str = "", notes: str | list[str] | None = None) -> dict:
     """album.json after a publish. files: the folder's MP3s from musicbiz
     (filename -> session); existing: every file in the folder.
 
-    Sets the title if one is given, and the date to the session's date if
+    Sets the title and notes if given, and the date to the session's date if
     that's newer than the album's date (album.json's, else the one list.js
     reads from the folder name; one that isn't YYYY-MM-DD is left alone). publish
     owns the placement of its own files: entries for them (or for files no
@@ -94,6 +94,8 @@ def update_config(config: dict, files: dict[str, str], title: str | None,
     config = dict(config)
     if title:
         config["title"] = title
+    if notes:
+        config["notes"] = notes
     if date:
         try:
             old = dt.date.fromisoformat(str(config["date"])) if "date" in config \

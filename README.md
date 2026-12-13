@@ -39,10 +39,12 @@ The R16 folder then goes to the Trash; add `--keep-original` to keep it.
 Older sessions that still play WAVs from an R16 folder: `./musicbiz archive <session.RPP>`
 (quit REAPER first) does the same for them. A folder is only trashed once no session uses it.
 
-Each session's `musicbiz.yaml` is a good place for notes about the recording, e.g.
+Notes about the recording go in the session's `musicbiz.yaml`; `publish` puts them on
+snowmound.com as the album's notes (in `album.json`), so keep private remarks in `#` comments:
 ```yaml
 notes: |
   Room mics too close to the drums. Good take of Heat Death.
+# not published: redo the vocals on Ages
 ```
 To give the session's MP3s an album name, add a `title`:
 ```yaml
@@ -106,7 +108,8 @@ and refuses while any name is still marked `#?` (fix it and save first, or add `
 ```
 Moves the session's MP3s to the band's `publish_dir` (in its `band.yaml`), in a folder named
 after the session (or its `destination`), e.g. `~/Music/snowmound.com/jaxprax/2026-12-10-miniconcert`,
-and updates that folder's `album.json`: the album's `title` if the session has one, and its
+and updates that folder's `album.json`: the album's `title` and `notes` if the session has
+them (replacing what's there), and its
 `date`, to the session's date (from its name) if that's newer than the album's date: the one
 in `album.json`, or else the one snowmound.com reads from the folder name. (So a folder named
 after its only session needs no date in `album.json`.)
