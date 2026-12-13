@@ -7,17 +7,14 @@ MP3s, one per song, using REAPER for mixing. See [DESIGN.md](DESIGN.md) for back
 
 Requires REAPER, ffmpeg and Python 3.11+.
 
-```
-python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'
-```
+    python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'
 
 Then run the tool as `./musicbiz` from the project root.
 
 ## Usage
 
-```
-./musicbiz import /Volumes/R16/PROJ003 [--name skylark] [--open]
-```
+    ./musicbiz import /Volumes/R16/PROJ003 [--name skylark] [--open]
+
 Finds the songs, recognises the band from them (or pass `--band "Jacks and Aces"`), and
 creates `sessions/<band>/<YYYY-MM-DD-name>/…RPP` from the band's template, with one
 region per song (`--open` opens it in REAPER when it's done). The date is one written in the folder name, else when it was recorded.
@@ -38,28 +35,7 @@ date; otherwise it's when the tracks were recorded.
 The R16 folder then goes to the Trash; add `--keep-original` to keep it.
 Older sessions that still play WAVs from an R16 folder: `./musicbiz archive <session.RPP>`
 (quit REAPER first) does the same for them. A folder is only trashed once no session uses it.
-
-Notes about the recording go in the session's `musicbiz.yaml`; `publish` puts them on
-snowmound.com as the album's notes (in `album.json`), so keep private remarks in `#` comments:
-```yaml
-notes: |
-  Room mics too close to the drums. Good take of Heat Death.
-# not published: redo the vocals on Ages
-```
-To give the session's MP3s an album name, add a `title`:
-```yaml
-title: Live at the Miniconcert
-```
-It's used for the MP3s' album tag (from the next render) and as the album's title on
-snowmound.com (`publish` puts it in the folder's `album.json`); without one, the album is
-called after its folder. Two more settings are for albums made of several sessions:
-```yaml
-destination: 2026-12 Winter   # publish into this folder (default: the session name)
-disc: 2                      # number the MP3s 2-01, 2-02, ... (from the next render)
-``` (Don't edit `session` itself: the song
-library uses it to recognise the session's songs when you render it again.)
-The tools only ever change their own lines in it (`band`, `session`, `source`, …), so notes,
-the title and `#` comments are kept, even through a re-import with `--force`.
+Settings and notes for a session go in its `musicbiz.yaml` (see below).
 
 In REAPER: adjust the region edges, name each region after its song (no numbers),
 tweak the mix, then save and close. Tags in a region's name change how it's treated:
@@ -73,15 +49,17 @@ tweak the mix, then save and close. Tags in a region's name change how it's trea
 | `#maybe` | `#?` | the name is a guess; `render` refuses until you remove it |
 | `#ignore` | | not a song (talking, noodling): not rendered, not learned, and `balance` leaves it alone |
 
-A `!` after a tag makes it the default from that region on, until another `!` tag changes it:
-`Jam #x!` … `Red #i!` leaves out everything in between. A tag on a single region overrides
-the default. Tags are left out of the MP3's title, `##` is a `#` in a song's name, and
-an unknown tag (or a lone `#`) is an error.
+A `!` after a tag makes it the default from that region on, until another `!`
+tag changes it: `Jam #x!` … `Red #i!` leaves out everything in between. A tag
+on a single region overrides the default. Tags are left out of the MP3's
+title. If the title is meant to contain a `#` character, `##` is interpreted
+as a single `#` rather than as a tag indicator. An unknown tag (or a lone
+`#`) is an error.
 
 For per-song levels (quit REAPER first):
-```
-./musicbiz balance <session.RPP> [--dry-run] [--open]
-```
+
+    ./musicbiz balance <session.RPP> [--dry-run] [--open]
+
 gives each track a **Trim Volume** line with one flat step per song (steps meet halfway
 between songs). It's applied after the track's effects, so to change a song's level on a
 track, drag that song's segment of the line up or down. (Item volume won't do: it comes
@@ -96,16 +74,14 @@ pairs move together. Run it again after moving regions: levels already set are k
 the changes without making them, `--open` opens the project in REAPER afterwards.
 `save-template` never keeps per-song levels.
 
-```
-./musicbiz render sessions/jacks-and-aces/2026-12-05-practice/2026-12-05-practice.RPP
-```
+    ./musicbiz render sessions/jacks-and-aces/2026-12-05-practice/2026-12-05-practice.RPP
+
 Writes `NN Song.mp3` files to the session's `mp3/` folder. Songs played more than once
 get "(take N)". It always renders every region, whatever REAPER's Render dialog is set to,
 and refuses while any name is still marked `#?` (fix it and save first, or add `--force`).
 
-```
-./musicbiz publish sessions/snowmound/2026-12-10-miniconcert
-```
+    ./musicbiz publish sessions/snowmound/2026-12-10-miniconcert
+
 Moves the session's MP3s to the band's `publish_dir` (in its `band.yaml`), in a folder named
 after the session (or its `destination`), e.g. `~/Music/snowmound.com/jaxprax/2026-12-10-miniconcert`,
 and updates that folder's `album.json`: the album's `title` and `notes` if the session has
@@ -129,12 +105,52 @@ songs' entries there; anything else in `album.json` is kept.
 changed the session's `musicbiz.yaml`, without publishing its MP3s again.
 `render --publish` renders and publishes in one go.
 
-```
-./musicbiz save-template <session.RPP>
-```
+
+    ./musicbiz save-template <session.RPP>
+
 Makes this session's tracks and mix the band's default (without its audio, regions or
 automation). Add `--band "New Band"` to
 create a new band from the session.
+
+### The session's `musicbiz.yaml`
+
+Each session folder has a `musicbiz.yaml`. `import` writes the first part; the rest is yours
+to add. The tools only ever change their own lines in it, so your settings, notes and `#`
+comments are kept, even through a re-import with `--force`.
+
+Settings you can add:
+
+| key | what it does |
+|---|---|
+| `title` | The album name: the MP3s' album tag (from the next render) and the album's title on snowmound.com (`publish` puts it in `album.json`). Without one, the album is called after its folder. |
+| `notes` | Notes about the recording, published as the album's notes in `album.json`. Text, or a list of paragraphs. Keep private remarks in `#` comments. |
+| `destination` | The folder in `publish_dir` that `publish` puts the MP3s in (default: the session name). Sessions with the same `destination` share one album. |
+| `disc` | A number from 1 to 99: the MP3s are numbered disc-track, `2-01`, `2-02`, … (from the next render), with a disc tag. For albums made of several sessions. |
+
+```yaml
+title: Live at the Miniconcert
+notes: |
+  Room mics too close to the drums. Good take of Heat Death.
+# not published: redo the vocals on Ages
+destination: 2026-12 Winter
+disc: 2
+```
+
+Written by the tools:
+
+| key | what it is |
+|---|---|
+| `band` | The session's band, used by every later command (`--band` overrides it). `save-template --band` changes it. |
+| `setup` | The recording setup (`setups/<setup>/`) it was imported with, if not the band's usual one. |
+| `session` | The session's name. Don't edit it: the song library and the MP3s' `musicbiz_session` tag use it to recognise the session's songs, and its date is the album's date. |
+| `source` | The R16 folder it was imported from (`archive` uses it to trash that folder). |
+| `sources` | All the R16 folders, for a session imported from several (`import A B`). |
+| `r16_project` | The project name stored on the R16. |
+| `audio` | The folder in the session with its own copy of the recording (always `audio`). Just a note: nothing reads it. |
+| `created` | When it was imported. |
+| `archived` | When `archive` switched an older session from the R16's WAVs to its own FLACs. |
+
+Older sessions may also have `copied_audio`, which `import --force` and `archive` remove.
 
 ### Song names
 
