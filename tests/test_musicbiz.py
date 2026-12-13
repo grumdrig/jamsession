@@ -748,7 +748,7 @@ def test_region_name_tags():
     assert "'A #nope'" in str(e.value) and "'C #z'" in str(e.value)
 
 
-def test_sessions_sharing_a_publish_folder(tmp_path, monkeypatch):
+def test_sessions_sharing_a_publish_folder(tmp_path, monkeypatch, capsys):
     """destination: puts several sessions in one folder. Each replaces only its own
     MP3s (known by their session tag); a clashing name gets the session's name
     added, and album.json fixes the order when the numbers alone don't."""
@@ -775,6 +775,15 @@ def test_sessions_sharing_a_publish_folder(tmp_path, monkeypatch):
     cli.main(["publish", str(a)])
     assert json.loads((dest / "album.json").read_text()) == {"date": "2026-12-01"}  # "Winter": no date
     b = rendered("2026-12-08", ["01 Wax.mp3", "02 Red.mp3"], "title: Winter Songs\n")
+    before = {p.name: p.stat().st_mtime_ns for p in dest.iterdir()}
+    capsys.readouterr()
+    cli.main(["publish", str(b), "--dry-run"])             # says what it would do, does nothing
+    out = capsys.readouterr().out
+    assert {p.name: p.stat().st_mtime_ns for p in dest.iterdir()} == before
+    assert sorted(p.name for p in (b / "mp3").iterdir()) == ["01 Wax.mp3", "02 Red.mp3"]
+    assert "02 Red.mp3 would be named 02 Red (2026-12-08).mp3" in out
+    assert '"title": "Winter Songs"' in out and "sets the order of 4 songs" in out
+    assert "nothing was changed" in out
     cli.main(["publish", str(b)])
     assert sorted(p.name for p in dest.glob("*.mp3")) == \
         ["01 Ghost.mp3", "01 Wax.mp3", "02 Red (2026-12-08).mp3", "02 Red.mp3"]

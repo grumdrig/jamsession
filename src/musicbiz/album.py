@@ -123,15 +123,21 @@ def update_config(config: dict, files: dict[str, str], title: str | None,
     return config
 
 
-def write_config(folder: Path, config: dict) -> bool:
-    """Write album.json if it changed (not at all if it would be empty and
-    there isn't one). True if written."""
+def config_text(folder: Path, config: dict) -> str | None:
+    """album.json's new text, or None if it needn't be written (unchanged, or
+    empty and there isn't one)."""
     p = folder / ALBUM_JSON
-    text = json.dumps(config, indent="\t", ensure_ascii=False) + "\n"
     if p.exists():
         if json.loads(p.read_text(encoding="utf-8")) == config:
-            return False
+            return None
     elif not config:
-        return False
-    p.write_text(text, encoding="utf-8")
-    return True
+        return None
+    return json.dumps(config, indent="\t", ensure_ascii=False) + "\n"
+
+
+def write_config(folder: Path, config: dict) -> bool:
+    """Write album.json if it changed. True if written."""
+    text = config_text(folder, config)
+    if text is not None:
+        (folder / ALBUM_JSON).write_text(text, encoding="utf-8")
+    return text is not None

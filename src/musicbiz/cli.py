@@ -587,16 +587,18 @@ def _rel(p: Path) -> str:
 
 def cmd_publish(a) -> None:
     target = a.session.expanduser().resolve()
-    publish_session(target.parent if target.suffix.lower() == ".rpp" else target, a.band)
+    publish_session(target.parent if target.suffix.lower() == ".rpp" else target, a.band,
+                    dry_run=a.dry_run)
 
 
-def publish_session(session_dir: Path, band: str | None = None) -> None:
+def publish_session(session_dir: Path, band: str | None = None, dry_run: bool = False) -> None:
     """Move a session's MP3s to the band's publish_dir/<destination>,
     replacing the ones it published there before (only MP3s tagged with this
     session are ever trashed), and keep the folder's album.json up to date.
     Several sessions can share a folder; any MP3 there without a session tag
     stops the publish. Published MP3s are never changed (the site hashes
-    them), though another session's publish may move them in album.json."""
+    them), though another session's publish may move them in album.json.
+    dry_run: check everything and say what would happen, changing nothing."""
     if not (session_dir / SESSION_META).exists():
         die(f"{session_dir} isn't a session folder (no {SESSION_META})")
     meta = yaml.safe_load((session_dir / SESSION_META).read_text()) or {}
@@ -640,6 +642,46 @@ def publish_session(session_dir: Path, band: str | None = None) -> None:
         config = albumlib.read_config(dest)
     except ValueError as e:
         die(f"{e}\nfix it first; nothing was published")
+    title = str(meta["title"]).strip() if meta.get("title") else None
+    files = {**others, **{n: mine for n in names.values()}}
+    found = date_in_name(session)
+    after = ({p.name for p in dest.iterdir()} if dest.is_dir() else set()) \
+        - {f.name for f in old} | set(names.values())
+    new = albumlib.update_config(config, files, title, after,
+                                 found[0] if found else None, dest.name)
+    album_text = albumlib.config_text(dest, new)
+
+    notes = []
+    renamed = [(f.name, n) for f, n in names.items() if n != f.name]
+    if title and config.get("title") not in (None, title):
+        notes.append(f"album title was {config['title']!r}, now {title!r}")
+    if not found:
+        notes.append(f"no date in the session name {session!r}, so the album date isn't updated")
+    placed = sum(1 for e in new.get("songs", []) if isinstance(e, dict) and e.get("file") in files)
+    album_note = f"{albumlib.ALBUM_JSON}" + (
+        f" (sets the order of {placed} songs from {len(set(files.values()))} sessions)" if placed else "")
+
+    if dry_run:
+        print(f"dry run: would publish {len(mp3s)} songs to {dest}"
+              + ("" if dest.is_dir() else " (a new folder)"))
+        if old:
+            print(f"  to the Trash (published there before by this session): "
+                  f"{', '.join(f.name for f in old)}")
+        print(f"  move in: {', '.join(names.values())}")
+        for a, b in renamed:
+            print(f"  {a} would be named {b}: another session has a {a}")
+        if others:
+            print(f"  left alone: {len(others)} MP3s from {', '.join(sorted(set(others.values())))}")
+        for n in notes:
+            print(f"  note: {n}")
+        if album_text is None:
+            print(f"  {albumlib.ALBUM_JSON}: no change")
+        else:
+            print(f"  would write {album_note}:")
+            print("    " + album_text.rstrip("\n").replace("\n", "\n    "))
+        print("nothing was changed")
+        return
+
     for f in old:                  # an earlier publish of this session
         audio.move_to_trash(f)
     dest.mkdir(exist_ok=True)
@@ -649,24 +691,12 @@ def publish_session(session_dir: Path, band: str | None = None) -> None:
         src.rmdir()
     print(f"published {len(mp3s)} songs to {dest}"
           + (f" (the {len(old)} MP3s published there before are in the Trash)" if old else ""))
-    renamed = [n for f, n in names.items() if n != f.name]
     if renamed:
-        print(f"  renamed to not clash with another session's: {', '.join(renamed)}")
-    title = str(meta["title"]).strip() if meta.get("title") else None
-    if title and config.get("title") not in (None, title):
-        print(f"note: album title was {config['title']!r}, now {title!r}", file=sys.stderr)
-    files = {**others, **{n: mine for n in names.values()}}
-    found = date_in_name(session)
-    if not found:
-        print(f"note: no date in the session name {session!r}, so the album date "
-              "wasn't updated", file=sys.stderr)
-    new = albumlib.update_config(config, files, title, {p.name for p in dest.iterdir()},
-                                 found[0] if found else None, dest.name)
+        print(f"  renamed to not clash with another session's: {', '.join(b for _, b in renamed)}")
+    for n in notes:
+        print(f"note: {n}", file=sys.stderr)
     if albumlib.write_config(dest, new):
-        placed = sum(1 for e in new.get("songs", []) if isinstance(e, dict) and e.get("file") in files)
-        print(f"  updated {albumlib.ALBUM_JSON}"
-              + (f" (sets the order of {placed} songs from {len(set(files.values()))} sessions)"
-                 if placed else ""))
+        print(f"  updated {album_note}")
 
 
 def learn_session(rpp_path: Path, settings: Settings, session: str,
@@ -985,6 +1015,8 @@ def main(argv: list[str] | None = None) -> None:
                        "in a folder named after the session")
     p.add_argument("session", type=Path, help="session folder (or its .RPP)")
     band_arg(p)
+    p.add_argument("--dry-run", action="store_true",
+                   help="show what would be moved, trashed and written, changing nothing")
     p.set_defaults(func=cmd_publish)
 
     p = sub.add_parser("render", help="render every region to a tagged MP3")
