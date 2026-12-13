@@ -1,4 +1,5 @@
 import json
+import shutil
 import struct
 import subprocess
 from pathlib import Path
@@ -660,6 +661,19 @@ def test_publish_moves_mp3s_to_the_bands_folder(tmp_path, monkeypatch):
     cli.main(["publish", str(session)])
     assert json.loads((dest / "album.json").read_text()) == \
         {"notes": "No bass, sadly.", "title": "Live at the Miniconcert"}
+    # --album-only: album.json catches up with the session, no MP3s move.
+    (session / "musicbiz.yaml").write_text("band: snowmound\nsession: 2026-12-10-miniconcert\n"
+                                           "title: Miniconcert\n")
+    (session / "mp3").mkdir()
+    _tagged_mp3(session / "mp3" / "01 Ghost.mp3", sid)     # rendered again, not to publish yet
+    published, n_trashed = (dest / "01 Ghost.mp3").stat().st_mtime_ns, len(trashed)
+    cli.main(["publish", str(session), "--album-only", "--dry-run"])
+    assert json.loads((dest / "album.json").read_text())["title"] == "Live at the Miniconcert"
+    cli.main(["publish", str(session), "--album-only"])
+    assert json.loads((dest / "album.json").read_text())["title"] == "Miniconcert"
+    assert (dest / "01 Ghost.mp3").stat().st_mtime_ns == published
+    assert (session / "mp3" / "01 Ghost.mp3").exists() and len(trashed) == n_trashed
+    shutil.rmtree(session / "mp3")
     with pytest.raises(SystemExit):                     # nothing left to publish
         cli.main(["publish", str(session)])
 

@@ -125,6 +125,8 @@ songs by the number at the start of their names, so give each session a `disc`, 
 sets the order in `album.json`: sessions one after another, by date. It manages only its own
 songs' entries there; anything else in `album.json` is kept.
 `publish --dry-run` shows what it would move, trash and write, without changing anything.
+`publish --album-only` just updates `album.json` (title, notes, date, order) after you've
+changed the session's `musicbiz.yaml`, without publishing its MP3s again.
 `render --publish` renders and publishes in one go.
 
 ```
