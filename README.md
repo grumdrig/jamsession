@@ -174,8 +174,10 @@ Older sessions may also have `copied_audio`, which `import --force` and `archive
 `import` guesses each song's name from the band's song library. A confident guess is
 used as is; a weaker one gets tagged with `#?` (e.g. `Red #?`), and anything else stays `untitled N`.
 
-`render` adds the session's named songs to the library. It skips names tagged `#?`, `#1`
-or `#ignore`, and `(take N)` / `(reprise)` count as the same song.
+After rendering, `render` adds the session's named songs to the library, except regions
+tagged `#?` (the name may be wrong), `#1` or `#ignore`; `(take N)` / `(reprise)` count as the
+same song. (A `#?` region is still rendered, with `--force`: `render` otherwise refuses
+while any are left.)
 
 The identity of a song is determined using the
 file **`bands/<band>/songs/index.tsv`**, which maps an audio fingerprint to
