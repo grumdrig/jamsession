@@ -687,6 +687,9 @@ def publish_session(session_dir: Path, band: str | None = None, dry_run: bool = 
     dest.mkdir(exist_ok=True)
     for f, name in names.items():
         shutil.move(str(f), dest / name)
+        # readable by the web server: the exFAT sessions drive makes every
+        # file rwx------, and a move carries that along (contents unchanged)
+        (dest / name).chmod(0o644)
     if not any(src.iterdir()):
         src.rmdir()
     print(f"published {len(mp3s)} songs to {dest}"

@@ -622,9 +622,11 @@ def test_publish_moves_mp3s_to_the_bands_folder(tmp_path, monkeypatch):
     sid = f"{settings.band}/2026-12-10-miniconcert"
     for n in ["01 Ghost.mp3", "02 Red.mp3"]:
         _tagged_mp3(session / "mp3" / n, sid)
+        (session / "mp3" / n).chmod(0o700)        # as on the exFAT sessions drive
     cli.main(["publish", str(session)])
     dest = site / "2026-12-10-miniconcert"
     assert sorted(p.name for p in dest.iterdir()) == ["01 Ghost.mp3", "02 Red.mp3"]  # no album.json needed
+    assert all(p.stat().st_mode & 0o777 == 0o644 for p in dest.iterdir())
     assert not (session / "mp3").exists()
     # Re-rendered and published again: the old MP3s go to the Trash, other files stay.
     (dest / "cover.jpg").write_bytes(b"j")
