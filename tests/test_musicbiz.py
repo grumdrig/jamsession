@@ -180,7 +180,7 @@ def test_render_numbers_songs_in_timeline_order(tmp_path, monkeypatch):
     cli.main(["render", str(session / "x.RPP"), "--skip-reaper", "--force", "--publish"])
     assert sorted(p.name for p in (site / "2026-12-06").iterdir())[:2] == ["01 Ghost (take 1).mp3", "02 Black Bar.mp3"]
     assert json.loads((site / "2026-12-06" / "album.json").read_text()) == \
-        {"title": "Snow Day", "date": "2026-12-06"}
+        {"title": "Snow Day"}               # the site reads the date from the folder
     assert not (session / "mp3").exists()
     # disc: numbers them disc-track, with a disc tag.
     (session / "musicbiz.yaml").write_text("band: jacks-and-aces\nsession: 2026-12-06\ndisc: 2\n")
@@ -624,14 +624,14 @@ def test_publish_moves_mp3s_to_the_bands_folder(tmp_path, monkeypatch):
         _tagged_mp3(session / "mp3" / n, sid)
     cli.main(["publish", str(session)])
     dest = site / "2026-12-10-miniconcert"
-    assert sorted(p.name for p in dest.iterdir()) == ["01 Ghost.mp3", "02 Red.mp3", "album.json"]
+    assert sorted(p.name for p in dest.iterdir()) == ["01 Ghost.mp3", "02 Red.mp3"]  # no album.json needed
     assert not (session / "mp3").exists()
     # Re-rendered and published again: the old MP3s go to the Trash, other files stay.
     (dest / "cover.jpg").write_bytes(b"j")
     (session / "mp3").mkdir()
     _tagged_mp3(session / "mp3" / "01 Ghost (take 1).mp3", sid)
     cli.main(["publish", str(session / "2026-12-10-miniconcert.RPP")])
-    assert sorted(p.name for p in dest.iterdir()) == ["01 Ghost (take 1).mp3", "album.json", "cover.jpg"]
+    assert sorted(p.name for p in dest.iterdir()) == ["01 Ghost (take 1).mp3", "cover.jpg"]
     assert sorted(trashed) == ["01 Ghost.mp3", "02 Red.mp3"]
     # An MP3 there without a session tag stops it, and nothing is trashed or moved.
     (dest / "old.mp3").write_bytes(b"x")
@@ -649,7 +649,7 @@ def test_publish_moves_mp3s_to_the_bands_folder(tmp_path, monkeypatch):
     cli.main(["publish", str(session)])
     assert (dest / "01 Ghost.mp3").exists()
     assert json.loads((dest / "album.json").read_text()) == \
-        {"notes": "Snowy.", "title": "Live at the Miniconcert", "date": "2026-12-10"}
+        {"notes": "Snowy.", "title": "Live at the Miniconcert"}
     with pytest.raises(SystemExit):                     # nothing left to publish
         cli.main(["publish", str(session)])
 
@@ -773,7 +773,7 @@ def test_sessions_sharing_a_publish_folder(tmp_path, monkeypatch):
     order = lambda: json.loads((dest / "album.json").read_text())["songs"]
     a = rendered("2026-12-01", ["01 Ghost.mp3", "02 Red.mp3"])
     cli.main(["publish", str(a)])
-    assert json.loads((dest / "album.json").read_text()) == {"date": "2026-12-01"}
+    assert json.loads((dest / "album.json").read_text()) == {"date": "2026-12-01"}  # "Winter": no date
     b = rendered("2026-12-08", ["01 Wax.mp3", "02 Red.mp3"], "title: Winter Songs\n")
     cli.main(["publish", str(b)])
     assert sorted(p.name for p in dest.glob("*.mp3")) == \
@@ -813,5 +813,18 @@ def test_album_json_keeps_other_entries():
     assert album.update_config({"date": "2027-01-01"}, {}, None, set(), d) == {"date": "2027-01-01"}
     assert album.update_config({"date": "2026-01-01"}, {}, None, set(), d) == {"date": "2026-12-08"}
     assert album.update_config({"date": "spring"}, {}, None, set(), d) == {"date": "spring"}
+    assert album.update_config({}, {}, None, set(), d, "2026-12-08 practice") == {}
+    assert album.update_config({}, {}, None, set(), d, "26-12-01") == {"date": "2026-12-08"}
+    assert album.update_config({}, {}, None, set(), d, "2027") == {}
+    assert album.folder_date("2025_05_16 x") == dt.date(2025, 1, 1) and album.folder_date("99-01-02") == dt.date(1999, 1, 2)
     assert album.site_order(["10 B.mp3", "x.mp3", "2-01 C.mp3", "02 A.mp3"]) == \
         ["02 A.mp3", "10 B.mp3", "2-01 C.mp3", "x.mp3"]
+
+
+def test_macos_dot_underscore_files_are_skipped(tmp_path):
+    """On an exFAT drive macOS writes "._name" beside files; they're not audio."""
+    from musicbiz import audio
+    (tmp_path / "01 Red.mp3").write_bytes(b"x")
+    (tmp_path / "._01 Red.mp3").write_bytes(b"x")
+    assert [p.name for p in audio.listdir(tmp_path, "*.mp3")] == ["01 Red.mp3"]
+    assert audio.hidden(tmp_path / ".x" / "a.wav", tmp_path) and not audio.hidden(tmp_path / "a.wav")

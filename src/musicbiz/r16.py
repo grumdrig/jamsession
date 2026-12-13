@@ -191,7 +191,7 @@ def load_project(root: Path) -> R16Project:
     tracks: dict[int, WavInfo] = {}
     files: dict[int, Path] = {}
     table = file_channels(track_files)
-    for p in sorted(audio.iterdir()):
+    for p in sorted(audio.iterdir()):   # (_MONO_RE skips macOS's "._MONO-000.WAV")
         m = _MONO_RE.match(p.name)
         ext = p.suffix.lower()
         if not m or (ext != ".wav" and ext not in COMPRESSED_EXTS):

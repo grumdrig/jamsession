@@ -45,6 +45,26 @@ def wanted_order(files: dict[str, str]) -> list[str]:
     return sorted(files, key=key)
 
 
+_FOLDER_DATE = re.compile(r"^(?:(\d{4})-(\d{2})-(\d{2})|(\d{2})-(\d{2})-(\d{2})|(\d{4}))")
+
+
+def folder_date(name: str) -> dt.date | None:
+    """The date list.js reads from an album folder's name when album.json has
+    none: YYYY-MM-DD, YY-MM-DD or YYYY at the start."""
+    m = _FOLDER_DATE.match(name.replace("_", " "))
+    if not m:
+        return None
+    try:
+        if m[1]:
+            return dt.date(int(m[1]), int(m[2]), int(m[3]))
+        if m[4]:
+            yy = int(m[4])
+            return dt.date(yy + (2000 if yy < 50 else 1900), int(m[5]), int(m[6]))
+        return dt.date(int(m[7]), 1, 1)
+    except ValueError:
+        return None
+
+
 def read_config(folder: Path) -> dict:
     p = folder / ALBUM_JSON
     if not p.exists():
@@ -59,12 +79,14 @@ def read_config(folder: Path) -> dict:
 
 
 def update_config(config: dict, files: dict[str, str], title: str | None,
-                  existing: set[str], date: dt.date | None = None) -> dict:
+                  existing: set[str], date: dt.date | None = None,
+                  folder: str = "") -> dict:
     """album.json after a publish. files: the folder's MP3s from musicbiz
     (filename -> session); existing: every file in the folder.
 
     Sets the title if one is given, and the date to the session's date if
-    that's newer (a date there that isn't YYYY-MM-DD is left alone). publish
+    that's newer than the album's date (album.json's, else the one list.js
+    reads from the folder name; one that isn't YYYY-MM-DD is left alone). publish
     owns the placement of its own files: entries for them (or for files no
     longer there) are replaced by explicit track numbers when the filenames
     alone would put the sessions' songs out of order, e.g. two sessions both
@@ -74,7 +96,8 @@ def update_config(config: dict, files: dict[str, str], title: str | None,
         config["title"] = title
     if date:
         try:
-            old = dt.date.fromisoformat(str(config["date"])) if "date" in config else None
+            old = dt.date.fromisoformat(str(config["date"])) if "date" in config \
+                else folder_date(folder)
         except ValueError:
             old = date
         if old is None or date > old:

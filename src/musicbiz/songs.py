@@ -190,7 +190,7 @@ class SongLibrary:
     def entries(self) -> list[Entry]:
         rows = self._read_index()
         out = []
-        for p in sorted(self.dir.glob("*.npz")) if self.dir.is_dir() else []:
+        for p in sorted(self.dir.glob("[!.]*.npz")) if self.dir.is_dir() else []:
             with np.load(p) as z:
                 stored = str(z["name"])
                 song = rows.get(p.stem, {}).get("song") or stored
@@ -313,6 +313,7 @@ def region_chroma(wavs, start: float, end: float) -> np.ndarray:
 def archive_files(root: Path, exclude_dirs: tuple[str, ...] = ("trash",)) -> list[Path]:
     return sorted(p for p in root.rglob("*")
                   if p.suffix.lower() in AUDIO_EXTS and p.is_file()
+                  and not any(part.startswith(".") for part in p.relative_to(root).parts)
                   and not any(x in part.lower() for part in p.relative_to(root).parts[:-1]
                               for x in exclude_dirs))
 

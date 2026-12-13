@@ -489,7 +489,7 @@ def cmd_render(a) -> None:
             die(f"REAPER not found at {exe} (set reaper_path in config.yaml)")
         render_dir.mkdir(exist_ok=True)
         for f in render_dir.iterdir():
-            if f.suffix.lower() in AUDIO_EXTS:
+            if f.suffix.lower() in AUDIO_EXTS:   # hidden ones too: macOS's "._001.wav"
                 f.unlink()
         # Render a copy whose regions are named by position, so songs played
         # twice (same name) and REAPER's filename sanitising can't confuse us.
@@ -516,8 +516,8 @@ def cmd_render(a) -> None:
         finally:
             tmp.unlink(missing_ok=True)
 
-    rendered = {f.stem: f for f in render_dir.glob("*")
-                if f.suffix.lower() in AUDIO_EXTS} if render_dir.exists() else {}
+    rendered = {f.stem: f for f in audio.listdir(render_dir)
+                if f.suffix.lower() in AUDIO_EXTS}
     if not rendered:
         die(f"no rendered files in {render_dir}")
 
@@ -563,7 +563,7 @@ def cmd_render(a) -> None:
     if skipped:
         print(f"  not exported: {', '.join(skipped)}")
     if len(done) == len(regions):
-        for old in out_dir.glob("*.mp3"):
+        for old in audio.listdir(out_dir, "*.mp3"):
             if old.name not in written:
                 old.unlink()
                 print(f"  removed old {old.name}")
@@ -608,13 +608,13 @@ def publish_session(session_dir: Path, band: str | None = None) -> None:
         die(f"{root} doesn't exist (is the drive connected? or fix publish_dir in "
             f"{settings.profile_file})")
     src = session_dir / "mp3"
-    mp3s = sorted(src.glob("*.mp3")) if src.is_dir() else []
+    mp3s = audio.listdir(src, "*.mp3")
     if not mp3s:
         die(f"no MP3s in {src}: render the session first")
     dest = root / _safe_filename(publish_folder(meta, session_dir))
     mine = session_id(settings.band, meta, session_dir)
     old, others, untagged = [], {}, []
-    for f in sorted(dest.glob("*.mp3")) if dest.is_dir() else []:
+    for f in audio.listdir(dest, "*.mp3"):
         sid = audio.mp3_session(f)
         if sid == mine:
             old.append(f)
@@ -661,7 +661,7 @@ def publish_session(session_dir: Path, band: str | None = None) -> None:
         print(f"note: no date in the session name {session!r}, so the album date "
               "wasn't updated", file=sys.stderr)
     new = albumlib.update_config(config, files, title, {p.name for p in dest.iterdir()},
-                                 found[0] if found else None)
+                                 found[0] if found else None, dest.name)
     if albumlib.write_config(dest, new):
         placed = sum(1 for e in new.get("songs", []) if isinstance(e, dict) and e.get("file") in files)
         print(f"  updated {albumlib.ALBUM_JSON}"
@@ -718,7 +718,7 @@ def cmd_songs_learn(a) -> None:
 def _known_names(settings: Settings) -> list[str]:
     """Song names already used in this band's sessions (preferred spellings)."""
     names = []
-    for rpp in (settings.path("sessions_dir") / settings.band).glob("*/*.RPP"):
+    for rpp in audio.listdir(settings.path("sessions_dir") / settings.band, "*/*.RPP"):
         try:
             tags = tagslib.parse_regions([r.name for r in reaper.read_regions(reaper.load(rpp))])
         except tagslib.TagError as e:

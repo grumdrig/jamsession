@@ -107,7 +107,9 @@ and refuses while any name is still marked `#?` (fix it and save first, or add `
 Moves the session's MP3s to the band's `publish_dir` (in its `band.yaml`), in a folder named
 after the session (or its `destination`), e.g. `~/Music/snowmound.com/jaxprax/2026-12-10-miniconcert`,
 and updates that folder's `album.json`: the album's `title` if the session has one, and its
-`date`, to the session's date (from its name) if that's newer than the one already there.
+`date`, to the session's date (from its name) if that's newer than the album's date: the one
+in `album.json`, or else the one snowmound.com reads from the folder name. (So a folder named
+after its only session needs no date in `album.json`.)
 Publishing again after a re-render moves the MP3s that session published there before to the
 Trash. Published MP3s are never changed (snowmound.com identifies songs by a hash of the file).
 

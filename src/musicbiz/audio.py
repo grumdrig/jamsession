@@ -89,7 +89,7 @@ def convert_recording(r16_root: Path, session_dir: Path, log=print,
     device = session_dir / DEVICE_DIR / (subdir or "")
     wavs, others = [], []
     for p in sorted(r16_root.rglob("*")):
-        if p.is_file() and p.suffix.lower() != ".reapeaks":   # REAPER's waveform cache
+        if p.is_file() and p.suffix.lower() != ".reapeaks" and not hidden(p, r16_root):
             in_audio = p.parent == r16_root / "AUDIO"
             if in_audio and (p.suffix.lower() == ".wav" or p.suffix.lower() in COMPRESSED_EXTS):
                 wavs.append(p)
@@ -180,8 +180,20 @@ def users_of(r16_root: Path, sessions_dir: Path) -> list[Path]:
     """Session projects that still play files from this R16 folder."""
     r16_root = Path(r16_root).resolve()
     return [rpp for rpp in sorted(Path(sessions_dir).rglob("*.RPP"))
-            if not rpp.name.startswith(".")
+            if not hidden(rpp)
             and any(p.is_relative_to(r16_root) for p in media_paths(rpp))]
+
+
+def hidden(p: Path, root: Path | None = None) -> bool:
+    """A dot file, or in a dot folder under root: e.g. the "._name" files macOS
+    writes beside every file on an exFAT drive (they're not audio)."""
+    parts = p.relative_to(root).parts if root else (p.name,)
+    return any(part.startswith(".") for part in parts)
+
+
+def listdir(d: Path, pattern: str = "*") -> list[Path]:
+    """The folder's files matching pattern, sorted, without hidden ones."""
+    return sorted(p for p in d.glob(pattern) if not hidden(p)) if d.is_dir() else []
 
 
 SESSION_TAG = "musicbiz_session"   # ID3 TXXX frame naming the session an MP3 came from
