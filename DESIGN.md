@@ -79,7 +79,7 @@ tags. `save-template` on such a session updates the setup, not the band.
 Song names are guessed on import from a per-band library of "soundprints":
 chroma (12 pitch-class) profiles over time, compared between performances
 with dynamic time warping so tempo drift and different mixes don't matter.
-A guess is used as is when it clearly beats the next-best song, gets a "?"
+A guess is used as is when it clearly beats the next-best song, gets "#?"
 when it's only plausible, and is otherwise left as "untitled N". Rendering
 a session teaches the library its named songs, and older recordings can be
 added with `songs seed`. In tests on the Jacks and Aces archive, the closest

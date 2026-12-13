@@ -55,8 +55,21 @@ The tools only ever change their own lines in it (`band`, `session`, `source`, â
 the title and `#` comments are kept, even through a re-import with `--force`.
 
 In REAPER: adjust the region edges, name each region after its song (no numbers),
-tweak the mix, then save and close. Start a region's name with `_` to leave it out of
-the export (the other songs keep their numbers).
+tweak the mix, then save and close. Tags in a region's name change how it's treated:
+
+| tag | short | meaning |
+|---|---|---|
+| `#exclude` | `#x` | don't render it (the other songs keep their numbers) |
+| `#include` | `#i` | render it (the default) |
+| `#oneoff` | `#1` | don't add it to the song library (a jam, a one-time cover) |
+| `#oneon` | | add it to the song library (the default) |
+| `#maybe` | `#?` | the name is a guess; `render` refuses until you remove it |
+
+A `!` after a tag makes it the default from that region on, until another `!` tag changes it:
+`Jam #x!` â€¦ `Red #i!` leaves out everything in between. A tag on a single region overrides
+the default. Tags are left out of the MP3's title, `##` is a `#` in a song's name, and
+an unknown tag (or a lone `#`) is an error. A name starting with `_` (the older way) is
+neither rendered nor learned.
 
 For per-song levels (quit REAPER first):
 ```
@@ -81,7 +94,7 @@ the changes without making them, `--open` opens the project in REAPER afterwards
 ```
 Writes `NN Song.mp3` files to the session's `mp3/` folder. Songs played more than once
 get "(take N)". It always renders every region, whatever REAPER's Render dialog is set to,
-and refuses while any name still has a `?` (save the project first, or add `--force`).
+and refuses while any name is still marked `#?` (fix it and save first, or add `--force`).
 
 ```
 ./musicbiz publish sessions/snowmound/2026-12-10-miniconcert
@@ -101,8 +114,8 @@ create a new band from the session.
 ### Song names
 
 `import` guesses each song's name from the band's song library. A confident guess is
-used as is, a weaker one gets a `?` (e.g. `Red?`), and anything else stays `untitled N`.
-`render` adds the session's named songs to the library. It skips names ending in `?`
+used as is, a weaker one gets `#?` (e.g. `Red #?`), and anything else stays `untitled N`.
+`render` adds the session's named songs to the library. It skips names tagged `#?` or `#1`
 and names starting with `_`, and `(take N)` / `(reprise)` count as the same song.
 
 **`bands/<band>/songs/index.tsv`** lists every recording in the library, one per line,

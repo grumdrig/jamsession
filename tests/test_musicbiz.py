@@ -126,7 +126,7 @@ def test_render_numbers_songs_in_timeline_order(tmp_path, monkeypatch):
     render.mkdir(parents=True)
     # Region order in the file differs from timeline order; one name has
     # characters REAPER replaces in filenames.
-    songs = [Song(10, 12, "Black Bar"), Song(0, 2, "Ghost"), Song(20, 22, "Wax: Wane?"),
+    songs = [Song(10, 12, "Black Bar"), Song(0, 2, "Ghost"), Song(20, 22, "Wax: Wane #?"),
              Song(30, 32, "Ghost"),   # played twice
              Song(40, 42, "_Ages (partial)")]   # "_": not exported
     proj, _ = reaper.build_session(reaper.bootstrap_template(CHANNELS), [], songs, render)
@@ -137,17 +137,17 @@ def test_render_numbers_songs_in_timeline_order(tmp_path, monkeypatch):
     for stem in ["001", "002", "003", "004", "005"]:
         write_wav(render / f"{stem}.wav", np.zeros(SR, dtype=np.int16), list_chunk=False)
     monkeypatch.setattr(cli, "load_settings", lambda band=None, *a, **k: _settings(tmp_path, band))
-    with pytest.raises(SystemExit):     # "Wane?" is unconfirmed
+    with pytest.raises(SystemExit):     # "Wane #?" is unconfirmed
         cli.main(["render", str(session / "x.RPP"), "--skip-reaper"])
     cli.main(["render", str(session / "x.RPP"), "--skip-reaper", "--force"])
     out = session / "mp3"
     assert sorted(p.name for p in out.iterdir()) == \
-        ["01 Ghost (take 1).mp3", "02 Black Bar.mp3", "03 Wax_ Wane_.mp3", "04 Ghost (take 2).mp3"]
+        ["01 Ghost (take 1).mp3", "02 Black Bar.mp3", "03 Wax_ Wane.mp3", "04 Ghost (take 2).mp3"]
     assert not list(render.glob("*.wav"))   # intermediates cleaned up
     tags = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format_tags=title,track,album,artist",
-                           "-of", "default=nw=1", str(out / "03 Wax_ Wane_.mp3")],
+                           "-of", "default=nw=1", str(out / "03 Wax_ Wane.mp3")],
                           capture_output=True, text=True).stdout
-    assert "title=Wax: Wane?" in tags and "track=3/5" in tags
+    assert "title=Wax: Wane" in tags and "track=3/5" in tags
     assert "artist=Jacks and Aces" in tags and "album=2026-12-06" in tags
     (session / "musicbiz.yaml").write_text("band: jacks-and-aces\nsession: 2026-12-06\ntitle: Snow Day\n")
     for stem in ["001", "002", "003", "004", "005"]:
@@ -297,7 +297,6 @@ def test_song_names():
     from musicbiz import songs as sl
     assert sl.base_name("FAFO (reprise)") == "FAFO"
     assert sl.base_name("Wasted (take 2)") == "Wasted"
-    assert sl.base_name("Red?") == "Red"
     rules = sl.NameRules.from_settings({"aliases": {"Ford Tough": "Letter to Gibson"}})
     assert rules.canonical("ford tough (take 1)") == "Letter to Gibson"
     assert rules.canonical("untitled 3") is None
@@ -322,6 +321,7 @@ def test_library_guesses_other_performance(tmp_path):
     g = lib.guess(sp.chroma(_progression(SONG_A, 2.4, seed=3)))
     assert g.name == "Song A" and g.level == "confident"
     assert g.region_name("untitled 1") == "Song A"
+    assert sl.Guess("C# Blues", 0.1, 0.006, "maybe").region_name("x") == "C## Blues #?"
     # Something unlike either song isn't named.
     other = [[61, 65, 68], [63, 66, 70], [68, 72, 75], [58, 61, 65]] * 12
     g = lib.guess(sp.chroma(_progression(other, 2.0, seed=4)))
@@ -693,3 +693,25 @@ def test_channels_follow_r16_track_table(r16_dir, tmp_path):
     channel_of = cli._session_channel_of(session)
     assert channel_of("audio/MONO-002.flac") == 1 and channel_of("audio/MONO-001.flac") == 2
     assert channel_of("audio/2/MONO-001.flac") is None     # no r16/2/ here
+
+
+def test_region_name_tags():
+    from musicbiz.tags import TagError, escape, parse_regions
+    names = ["Red", "Jam #x! #1", "Wasted #i", "Ages", "Free #INCLUDE! #maybe",
+             "C## Blues #oneon", "_Olida (bass learning)", "Gone #?"]
+    got = [(t.title, t.render, t.learn, t.maybe) for t in parse_regions(names)]
+    assert got == [("Red", True, True, False),
+                   ("Jam", False, False, False),      # #x! from here on; #1 just this one
+                   ("Wasted", True, True, False),     # a region's own tag beats the default
+                   ("Ages", False, True, False),
+                   ("Free", True, True, True),
+                   ("C# Blues", True, True, False),
+                   ("_Olida (bass learning)", False, False, False),   # legacy "_"
+                   ("Gone", True, True, True)]
+    assert escape("C# Blues") == "C## Blues"
+    for bad in ["Red #xx", "Red #", "Red #x #i", "Red #?!", "Red #maybe!", "Red #x,"]:
+        with pytest.raises(TagError):
+            parse_regions(["Fine", bad])
+    with pytest.raises(TagError) as e:
+        parse_regions(["A #nope", "B", "C #z"])
+    assert "'A #nope'" in str(e.value) and "'C #z'" in str(e.value)

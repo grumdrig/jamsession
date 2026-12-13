@@ -16,12 +16,13 @@ from pathlib import Path
 import numpy as np
 
 from . import soundprint
+from .tags import escape
 
 AUDIO_EXTS = {".mp3", ".ogg", ".m4a", ".wav", ".flac", ".aif", ".aiff"}
 
 DEFAULT_MATCHING = {
     # A guess is used as-is when it beats the next-best song by this margin
-    # and its own cost is low; a weaker but still plausible guess gets a "?".
+    # and its own cost is low; a weaker but still plausible guess gets "#?".
     "confident_margin": 0.012,
     "confident_max_cost": 0.11,
     "maybe_margin": 0.005,
@@ -38,9 +39,9 @@ def song_key(name: str) -> str:
 
 def base_name(name: str) -> str:
     """The song a performance is of: drop parenthesised parts such as
-    '(take 2)' or '(reprise)', and a trailing '?' left on an unconfirmed guess."""
+    '(take 2)' or '(reprise)'."""
     s = re.sub(r"\([^)]*\)", " ", name)
-    return " ".join(s.split()).rstrip("?").strip()
+    return " ".join(s.split())
 
 
 @dataclass
@@ -102,9 +103,9 @@ class Guess:
 
     def region_name(self, fallback: str) -> str:
         if self.level == "confident":
-            return self.name
+            return escape(self.name)
         if self.level == "maybe":
-            return f"{self.name}?"
+            return f"{escape(self.name)} #?"
         return fallback
 
 

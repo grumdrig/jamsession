@@ -15,7 +15,7 @@ from pathlib import Path
 import numpy as np
 import yaml
 
-from . import audio, balance, r16, reaper, songs as songlib
+from . import audio, balance, r16, reaper, songs as songlib, tags as tagslib
 from .config import (BANDS_DIR, SETUPS_DIR, Settings, band_exists, list_bands, list_setups, load_settings,
                      parse_map, setup_exists, slugify, write_band)
 from .detect import DetectParams, Song, find_songs, fmt_time
@@ -449,10 +449,11 @@ def cmd_render(a) -> None:
     regions = reaper.read_regions(project)
     if not regions:
         die(f"{rpp_path} has no regions")
-    untitled = [r.name for r in regions if not r.name.strip() or r.name.startswith("untitled")]
+    tags = region_tags(regions)
+    untitled = [t.title for t in tags if t.render and (not t.title or t.title.startswith("untitled"))]
     if untitled:
         print(f"warning: {len(untitled)} regions still unnamed", file=sys.stderr)
-    unsure = [r.name for r in regions if "?" in r.name and not r.name.startswith("_")]
+    unsure = [r.name for r, t in zip(regions, tags) if t.maybe and t.render]
     if unsure and not a.force:
         die(f"unconfirmed names: {', '.join(unsure)}\n"
             "fix them in REAPER (and save), or render anyway with --force")
@@ -500,13 +501,13 @@ def cmd_render(a) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
     quality = str((settings.raw.get("mp3") or {}).get("quality", 2))
     artist = settings.display_name
-    titles = song_titles([r.name for r in regions])
+    titles = song_titles([t.title for t in tags])
     done, written = [], set()
     skipped, missing = [], []
-    for n, (region, title) in enumerate(zip(regions, titles), 1):
+    for n, (region, title, t) in enumerate(zip(regions, titles, tags), 1):
         f = rendered.pop(f"{n:03d}", None)
-        if region.name.startswith("_"):
-            # "_name": not exported (but still counts for numbering)
+        if not t.render:
+            # "#x" or "_name": not exported (but still counts for numbering)
             skipped.append(region.name)
             if f is not None:
                 done.append(f)
@@ -611,17 +612,23 @@ def learn_session(rpp_path: Path, settings: Settings, session: str,
     lib = song_library(settings)
     group = f"session:{settings.band}/{session}"
     lib.remove_group(group)
-    learned, unsure = [], []
-    for r in reaper.read_regions(project):
-        if r.name.rstrip().endswith("?"):
-            unsure.append(r.name)
+    learned, unsure, oneoff = [], [], []
+    regions = reaper.read_regions(project)
+    for r, t in zip(regions, region_tags(regions)):
+        if t.maybe:
+            unsure.append(t.title)
+            continue
+        if not t.learn:
+            if not t.legacy:
+                oneoff.append(t.title)
             continue
         C = songlib.region_chroma(files, r.start, r.end)
-        if lib.add(r.name, f"{group}@{r.start:.2f}", C, group=group):
-            learned.append(r.name)
+        if lib.add(t.title, f"{group}@{r.start:.2f}", C, group=group):
+            learned.append(t.title)
     lib.prune_index()
     print(f"learned {len(learned)} songs for {settings.display_name!r}"
-          + (f"; skipped unconfirmed {', '.join(unsure)}" if unsure else ""))
+          + (f"; skipped unconfirmed {', '.join(unsure)}" if unsure else "")
+          + (f"; skipped one-offs {', '.join(oneoff)}" if oneoff else ""))
 
 
 def cmd_songs_learn(a) -> None:
@@ -635,7 +642,12 @@ def _known_names(settings: Settings) -> list[str]:
     """Song names already used in this band's sessions (preferred spellings)."""
     names = []
     for rpp in (settings.path("sessions_dir") / settings.band).glob("*/*.RPP"):
-        names += [songlib.base_name(r.name) for r in reaper.read_regions(reaper.load(rpp))]
+        try:
+            tags = tagslib.parse_regions([r.name for r in reaper.read_regions(reaper.load(rpp))])
+        except tagslib.TagError as e:
+            print(f"warning: {rpp.name}: {e}", file=sys.stderr)
+            continue
+        names += [songlib.base_name(t.title) for t in tags if not t.maybe and not t.legacy]
     return names
 
 
@@ -696,6 +708,14 @@ def cmd_songs_list(a) -> None:
     for name, n in sorted(counts.items(), key=lambda kv: kv[0].lower()):
         print(f"  {n:3d}  {name}")
     print(f"{len(counts)} songs, {sum(counts.values())} performances")
+
+
+def region_tags(regions) -> list[tagslib.RegionTags]:
+    """Tags of each region (see tags.py), or stop with the names that are wrong."""
+    try:
+        return tagslib.parse_regions([r.name for r in regions])
+    except tagslib.TagError as e:
+        die(f"{e}\nfix them in REAPER (and save)")
 
 
 def song_titles(names: list[str]) -> list[str]:
@@ -900,7 +920,7 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--publish", action="store_true",
                    help="then move the MP3s to the band's publish_dir (like `musicbiz publish`)")
     p.add_argument("--force", action="store_true",
-                   help="render even if some region names still contain '?'")
+                   help="render even if some region names are still marked #maybe (#?)")
     p.set_defaults(func=cmd_render)
 
     p = sub.add_parser("save-template", help="make this session's tracks and mix the default "
