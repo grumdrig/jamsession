@@ -144,12 +144,13 @@ Phases
    library's .npz files get converted), band guessing, album.json handling.
    Then drop the Python helper.
 
-Open questions
---------------
+Settled questions
+-----------------
 
 Decided: the repo is `~/src/jamsession`, cloned from musicbiz to keep its
 history. Bands, setups and song libraries move out of the repo to a library
 folder (such as `~/Music/Jam Session/`). Sessions are document packages.
 
-- Whether export ever needs somewhere to put MP3s for a listen before
-  publishing (a "drafts" target), or the session's own playback is enough.
+No drafts target: listening in the app, then updating the published MP3
+with a tweaked version, is enough (snowmound.com is where the songs get
+reviewed). Exporting somewhere else is a matter of changing the target.
