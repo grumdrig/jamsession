@@ -1,0 +1,148 @@
+Phase 2 plan
+============
+
+Next I'd like to work on an app to replace Reaper, that's focused on the tasks
+I use Reaper for now. Let's call the new app Practice Space.
+
+My idea is for it to be a native Mac app, but you (claude) had suggested a web
+app earlier. I'd like to hear the pros and cons of that as you see them.
+
+The interface would look much like Reaper or Garage Band but focused on the
+workflow I use with music biz currently. I'll go through the steps of
+converting raw recordings to published songs as I picture them.
+
+It would start with a Import command and I would locate an R16 folder.
+PS (Practice Space) would bring up a dialog wizard where I could see and edit
+the date of the recording, optionally assign a name to the session, and
+select a band, or no band, or auto-detect. There would be a small music play
+control showing the waveform and allowing me to play or pause or jump around
+in the timeline so that I can identify the band myself. The program could be
+converting the audio to FLACs to a temporary folder in the background while
+this is going on.
+
+When this is all determined, PS would create the session and assign track
+names and effects and so on from the band template, if any, and slice up the
+recording into individual songs with guesses as to their names. I would then
+check that nothing was missed or that two songs weren't combined into one.
+The controls for this would be streamlined compared to Reaper under the
+assumption that I would be mainly working with the starts and stops of
+regions, and adding or splitting or removing them.
+
+Next I would pick songs and go into individual editing of each one - primarily
+setting levels and adjusting effects on tracks. The start and stop of each
+individual track could be adjusted too, so that late noodling by on
+instrument could be removed. All effects on the track would have individual
+control at the bottom of the screen, in one large area.
+
+Rather than encoding flags in the region names there would be selectors to
+enable fingerprinting of the track and sharing of the track, or not.
+
+Then I could tell the app to export everything from the session. Each track
+would have an embedded ID save in the session file that is added to the
+resulting mp3 so that in the case of reexport, the track would just update
+the existing one. Soundmound could use this rather than fingerprinting tracks
+itself, in the way it uses the soundmound_id tag now. It should be possible
+to change the id in the rare case I'd want to publish different versions of
+the same recording.
+
+File format: There'd be plusses and minuses to using Reaper's file format to
+store the data for the session. I'd like to consider this.
+
+Agreed plan: Jam Session
+========================
+
+Decisions (2026-12-16)
+----------------------
+
+- Native Mac app in Swift (SwiftUI + AVAudioEngine), Mac only for good.
+- Called **Jam Session**. A new repo, seeded from musicbiz. It replaces the
+  musicbiz CLI completely; the CLI is not maintained alongside it.
+- Its own session file format. No importer for existing REAPER sessions.
+- Python functions are ported to Swift over time. Until a piece is ported,
+  the app calls the Python code bundled in the repo as a helper (JSON in/out).
+- Effects: what GarageBand offered, built from Apple's Audio Units, with
+  simple controls rather than raw plugin parameters:
+  level, pan, EQ (AVAudioUnitEQ), compression (AUDynamicsProcessor), and
+  "ambience" (a send to one shared reverb bus, AUReverb2/AVAudioUnitReverb).
+- snowmound.com is the main publish target but not the only one, so
+  publishing goes through "targets" (snowmound album folder, plain folder, …).
+
+Session format
+--------------
+
+A session is a folder (could be a macOS document package,
+`2026-12-05-practice.jamsession/`) holding:
+
+- `session.json`: everything below
+- `audio/`: the FLAC copies (as now), `r16/`: the R16's own files
+- `mp3/`: exports, `cache/`: waveform peaks etc. (rebuildable)
+
+`session.json` holds what musicbiz.yaml and the .RPP hold now:
+
+- date, name, band, setup, title, notes, destination, disc, source(s)
+- tracks: name, audio file(s) and offsets, level, pan, mute/solo, EQ,
+  compressor, ambience amount
+- songs: **id**, name, start, end, `name_guessed` (replaces `#?`),
+  `fingerprint` and `share` switches (replace `#1`/`#x`/`#ignore`), and
+  per-track overrides: level offset (replaces balance's Trim Volume line)
+  and start/end trim (to cut late noodling on one instrument)
+
+Song IDs
+--------
+
+- Each song gets an ID when it's created, in the same style snowmound.com
+  uses (10 URL-safe base64 chars), and export writes it to the MP3 as
+  `TXXX:soundmound_id`.
+- snowmound.com already uses that tag, if present, as the song's identity
+  (list.js:224, import.py `song_id`), and play counts and votes are keyed by
+  it, so re-exports keep their stats with no site change.
+- Publishing replaces the published MP3 with the same ID (the replacement
+  for the `musicbiz_session` ownership rule).
+- "Publish as new version" gives a song a new ID.
+
+Phases
+------
+
+0. **Prototype the audio engine.** A bare app plays a real session's 8 FLACs
+   from disk through EQ → compressor → pan/level, plus an ambience send to a
+   shared reverb, with play, pause and scrubbing. Check CPU use, how quickly
+   a 2-hour session opens, and whether Apple's effects sound good enough. Also
+   check offline (manual rendering) export of one song and FLAC encoding via
+   AudioToolbox.
+1. **Repo and model.** Create the repo, Swift package/app target, the
+   `session.json` model with load/save and tests, and the Python helper
+   wrapped as a JSON CLI (detect, guess names, guess band, learn songs).
+2. **Session view.** Timeline with all tracks and waveforms, playback
+   controls, and song editing: drag edges, add, split, merge, delete, rename,
+   with the fingerprint and share switches.
+3. **Song view.** Pick a song: mixer for it, per-track level offsets and
+   start/end trims, and a large effects panel along the bottom for the
+   selected track. "Suggest levels" (today's `balance`).
+4. **Export and publish.** Offline render of each song with the same engine
+   as playback → MP3 (ffmpeg at first; Apple can't encode MP3) → tags,
+   including the ID. Publish targets: snowmound album folder (album.json:
+   title, notes, date, order; as `publish` does now) and plain folder.
+   Learning the session's songs into the library after export.
+5. **Import wizard.** Choose the R16 folder; edit date and name; choose
+   band, none, or auto-detect; mini player with waveform to identify the
+   band by ear. FLAC conversion runs in the background meanwhile. Then the
+   app creates the session from the band's template, detects songs and
+   guesses their names.
+6. **Band templates.** Bands (and setups) store their default mix in the new
+   format; "Save mix as band default". Band settings and song libraries move
+   into Jam Session's library folder.
+7. **Port the Python over.** Roughly in order: R16 parsing, detection
+   (numpy → Accelerate), waveform peaks, soundprints (chroma + DTW; the
+   library's .npz files get converted), band guessing, album.json handling.
+   Then drop the Python helper.
+
+Open questions
+--------------
+
+- Where the repo lives (e.g. `~/src/jamsession`), and whether it keeps
+  musicbiz's git history (clone it and restructure) or starts fresh with the
+  Python copied in.
+- Where Jam Session's library (bands, setups, song libraries) lives: in the
+  repo as now, or a data folder such as `~/Music/Jam Session/`.
+- Whether sessions are document packages (one icon in Finder,
+  double-click opens) or plain folders.
