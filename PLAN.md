@@ -231,3 +231,21 @@ Phase 2 results (2026-12-16)
   7-track session, then cached in `~/Library/Caches/JamSession/peaks`.
 - **Import window** (⌘I): a first version of phase 5's wizard: choose the
   R16 folder(s), where to save, the band (or recognise it), and a name.
+
+Phase 2 follow-ups (2026-12-16)
+-------------------------------
+
+- Song list: Share and Fingerprint are labelled checkboxes; a guessed name
+  shows in orange with a Confirm button.
+- Track names float over the timeline's left edge in their own view (drawing
+  them pinned inside the scrolling timeline left copies behind).
+- Import is now: File > Import Recording… opens the standard Open dialog; then
+  the import dialog plays the recording (waveform, songs found) so you can tell
+  the band by ear, and has the date, name, band (recognise / none / a band),
+  where to save, and whether to trash the R16 folder. The copy to FLAC and the
+  band recognition run in the background meanwhile, into a hidden staging
+  folder next to where the session goes (removed if you cancel or quit).
+- Helper: `describe` (instant: name, date, tracks) and `analyze` with
+  band "none" (or an unrecognised band) finds songs with the default settings.
+- For testing, launch arguments: `-testZoom pps -testTime s -testSelect n`
+  and `-testImport <R16 folder> -importDestination <folder>`.

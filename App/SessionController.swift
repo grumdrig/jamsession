@@ -83,6 +83,7 @@ final class SessionController: ObservableObject {
         player?.graph.apply(session.tracks.map(\.mix), master: session.master)
         if let id = selectedSongID, session.songIndex(id) == nil { selectedSongID = nil }
         timeline?.needsDisplay = true
+        timeline?.labels?.needsDisplay = true
     }
 
     // MARK: - Undoable edits

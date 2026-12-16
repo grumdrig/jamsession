@@ -8,9 +8,12 @@ The band library is $JAMSESSION_LIBRARY (bands/, setups/).
 
 Commands:
   bands    {} -> {bands: [{id, name, channels: [{channel, name, roles}]}], setups: [id]}
-  analyze  {recordings: [dir], band: id|null, setup: id|"none"|null, guess: bool}
+  describe {recordings: [dir]} -> session name and date, tracks (fast: no listening)
+  analyze  {recordings: [dir], band: id|"none"|null, setup: id|"none"|null, guess: bool}
            -> the band, setup, session name and date, tracks, and detected songs
-              with name guesses. Without a band, it's recognised from the songs.
+              with name guesses. Without a band (null), it's recognised from the
+              songs; with "none", or if it isn't recognised, songs are found with
+              the default settings and left unnamed.
   learn    {band, setup, group, tracks: [[{path, position, length, offset}]],
             songs: [{name, start, end}]} -> {learned: [name], skipped: [name]}
            Adds the songs to the band's library, replacing the group's earlier ones.
@@ -25,7 +28,7 @@ from pathlib import Path
 
 from . import cli, songs as songlib
 from .audio import open_audio
-from .config import list_bands, list_setups, load_settings
+from .config import HOME, Settings, _read_yaml, list_bands, list_setups, load_settings
 from .r16 import TimelineAudio
 
 
@@ -56,16 +59,53 @@ def _songs_json(songs, guesses) -> list[dict]:
     return out
 
 
-def cmd_analyze(req: dict) -> dict:
+def _no_band_settings() -> Settings:
+    """Global settings only: detection uses every track."""
+    return Settings(band="", raw=_read_yaml(HOME / "config.yaml"), channels=[])
+
+
+def _load(req: dict):
     dirs = [Path(d).expanduser() for d in req.get("recordings") or []]
     if not dirs:
         raise HelperError("no recordings given")
-    proj = cli.load_recording(dirs)
+    return cli.load_recording(dirs)
+
+
+def _describe(proj, settings) -> dict:
+    channel_names = {c.channel: c.name for c in settings.channels} if settings else {}
+    recorded = dt.date.fromtimestamp(proj.recorded) if proj.recorded else None
+    name = cli.default_session_name(proj)
+    parts = proj.parts or [(0.0, proj)]
+    tracks = []
+    for start, p in parts:
+        for ch in sorted(p.files):
+            tracks.append({"channel": ch, "name": channel_names.get(ch), "part_start": start,
+                           "file": str(p.files[ch]), "duration": round(p.tracks[ch].duration, 3)})
+    return {
+        "session_name": name,
+        "date": name[:10],
+        "recorded": recorded.isoformat() if recorded else None,
+        "r16_project": proj.name,
+        "duration": round(proj.duration, 3),
+        "parts": [{"start": s, "dir": str(p.root)} for s, p in parts],
+        "tracks": tracks,
+    }
+
+
+def cmd_describe(req: dict) -> dict:
+    return _describe(_load(req), None)
+
+
+def cmd_analyze(req: dict) -> dict:
+    proj = _load(req)
     setup = cli.choose_setup(proj, req.get("setup"))
     guess = req.get("guess", True)
     band = req.get("band")
     tried = []
-    if band:
+    if band == "none":
+        settings, band = _no_band_settings(), None
+        songs, guesses = cli.detect_songs(proj, settings), []
+    elif band:
         settings = load_settings(band, setup=setup)
         songs = cli.detect_songs(proj, settings)
         guesses = cli.guess_names(proj, settings, songs, quiet=True) if guess else []
@@ -86,32 +126,19 @@ def cmd_analyze(req: dict) -> dict:
         if tried and best >= 2 and best >= 2 * runner_up:
             settings, songs, guesses = tried[0]["_"]
             band = settings.band
-        else:   # unknown band: detect with the default settings, no names
-            settings, songs, guesses, band = None, [], [], None
+        else:   # not recognised: find the songs with the default settings, no names
+            settings, band = _no_band_settings(), None
+            songs, guesses = cli.detect_songs(proj, settings), []
     for t in tried:
         t.pop("_")
 
-    channel_names = {c.channel: c.name for c in settings.channels} if settings else {}
-    recorded = dt.date.fromtimestamp(proj.recorded) if proj.recorded else None
-    name = cli.default_session_name(proj)
-    parts = proj.parts or [(0.0, proj)]
-    tracks = []
-    for start, p in parts:
-        for ch in sorted(p.files):
-            tracks.append({"channel": ch, "name": channel_names.get(ch), "part_start": start,
-                           "file": str(p.files[ch]), "duration": round(p.tracks[ch].duration, 3)})
+    known = settings if band else None
     return {
         "band": band,
-        "band_name": settings.display_name if settings else None,
+        "band_name": known.display_name if known else None,
         "setup": setup,
         "bands_tried": tried,
-        "session_name": name,
-        "date": name[:10],
-        "recorded": recorded.isoformat() if recorded else None,
-        "r16_project": proj.name,
-        "duration": round(proj.duration, 3),
-        "parts": [{"start": s, "dir": str(p.root)} for s, p in parts],
-        "tracks": tracks,
+        **_describe(proj, known),
         "songs": _songs_json(songs, guesses),
     }
 
@@ -138,7 +165,7 @@ def cmd_learn(req: dict) -> dict:
     return {"learned": learned, "skipped": skipped}
 
 
-COMMANDS = {"bands": cmd_bands, "analyze": cmd_analyze, "learn": cmd_learn}
+COMMANDS = {"bands": cmd_bands, "describe": cmd_describe, "analyze": cmd_analyze, "learn": cmd_learn}
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -1,11 +1,11 @@
 import Foundation
 
-/// Makes a session from R16 project folders: finds the band, songs and their
-/// names (via the helper), copies the recording into the package losslessly,
-/// and writes session.json.
+/// Makes a session from R16 project folders, in steps that the import dialog
+/// runs separately (describe at once; copy and analyze in the background;
+/// finish when you click Import), or all at once with `importRecording`.
 public enum Importer {
     public struct Options: Sendable {
-        public var band: String?
+        public var band: String?        // nil: recognise it; "none": no band
         public var setup: String?
         public var name: String?
         public init(band: String? = nil, setup: String? = nil, name: String? = nil) {
@@ -13,38 +13,53 @@ public enum Importer {
         }
     }
 
-    public static func importRecording(_ dirs: [URL], into parent: URL, options: Options = Options(),
-                                       helper: Helper = .standard,
-                                       log: @escaping @Sendable (String) -> Void = { print($0) }) async throws -> URL {
-        log("analyzing \(dirs.map(\.lastPathComponent).joined(separator: " + ")) ...")
-        let a = try await helper.run("analyze", AnalyzeRequest(recordings: dirs.map(\.path), band: options.band,
-                                                               setup: options.setup), as: Analysis.self, log: log)
-        let name = options.name ?? a.sessionName
-        let package = parent.appending(path: "\(name).\(SessionPackage.fileExtension)")
-        if FileManager.default.fileExists(atPath: package.path) { throw JamError("\(package.path) already exists") }
-        if let b = a.bandName { log("band: \(b)") } else { log("band not recognised") }
+    /// The session's name: the date, then the label if there is one.
+    public static func sessionName(date: String, label: String) -> String {
+        let label = label.trimmingCharacters(in: .whitespaces)
+        return label.isEmpty ? date : "\(date)-\(label)"
+    }
 
-        // Copy each part to recording/ (or recording/1/, recording/2/, …).
-        var copies: [String: String] = [:]   // original file → its copy, relative to the package
-        do {
-            for (i, part) in a.parts.enumerated() {
-                let sub = a.parts.count > 1 ? "\(SessionPackage.recordingDir)/\(i + 1)" : SessionPackage.recordingDir
-                let m = try await RecordingCopy.copy(URL(filePath: part.dir), to: package.appending(path: sub), log: log)
-                for (orig, rel) in m { copies[orig] = "\(sub)/\(rel)" }
-            }
-        } catch {
-            try? FileManager.default.removeItem(at: package)
-            throw error
+    /// The recording's tracks, name and date, without listening to it (fast).
+    public static func describe(_ dirs: [URL], helper: Helper = .standard) async throws -> RecordingDescription {
+        try await helper.run("describe", AnalyzeRequest(recordings: dirs.map(\.path)), as: RecordingDescription.self)
+    }
+
+    /// Finds the band (unless given), the songs and their names.
+    public static func analyze(_ dirs: [URL], band: String?, setup: String? = nil, helper: Helper = .standard,
+                               log: @escaping @Sendable (String) -> Void = { _ in }) async throws -> Analysis {
+        try await helper.run("analyze", AnalyzeRequest(recordings: dirs.map(\.path), band: band, setup: setup),
+                             as: Analysis.self, log: log)
+    }
+
+    /// The original recording, for listening to before it's imported.
+    public static func preview(_ d: RecordingDescription) throws -> Recording {
+        let channels = Set(d.tracks.map(\.channel)).sorted()
+        return try Recording(tracks: channels.map { ch in
+            ("Track \(ch + 1)", d.tracks.filter { $0.channel == ch }.map { (URL(filePath: $0.file), $0.partStart, 0, nil) })
+        })
+    }
+
+    /// Copies each part into `staging/recording` (or recording/1, recording/2, …).
+    /// Returns {original file: its copy, relative to the package}.
+    public static func copy(_ d: RecordingDescription, to staging: URL,
+                            log: @escaping @Sendable (String) -> Void = { _ in }) async throws -> [String: String] {
+        var copies: [String: String] = [:]
+        for (i, part) in d.parts.enumerated() {
+            let sub = d.parts.count > 1 ? "\(SessionPackage.recordingDir)/\(i + 1)" : SessionPackage.recordingDir
+            let m = try await RecordingCopy.copy(URL(filePath: part.dir), to: staging.appending(path: sub), log: log)
+            for (orig, rel) in m { copies[orig] = "\(sub)/\(rel)" }
         }
+        return copies
+    }
 
-        var session = Session(name: name, date: String(name.prefix(10)))
+    public static func makeSession(_ a: Analysis, copies: [String: String], name: String, date: String) -> Session {
+        var session = Session(name: name, date: date)
         session.band = a.band
         session.setup = a.setup
         session.sources = a.parts.map(\.dir)
         session.r16Project = a.r16Project
         session.created = Date()
-        let channels = Set(a.tracks.map(\.channel)).sorted()
-        for ch in channels {
+        for ch in Set(a.tracks.map(\.channel)).sorted() {
             let pieces = a.tracks.filter { $0.channel == ch }
             let clips = pieces.compactMap { t -> Session.Clip? in
                 guard let rel = copies[URL(filePath: t.file).resolvingSymlinksInPath().path] else { return nil }
@@ -57,9 +72,50 @@ public enum Importer {
             song.nameGuessed = s.guess == "maybe"
             return song
         }
+        return session
+    }
+
+    /// Turns the staging folder into `parent/<name>.jamsession` and writes the session.
+    public static func finish(staging: URL, session: Session, into parent: URL) throws -> URL {
+        let package = parent.appending(path: "\(session.name).\(SessionPackage.fileExtension)")
+        let fm = FileManager.default
+        if fm.fileExists(atPath: package.path) { throw JamError("\(package.lastPathComponent) already exists there") }
+        try fm.createDirectory(at: parent, withIntermediateDirectories: true)
+        try fm.moveItem(at: staging, to: package)
         try SessionPackage.write(session, to: package)
-        log("\(session.songs.count) songs; wrote \(package.path)")
         return package
+    }
+
+    /// A staging folder for copying into, next to where the session will go.
+    public static func stagingFolder(in parent: URL) throws -> URL {
+        let url = parent.appending(path: ".importing-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+
+    /// All the steps at once (jamprobe import).
+    public static func importRecording(_ dirs: [URL], into parent: URL, options: Options = Options(),
+                                       helper: Helper = .standard,
+                                       log: @escaping @Sendable (String) -> Void = { print($0) }) async throws -> URL {
+        log("analyzing \(dirs.map(\.lastPathComponent).joined(separator: " + ")) ...")
+        let a = try await analyze(dirs, band: options.band, setup: options.setup, helper: helper, log: log)
+        if let b = a.bandName { log("band: \(b)") } else { log("band not recognised") }
+        let name = options.name ?? a.sessionName
+        if FileManager.default.fileExists(atPath: parent.appending(path: "\(name).\(SessionPackage.fileExtension)").path) {
+            throw JamError("\(name).\(SessionPackage.fileExtension) already exists")
+        }
+        let staging = try stagingFolder(in: parent)
+        do {
+            let copies = try await copy(a.description, to: staging, log: log)
+            let package = try finish(staging: staging, session: makeSession(a, copies: copies, name: name,
+                                                                             date: String(name.prefix(10))),
+                                     into: parent)
+            log("\(a.songs.count) songs; wrote \(package.path)")
+            return package
+        } catch {
+            try? FileManager.default.removeItem(at: staging)
+            throw error
+        }
     }
 }
 
@@ -100,6 +156,7 @@ public enum RecordingCopy {
         let results = try await withThrowingTaskGroup(of: (String, String).self) { group in
             var running = 0, out: [(String, String)] = []
             for (src, rel, encode) in jobs {
+                try Task.checkCancellation()
                 if running >= 4 { out.append(try await group.next()!); running -= 1 }
                 group.addTask {
                     let fm = FileManager.default

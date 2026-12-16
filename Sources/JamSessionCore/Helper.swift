@@ -105,11 +105,13 @@ public struct AnalyzeRequest: Encodable, Sendable {
     public var band: String?
     public var setup: String?
     public var guess = true
+    public init(recordings: [String], band: String? = nil, setup: String? = nil) {
+        self.recordings = recordings; self.band = band; self.setup = setup
+    }
 }
 
-/// What the helper found in a recording: band, name, tracks and songs.
-public struct Analysis: Decodable, Sendable {
-    public struct Tried: Decodable, Sendable { public var band: String; public var name: String; public var confident: Int }
+/// A recording's parts, tracks, and default name and date (helper `describe`).
+public struct RecordingDescription: Decodable, Sendable {
     public struct Part: Decodable, Sendable { public var start: Double; public var dir: String }
     public struct Track: Decodable, Sendable {
         public var channel: Int
@@ -118,6 +120,25 @@ public struct Analysis: Decodable, Sendable {
         public var file: String
         public var duration: Double
     }
+    public var sessionName: String
+    public var date: String
+    public var recorded: String?
+    public var r16Project: String?
+    public var duration: Double
+    public var parts: [Part]
+    public var tracks: [Track]
+
+    /// The label part of the default name (after the date).
+    public var label: String {
+        sessionName.count > 11 && sessionName.hasPrefix(date) ? String(sessionName.dropFirst(11)) : ""
+    }
+}
+
+/// What the helper found in a recording: band, name, tracks and songs.
+public struct Analysis: Decodable, Sendable {
+    public typealias Part = RecordingDescription.Part
+    public typealias Track = RecordingDescription.Track
+    public struct Tried: Decodable, Sendable { public var band: String; public var name: String; public var confident: Int }
     public struct Song: Decodable, Sendable {
         public var start: Double
         public var end: Double
@@ -136,6 +157,11 @@ public struct Analysis: Decodable, Sendable {
     public var parts: [Part]
     public var tracks: [Track]
     public var songs: [Song]
+
+    public var description: RecordingDescription {
+        RecordingDescription(sessionName: sessionName, date: date, recorded: recorded, r16Project: r16Project,
+                             duration: duration, parts: parts, tracks: tracks)
+    }
 }
 
 public struct LearnRequest: Encodable, Sendable {

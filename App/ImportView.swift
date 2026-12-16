@@ -1,82 +1,325 @@
+import AppKit
 import JamSessionCore
 import SwiftUI
 
-/// Makes a session from an R16 project folder (or several, recorded one after
-/// another). A first version of the import wizard (phase 5).
+/// The import dialog, shown after choosing R16 folder(s) in the Open dialog.
+/// While you set the date, name, band and where to save it (listening to the
+/// recording to tell which band it is), the recording is copied as FLAC and
+/// the band is recognised, in the background.
 struct ImportView: View {
-    @StateObject private var model = ImportModel()
+    @ObservedObject var model: ImportModel
+    @Environment(\.dismissWindow) private var dismissWindow
 
     var body: some View {
-        Form {
-            LabeledContent("Recording") {
-                HStack {
-                    Text(model.folders.isEmpty ? "None chosen" : model.folders.map(\.lastPathComponent).joined(separator: " + "))
-                        .foregroundStyle(model.folders.isEmpty ? .secondary : .primary)
-                    Button("Choose…") { model.chooseFolders() }
+        VStack(alignment: .leading, spacing: 14) {
+            Text(model.title).font(.headline)
+            PreviewPlayer(model: model)
+            Form {
+                DatePicker("Date", selection: $model.date, displayedComponents: .date)
+                LabeledContent("Name") {
+                    TextField("", text: $model.label, prompt: Text("optional, e.g. practice"))
+                        .textFieldStyle(.roundedBorder)
+                        .frame(maxWidth: 260)
                 }
-            }
-            LabeledContent("Save in") {
-                HStack {
-                    Text(model.destination.path(percentEncoded: false)).lineLimit(1).truncationMode(.middle)
-                    Button("Choose…") { model.chooseDestination() }
+                LabeledContent("Band") {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Picker(selection: $model.bandChoice) {
+                            Text("Recognise from the songs").tag(ImportModel.auto)
+                            Text("No band").tag(ImportModel.noBand)
+                            Divider()
+                            ForEach(model.bands) { Text($0.name).tag($0.id) }
+                        } label: { EmptyView() }
+                        .pickerStyle(.menu)
+                        .fixedSize()
+                        Text(model.recognition).font(.caption).foregroundStyle(.secondary)
+                    }
                 }
+                LabeledContent("Save in") {
+                    HStack {
+                        Text(model.destination.path(percentEncoded: false))
+                            .lineLimit(1).truncationMode(.middle)
+                        Button("Choose…") { model.chooseDestination() }
+                    }
+                }
+                Toggle("Move the R16 folder to the Trash afterwards", isOn: $model.trashOriginal)
             }
-            Picker("Band", selection: $model.band) {
-                Text("Recognise from the songs").tag(String?.none)
-                ForEach(model.bands) { Text($0.name).tag(Optional($0.id)) }
-            }
-            TextField("Name", text: $model.name, prompt: Text("the date, and the R16's project name if set"))
+            .formStyle(.columns)
+
             HStack {
+                Text(model.status).font(.caption).foregroundStyle(model.failed ? .red : .secondary)
+                    .lineLimit(2)
                 Spacer()
-                if model.running { ProgressView().controlSize(.small) }
-                Button("Import") { model.start() }
+                if model.importing { ProgressView().controlSize(.small) }
+                Button("Cancel") { model.cancel(); dismissWindow(id: "import") }
+                    .keyboardShortcut(.cancelAction)
+                Button("Import") { model.startImport() }
                     .keyboardShortcut(.defaultAction)
-                    .disabled(model.folders.isEmpty || model.running)
+                    .disabled(!model.canImport)
             }
-            ScrollViewReader { proxy in
-                ScrollView {
-                    Text(model.log.joined(separator: "\n"))
-                        .font(.caption.monospaced()).textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Color.clear.frame(height: 1).id("end")
-                }
-                .frame(height: 160)
-                .onChange(of: model.log.count) { proxy.scrollTo("end") }
+            if model.nameTaken {
+                Text("There's already a session called \(model.sessionName) there. Give this one a name.")
+                    .font(.caption).foregroundStyle(.red)
+            } else {
+                Text("Saved as \(model.sessionName).jamsession")
+                    .font(.caption).foregroundStyle(.secondary)
             }
         }
-        .formStyle(.grouped)
-        .frame(width: 560)
-        .task { await model.loadBands() }
+        .padding(20)
+        .frame(width: 620)
+        .onChange(of: model.finished) { if model.finished { dismissWindow(id: "import") } }
+        .onDisappear { model.cancel() }
+    }
+}
+
+/// Plays the recording, with its waveform (and the songs found, once they are)
+/// to click or drag in.
+struct PreviewPlayer: View {
+    @ObservedObject var model: ImportModel
+    @State private var scrub: Double?
+    static let width: CGFloat = 520
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Button { model.togglePlay() } label: {
+                Image(systemName: model.player?.isPlaying == true ? "pause.fill" : "play.fill").frame(width: 20, height: 20)
+            }
+            .disabled(model.player == nil)
+            TimelineView(.periodic(from: .now, by: 1 / 30)) { _ in
+                let duration = max(1, model.duration)
+                let t = scrub ?? model.player?.position ?? 0
+                VStack(spacing: 2) {
+                    Canvas { ctx, size in
+                        let w = model.overview
+                        if !w.isEmpty {
+                            var path = Path()
+                            let mid = size.height / 2
+                            for x in 0..<Int(size.width) {
+                                let i = min(w.count - 1, x * w.count / max(1, Int(size.width)))
+                                let h = max(0.5, CGFloat(w[i]) * (mid - 1))
+                                path.addRect(CGRect(x: CGFloat(x), y: mid - h, width: 1, height: 2 * h))
+                            }
+                            ctx.fill(path, with: .color(.teal))
+                        }
+                        let x = CGFloat(t / duration) * size.width
+                        ctx.fill(Path(CGRect(x: x - 0.75, y: 0, width: 1.5, height: size.height)), with: .color(.red))
+                    }
+                    .frame(height: 56)
+                    .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 4))
+                    Canvas { ctx, size in
+                        for s in model.songs {
+                            let r = CGRect(x: CGFloat(s.start / duration) * size.width, y: 0,
+                                           width: max(1, CGFloat((s.end - s.start) / duration) * size.width), height: size.height)
+                            ctx.fill(Path(roundedRect: r, cornerRadius: 2), with: .color(.accentColor.opacity(0.5)))
+                        }
+                    }
+                    .frame(height: 6)
+                    HStack {
+                        Text(clock(t)).monospacedDigit()
+                        Spacer()
+                        Text(clock(model.duration)).monospacedDigit()
+                    }
+                    .font(.caption).foregroundStyle(.secondary)
+                }
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 0).onChanged { g in
+                    scrub = max(0, min(1, g.location.x / Self.width)) * duration
+                }.onEnded { _ in
+                    if let s = scrub { model.player?.seek(to: s) }
+                    scrub = nil
+                })
+            }
+            .frame(width: Self.width)
+        }
     }
 }
 
 @MainActor
 final class ImportModel: ObservableObject {
+    static let shared = ImportModel()
+    static let auto = "\u{1}auto", noBand = "none"
+
     @Published var folders: [URL] = []
-    @Published var destination: URL
-    @Published var band: String?
+    @Published var info: RecordingDescription?
+    @Published var date = Date()
+    @Published var label = ""
+    @Published var bandChoice = ImportModel.auto
     @Published var bands: [Band] = []
-    @Published var name = ""
-    @Published var log: [String] = []
-    @Published var running = false
+    @Published var destination: URL
+    @Published var trashOriginal = false
+    @Published var recognition = ""
+    @Published var status = ""
+    @Published var failed = false
+    @Published var importing = false
+    @Published var finished = false
+    @Published private(set) var player: Player?
+    @Published private(set) var overview: [Float] = []
+    @Published private(set) var songs: [Analysis.Song] = []
+
+    private var staging: URL?
+    private var copyTask: Task<[String: String], Error>?
+    private var autoTask: Task<Analysis, Error>?
+    private var peaks: [Peaks?] = []
+    private var generation = 0     // so results from an earlier, cancelled import are ignored
 
     init() {
         let saved = UserDefaults.standard.string(forKey: "importDestination")
         destination = saved.map { URL(filePath: $0) } ?? Library.standardURL.appending(path: "Sessions")
+        removeLeftovers()
+        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil,
+                                               queue: .main) { _ in
+            MainActor.assumeIsolated {
+                if let staging = ImportModel.shared.staging { try? FileManager.default.removeItem(at: staging) }
+            }
+        }
     }
 
-    func loadBands() async {
-        do { bands = try await Helper.standard.run("bands", [String: String](), as: BandList.self).bands }
-        catch { log.append("Couldn't list the bands: \(error.localizedDescription)") }
+    /// Partial copies left by an import that didn't finish (the app quit or crashed).
+    private func removeLeftovers() {
+        let fm = FileManager.default
+        for url in (try? fm.contentsOfDirectory(at: destination, includingPropertiesForKeys: nil)) ?? []
+        where url.lastPathComponent.hasPrefix(".importing-") {
+            try? fm.removeItem(at: url)
+        }
     }
 
-    func chooseFolders() {
+    var title: String {
+        folders.isEmpty ? "Import Recording" : "Import " + folders.map(\.lastPathComponent).joined(separator: " + ")
+    }
+    var duration: Double { info?.duration ?? 0 }
+    var dateString: String {
+        let c = Calendar.current.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+    }
+    var sessionName: String { Importer.sessionName(date: dateString, label: label) }
+    var canImport: Bool { info != nil && copyTask != nil && !importing && !finished && !nameTaken }
+    var nameTaken: Bool {
+        FileManager.default.fileExists(atPath: destination.appending(path: "\(sessionName).\(SessionPackage.fileExtension)").path)
+    }
+
+    /// Asks for the R16 folder(s), then shows the dialog.
+    func chooseAndBegin(open: () -> Void) {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = true
+        panel.prompt = "Import"
         panel.message = "Choose an R16 project folder (or several, recorded one after another)"
-        if panel.runModal() == .OK { folders = panel.urls.sorted { $0.lastPathComponent < $1.lastPathComponent } }
+        guard panel.runModal() == .OK, !panel.urls.isEmpty else { return }
+        begin(panel.urls.sorted { $0.lastPathComponent < $1.lastPathComponent })
+        open()
+    }
+
+    func begin(_ urls: [URL]) {
+        cancel()
+        generation += 1
+        let gen = generation
+        folders = urls
+        info = nil; songs = []; overview = []; peaks = []
+        label = ""; bandChoice = Self.auto; finished = false; failed = false
+        recognition = "Listening for the band…"
+        status = "Reading the recording…"
+        Task {
+            if bands.isEmpty {
+                bands = (try? await Helper.standard.run("bands", [String: String](), as: BandList.self).bands) ?? []
+            }
+        }
+        Task {
+            do {
+                let d = try await Importer.describe(urls)
+                guard gen == generation else { return }
+                info = d
+                label = d.label
+                if let day = Self.parseDate(d.date) { date = day }
+                let rec = try Importer.preview(d)
+                let p = try Player(recording: rec)
+                for i in 0..<rec.tracks.count { var m = TrackMix(); m.gainDB = -9; p.graph.apply(m, track: i) }
+                player = p
+                loadPeaks(rec, gen)
+                startCopy(d, gen)
+                startRecognition(gen)
+            } catch {
+                guard gen == generation else { return }
+                fail("Can't read the recording: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    private func loadPeaks(_ rec: Recording, _ gen: Int) {
+        let clips = rec.tracks.flatMap { t in t.clips.map { ($0.url, Double($0.position) / rec.sampleRate) } }
+        let positions = clips.map(\.1)
+        peaks = Array(repeating: nil, count: clips.count)
+        for (i, (url, _)) in clips.enumerated() {
+            Task.detached(priority: .userInitiated) {
+                let p = try? Peaks.load(url)
+                await MainActor.run {
+                    guard gen == self.generation, i < self.peaks.count else { return }
+                    self.peaks[i] = p
+                    self.updateOverview(positions)
+                }
+            }
+        }
+    }
+
+    private func updateOverview(_ positions: [Double]) {
+        let n = Int(PreviewPlayer.width), d = max(1, duration)
+        overview = (0..<n).map { x in
+            let a = Double(x) / Double(n) * d, b = Double(x + 1) / Double(n) * d
+            // The average of the tracks' peaks: quieter between songs than the loudest track.
+            var sum: Float = 0, n: Float = 0
+            for (k, p) in peaks.enumerated() {
+                guard let p else { continue }
+                sum += p.maxAmplitude(from: a - positions[k], to: b - positions[k]); n += 1
+            }
+            return n > 0 ? min(1, 1.5 * sum / n) : 0
+        }
+    }
+
+    private func startCopy(_ d: RecordingDescription, _ gen: Int) {
+        do {
+            try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
+            let staging = try Importer.stagingFolder(in: destination)
+            self.staging = staging
+            status = "Copying the recording as FLAC…"
+            let task = Task.detached { try await Importer.copy(d, to: staging) }
+            copyTask = task
+            Task {
+                let ok = (try? await task.value) != nil
+                guard gen == generation, !importing else { return }
+                if ok { status = "Copied the recording." } else { fail("Copying the recording failed.") }
+            }
+        } catch {
+            fail("Can't copy to \(destination.path): \(error.localizedDescription)")
+        }
+    }
+
+    private func startRecognition(_ gen: Int) {
+        let urls = folders
+        let task = Task.detached { try await Importer.analyze(urls, band: nil) }
+        autoTask = task
+        Task {
+            do {
+                let a = try await task.value
+                guard gen == generation else { return }
+                songs = a.songs
+                if let name = a.bandName {
+                    let n = a.bandsTried.first { $0.band == a.band }?.confident ?? 0
+                    recognition = "Recognised \(name): \(n) songs known."
+                } else {
+                    let tried = a.bandsTried.map { "\($0.name) \($0.confident)" }.joined(separator: ", ")
+                    recognition = "Not recognised" + (tried.isEmpty ? "." : " (songs known: \(tried)).")
+                }
+                recognition += " \(a.songs.count) songs found."
+            } catch {
+                guard gen == generation else { return }
+                recognition = "Couldn't listen for the band: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    func togglePlay() {
+        guard let player else { return }
+        if player.isPlaying { player.pause() } else { player.play() }
+        objectWillChange.send()
     }
 
     func chooseDestination() {
@@ -84,30 +327,78 @@ final class ImportModel: ObservableObject {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
+        panel.directoryURL = destination
         if panel.runModal() == .OK, let url = panel.url {
             destination = url
             UserDefaults.standard.set(url.path, forKey: "importDestination")
         }
     }
 
-    func start() {
-        running = true
-        log = []
-        let folders = folders, dest = destination
-        let options = Importer.Options(band: band, name: name.isEmpty ? nil : name)
+    func startImport() {
+        guard let copyTask else { return }
+        importing = true
+        failed = false
+        player?.pause()
+        let gen = generation, urls = folders, choice = bandChoice, auto = autoTask
+        let name = sessionName, date = dateString, dest = destination, trash = trashOriginal
         Task {
             do {
-                try FileManager.default.createDirectory(at: dest, withIntermediateDirectories: true)
-                let url = try await Importer.importRecording(folders, into: dest, options: options) { line in
-                    Task { @MainActor in self.log.append(line) }
+                status = "Finishing the copy…"
+                let copies = try await copyTask.value
+                status = "Finding the songs…"
+                let a: Analysis
+                if choice == Self.auto, let done = try? await auto?.value {
+                    a = done
+                } else {
+                    a = try await Importer.analyze(urls, band: choice == Self.auto ? nil : choice)
                 }
-                try await NSDocumentController.shared.openDocument(withContentsOf: url, display: true)
-                self.folders = []
-                self.name = ""
+                guard gen == generation, let staging else { return }
+                let session = Importer.makeSession(a, copies: copies, name: name, date: date)
+                let package = try Importer.finish(staging: staging, session: session, into: dest)
+                self.staging = nil
+                if trash {
+                    for u in urls { try? FileManager.default.trashItem(at: u, resultingItemURL: nil) }
+                }
+                player?.pause()
+                player = nil
+                finished = true
+                importing = false
+                _ = try await NSDocumentController.shared.openDocument(withContentsOf: package, display: true)
             } catch {
-                log.append("Import failed: \(error.localizedDescription)")
+                importing = false
+                fail("Import failed: \(error.localizedDescription)")
             }
-            running = false
         }
+    }
+
+    /// Stops everything and removes the partial copy.
+    func cancel() {
+        player?.pause()
+        guard !finished else { return }
+        generation += 1
+        copyTask?.cancel()
+        autoTask?.cancel()
+        if let staging, let task = copyTask {
+            Task { _ = try? await task.value; try? FileManager.default.removeItem(at: staging) }
+        } else if let staging {
+            try? FileManager.default.removeItem(at: staging)
+        }
+        staging = nil
+        copyTask = nil
+        autoTask = nil
+        player = nil
+        importing = false
+    }
+
+    private func fail(_ message: String) {
+        status = message
+        failed = true
+    }
+
+    static func parseDate(_ s: String) -> Date? {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd"
+        f.timeZone = .current
+        return f.date(from: s)
     }
 }

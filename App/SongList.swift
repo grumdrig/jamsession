@@ -30,36 +30,34 @@ struct SongRow: View {
     let number: Int?
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(alignment: .top, spacing: 6) {
             Text(number.map(String.init) ?? "–")
                 .font(.callout.monospacedDigit()).foregroundStyle(.secondary).frame(width: 22, alignment: .trailing)
-            VStack(alignment: .leading, spacing: 1) {
-                SongNameField(name: song.name, guessed: song.nameGuessed) { controller.rename(song.id, to: $0) }
+                .padding(.top, 1)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 4) {
+                    SongNameField(name: song.name, guessed: song.nameGuessed) { controller.rename(song.id, to: $0) }
+                    if song.nameGuessed {
+                        Button("Confirm") { controller.confirmName(song.id) }
+                            .controlSize(.mini)
+                            .help("The name is a guess from the song library. Confirm it, or type the right one.")
+                    }
+                }
                 Text("\(clock(song.start))–\(clock(song.end))  ·  \(clock(song.length))")
                     .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                HStack(spacing: 12) {
+                    Toggle("Share", isOn: Binding(get: { song.share }, set: { controller.setShare(song.id, $0) }))
+                        .help("Export and publish this song")
+                    Toggle("Fingerprint", isOn: Binding(get: { song.fingerprint },
+                                                        set: { controller.setFingerprint(song.id, $0) }))
+                        .help("Add this song to the band's song library, for recognising it in later sessions")
+                }
+                .toggleStyle(.checkbox)
+                .controlSize(.small)
+                .font(.caption)
             }
-            Spacer(minLength: 2)
-            if song.nameGuessed {
-                Button { controller.confirmName(song.id) } label: { Image(systemName: "questionmark.circle") }
-                    .buttonStyle(.borderless).foregroundStyle(.orange)
-                    .help("The name is a guess from the song library. Click to confirm it.")
-            }
-            Toggle(isOn: Binding(get: { song.fingerprint }, set: { controller.setFingerprint(song.id, $0) })) {
-                Image(systemName: "waveform.badge.magnifyingglass")
-            }
-            .toggleStyle(.button).buttonStyle(.borderless)
-            .foregroundStyle(song.fingerprint ? Color.accentColor : .secondary)
-            .help(song.fingerprint ? "Learned into the song library (click to leave it out)"
-                                   : "Not learned into the song library (click to learn it)")
-            Toggle(isOn: Binding(get: { song.share }, set: { controller.setShare(song.id, $0) })) {
-                Image(systemName: "square.and.arrow.up")
-            }
-            .toggleStyle(.button).buttonStyle(.borderless)
-            .foregroundStyle(song.share ? Color.accentColor : .secondary)
-            .help(song.share ? "Exported and published (click to leave it out)"
-                             : "Not exported (click to export it)")
         }
-        .opacity(song.share ? 1 : 0.6)
+        .padding(.vertical, 2)
         .contextMenu {
             Button("Play") { controller.playSong(song.id) }
             Button("Merge with Next") { controller.select(song.id); controller.mergeSelected() }
@@ -81,6 +79,7 @@ struct SongNameField: View {
         TextField("Name", text: $draft)
             .textFieldStyle(.plain)
             .italic(guessed)
+            .foregroundStyle(guessed ? .orange : .primary)
             .focused($focused)
             .onAppear { draft = name }
             .onChange(of: name) { if !focused { draft = name } }

@@ -7,6 +7,7 @@ import SwiftUI
 /// Click in the ruler or tracks to move the playhead. Pinch or ⌘= / ⌘- to zoom.
 final class TimelineNSView: NSView {
     weak var controller: SessionController?
+    weak var labels: TrackLabelsView?
 
     static let rulerHeight: CGFloat = 22
     static let songHeight: CGFloat = 34
@@ -44,12 +45,15 @@ final class TimelineNSView: NSView {
         let visibleWidth = scroll.contentView.bounds.width
         if pointsPerSecond == 0 && duration > 0 && visibleWidth > 0 {
             pointsPerSecond = fitZoom
+            DispatchQueue.main.async { [weak self] in self?.applyTestingDefaults() }
         }
         let width = max(visibleWidth, x(duration) + 40)
         let height = max(scroll.contentView.bounds.height, tracksTop + CGFloat(trackCount) * Self.trackHeight + 8)
         if frame.size != CGSize(width: width, height: height) {
             setFrameSize(CGSize(width: width, height: height))
         }
+        labels?.frame = NSRect(x: 0, y: 0, width: 240, height: height)
+        labels?.needsDisplay = true
     }
 
     var fitZoom: Double {
@@ -68,6 +72,15 @@ final class TimelineNSView: NSView {
         updateSize()
         scroll(CGPoint(x: max(0, x(t) - screenX), y: vis.minY))
         needsDisplay = true
+    }
+
+    /// For testing: launch with `-testZoom <points per second> -testTime <seconds>
+    /// -testSelect <song number>` to start zoomed, scrolled and with a song selected.
+    private func applyTestingDefaults() {
+        let d = UserDefaults.standard
+        let zoom = d.double(forKey: "testZoom"), t = d.double(forKey: "testTime"), song = d.integer(forKey: "testSelect")
+        if zoom > 0 { self.zoom(to: zoom, anchor: 0); scroll(CGPoint(x: x(t), y: 0)) }
+        if let c = controller, song > 0, song <= c.session.songs.count { c.select(c.session.songs[song - 1].id) }
     }
 
     func zoom(by factor: Double, anchor: Double? = nil) { zoom(to: pointsPerSecond * factor, anchor: anchor) }
@@ -186,20 +199,6 @@ final class TimelineNSView: NSView {
         drawRuler(dirty)
         drawSongs(session, c.selectedSongID, dirty)
 
-        // Labels pinned to the left edge of the view.
-        let labelAttrs: [NSAttributedString.Key: Any] = [
-            .font: NSFont.systemFont(ofSize: 11, weight: .medium), .foregroundColor: NSColor.labelColor]
-        for (ti, track) in session.tracks.enumerated() {
-            let top = tracksTop + CGFloat(ti) * Self.trackHeight
-            let str = NSAttributedString(string: track.name + (track.mix.mute ? " (muted)" : ""), attributes: labelAttrs)
-            let size = str.size()
-            let r = NSRect(x: vis.minX + 6, y: top + 4, width: size.width + 10, height: size.height + 2)
-            guard r.intersects(dirty) else { continue }
-            NSColor.windowBackgroundColor.withAlphaComponent(0.8).setFill()
-            NSBezierPath(roundedRect: r, xRadius: 4, yRadius: 4).fill()
-            str.draw(at: NSPoint(x: r.minX + 5, y: r.minY + 1))
-        }
-
         // The playhead.
         let t: Double
         if case .scrub(let s) = drag { t = s } else { t = c.position }
@@ -255,7 +254,7 @@ final class TimelineNSView: NSView {
                 .foregroundColor: NSColor.black.withAlphaComponent(s.share ? 0.85 : 0.6)]
             NSGraphicsContext.saveGraphicsState()
             path.addClip()
-            NSAttributedString(string: name, attributes: attrs).draw(at: NSPoint(x: max(r.minX, visibleRect.minX) + 6, y: r.minY + 6))
+            NSAttributedString(string: name, attributes: attrs).draw(at: NSPoint(x: r.minX + 6, y: r.minY + 6))
             NSGraphicsContext.restoreGraphicsState()
         }
         if case .create(let a, let b) = drag {
@@ -352,6 +351,31 @@ final class TimelineNSView: NSView {
     }
 }
 
+/// The track names, floating over the left edge of the timeline: it scrolls
+/// vertically with the tracks but stays put horizontally. (Drawing them in the
+/// timeline itself, pinned to the visible edge, leaves copies behind when
+/// AppKit reuses already-drawn content on scrolling.)
+final class TrackLabelsView: NSView {
+    weak var controller: SessionController?
+    override var isFlipped: Bool { true }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }   // clicks go to the timeline
+
+    override func draw(_ dirty: NSRect) {
+        guard let c = controller else { return }
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: 11, weight: .medium), .foregroundColor: NSColor.labelColor]
+        for (ti, track) in c.session.tracks.enumerated() {
+            let top = TimelineNSView.rulerHeight + TimelineNSView.songHeight + CGFloat(ti) * TimelineNSView.trackHeight
+            let str = NSAttributedString(string: track.name + (track.mix.mute ? " (muted)" : ""), attributes: attrs)
+            let size = str.size()
+            let r = NSRect(x: 6, y: top + 4, width: size.width + 10, height: size.height + 2)
+            NSColor.windowBackgroundColor.withAlphaComponent(0.85).setFill()
+            NSBezierPath(roundedRect: r, xRadius: 4, yRadius: 4).fill()
+            str.draw(at: NSPoint(x: r.minX + 5, y: r.minY + 1))
+        }
+    }
+}
+
 /// The timeline in a scroll view, for SwiftUI.
 struct TimelineRepresentable: NSViewRepresentable {
     let controller: SessionController
@@ -366,6 +390,10 @@ struct TimelineRepresentable: NSViewRepresentable {
         view.controller = controller
         scroll.documentView = view
         controller.timeline = view
+        let labels = TrackLabelsView()
+        labels.controller = controller
+        view.labels = labels
+        scroll.addFloatingSubview(labels, for: .horizontal)
         NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: scroll,
                                                queue: .main) { [weak view] _ in
             MainActor.assumeIsolated { view?.updateSize() }
@@ -380,5 +408,6 @@ struct TimelineRepresentable: NSViewRepresentable {
         controller.timeline = view
         view.updateSize()
         view.needsDisplay = true
+        view.labels?.needsDisplay = true
     }
 }

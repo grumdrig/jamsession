@@ -11,8 +11,14 @@ struct JamSessionApp: App {
         .commands { SessionCommands() }
 
         Window("Import Recording", id: "import") {
-            ImportView()
+            ImportView(model: .shared)
+                .onAppear {   // for testing: launch with -testImport <R16 folder>
+                    if let p = UserDefaults.standard.string(forKey: "testImport"), ImportModel.shared.folders.isEmpty {
+                        ImportModel.shared.begin([URL(filePath: p)])
+                    }
+                }
         }
+        .defaultLaunchBehavior(UserDefaults.standard.string(forKey: "testImport") != nil ? .presented : .suppressed)
         .windowResizability(.contentSize)
     }
 }
@@ -23,7 +29,7 @@ struct SessionCommands: Commands {
 
     var body: some Commands {
         CommandGroup(after: .newItem) {
-            Button("Import Recording…") { openWindow(id: "import") }
+            Button("Import Recording…") { ImportModel.shared.chooseAndBegin { openWindow(id: "import") } }
                 .keyboardShortcut("i")
         }
         CommandMenu("Song") {
