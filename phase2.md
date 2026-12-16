@@ -70,12 +70,20 @@ Decisions (2026-12-16)
 Session format
 --------------
 
-A session is a folder (could be a macOS document package,
-`2026-12-05-practice.jamsession/`) holding:
+A session is a macOS document package (`2026-12-05-practice.jamsession`,
+one icon in Finder, opens the app) holding:
 
 - `session.json`: everything below
-- `audio/`: the FLAC copies (as now), `r16/`: the R16's own files
-- `mp3/`: exports, `cache/`: waveform peaks etc. (rebuildable)
+- `recording/`: the R16 folder as recorded, but lossless: each WAV as a
+  verified FLAC (`recording/AUDIO/MONO-000.flac`), and the R16's own files
+  (`PRJDATA.ZDT`, `EFXDATA.ZDT`, …) copied as they are. The original folder
+  can be rebuilt from it, which is what makes trashing it safe. A session
+  recorded in parts has `recording/1/`, `recording/2/`.
+- `cache/`: waveform peaks etc. (rebuildable, can be deleted)
+
+MP3s aren't kept in the package: export writes them straight to their
+destination (a publish target), and the session records, per song, where
+it was exported, so re-exporting replaces it.
 
 `session.json` holds what musicbiz.yaml and the .RPP hold now:
 
@@ -139,10 +147,9 @@ Phases
 Open questions
 --------------
 
-- Where the repo lives (e.g. `~/src/jamsession`), and whether it keeps
-  musicbiz's git history (clone it and restructure) or starts fresh with the
-  Python copied in.
-- Where Jam Session's library (bands, setups, song libraries) lives: in the
-  repo as now, or a data folder such as `~/Music/Jam Session/`.
-- Whether sessions are document packages (one icon in Finder,
-  double-click opens) or plain folders.
+Decided: the repo is `~/src/jamsession`, cloned from musicbiz to keep its
+history. Bands, setups and song libraries move out of the repo to a library
+folder (such as `~/Music/Jam Session/`). Sessions are document packages.
+
+- Whether export ever needs somewhere to put MP3s for a listen before
+  publishing (a "drafts" target), or the session's own playback is enough.
