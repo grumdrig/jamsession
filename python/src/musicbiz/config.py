@@ -8,9 +8,14 @@ from pathlib import Path
 
 import yaml
 
+import os
+
 HOME = Path(__file__).resolve().parents[2]  # project root (src/musicbiz/config.py)
-BANDS_DIR = HOME / "bands"
-SETUPS_DIR = HOME / "setups"
+# Jam Session's library (bands/ and setups/), from $JAMSESSION_LIBRARY; else here.
+LIBRARY = Path(os.environ["JAMSESSION_LIBRARY"]).expanduser() if os.environ.get("JAMSESSION_LIBRARY") \
+    else HOME
+BANDS_DIR = LIBRARY / "bands"
+SETUPS_DIR = LIBRARY / "setups"
 
 ROLE_WORDS = {
     "drums": ("drum", "kick", "snare", "overhead", "hat", "tom", "cymbal"),

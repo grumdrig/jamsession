@@ -181,3 +181,29 @@ WAV) on an M5:
 - Still to judge by ear in the prototype app: whether Apple's EQ,
   compressor (AUDynamicsProcessor) and reverb sound good enough, and the
   ranges of the controls.
+
+Phase 1 results (2026-12-16)
+----------------------------
+
+- **Session format**: `Session` (Sources/JamSessionCore/Session.swift) in a
+  `.jamsession` package as `session.json` (snake_case keys, sorted, readable).
+  Missing keys load as defaults, so the format can grow; a file from a
+  newer format is refused. Song IDs are 10 URL-safe base64 characters.
+  Tracks are clips placed on the timeline (for sessions recorded in parts).
+- **Two shared effects**: each track has an ambience send and a reverb
+  send, and the master picks the room for each (default: medium room and
+  large hall).
+- **Python helper** (`python -m musicbiz.helper bands|analyze|learn`, JSON on
+  stdin and stdout), called from Swift by `Helper`. The band library is
+  `$JAMSESSION_LIBRARY`, default `~/Music/Jam Session`. For now that folder's
+  `bands` and `setups` are symlinks to musicbiz's, so there's one copy of the
+  song libraries until phase 6 moves them.
+- **Headless import** (the back end of phase 5): `jamprobe import <R16 dir>
+  --into <folder>` analyzes (band, songs, names), copies the recording into
+  `recording/` as verified FLAC, and writes the session. PROJ000 took 43 s
+  (about 20 s analyzing, the rest copying), and found 26 songs, 23 named.
+- The prototype app opens `.jamsession` packages and saves the mix (⌘S).
+
+Next, phase 2 needs a real app bundle (an Xcode project generated with
+XcodeGen) so `.jamsession` is a document type: one icon in Finder,
+double-click opens it.

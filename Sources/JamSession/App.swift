@@ -28,6 +28,9 @@ struct JamSessionApp: App {
             CommandGroup(replacing: .newItem) {
                 Button("Open Recording…") { model.chooseFolder() }.keyboardShortcut("o")
             }
+            CommandGroup(replacing: .saveItem) {
+                Button("Save") { model.save() }.keyboardShortcut("s").disabled(model.session == nil)
+            }
         }
     }
 }
@@ -40,11 +43,14 @@ final class AppModel {
     var master = MasterMix() { didSet { player?.graph.apply(master) } }
     var status = "Open a recording folder (an R16 project, or one with AUDIO/*.flac)."
     var openSeconds: Double?
+    var session: Session?           // when a .jamsession package is open
+    var package: URL?
 
     func chooseFolder() {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
+        panel.treatsFilePackagesAsDirectories = false
         if panel.runModal() == .OK, let url = panel.url { open(url) }
     }
 
@@ -52,17 +58,45 @@ final class AppModel {
         player?.pause()
         do {
             let t0 = Date()
-            let rec = try Recording(folder: url)
+            var s: Session?
+            let rec: Recording
+            if url.pathExtension == SessionPackage.fileExtension {
+                s = try SessionPackage.read(url)
+                rec = try SessionPackage.recording(s!, in: url)
+            } else {
+                rec = try Recording(folder: url)
+            }
             let p = try Player(recording: rec)
             openSeconds = Date().timeIntervalSince(t0)
             player = p
+            session = s
+            package = s == nil ? nil : url
             trackNames = rec.tracks.map(\.name)
-            mixes = Array(repeating: { var m = TrackMix(); m.gainDB = -6; return m }(), count: rec.tracks.count)
+            if let s {
+                master = s.master
+                mixes = s.tracks.map(\.mix)
+            } else {
+                mixes = Array(repeating: { var m = TrackMix(); m.gainDB = -6; return m }(), count: rec.tracks.count)
+            }
             p.graph.apply(master)
             status = String(format: "%@: %d tracks, %@, opened in %.2f s", url.lastPathComponent,
                             rec.tracks.count, clock(rec.duration), openSeconds!)
         } catch {
             status = "Couldn't open \(url.path): \(error)"
+        }
+    }
+
+    /// Saves the mix into the open session package.
+    func save() {
+        guard var s = session, let package else { return }
+        for i in s.tracks.indices where i < mixes.count { s.tracks[i].mix = mixes[i] }
+        s.master = master
+        do {
+            try SessionPackage.write(s, to: package)
+            session = s
+            status = "Saved \(package.lastPathComponent)"
+        } catch {
+            status = "Couldn't save: \(error)"
         }
     }
 
@@ -155,7 +189,11 @@ struct ContentView: View {
     var masterStrip: some View {
         VStack(alignment: .leading) {
             Text("Master").font(.headline)
-            Picker("Room", selection: $model.master.reverbPreset) {
+            Picker("Ambience", selection: $model.master.ambienceRoom) {
+                ForEach(reverbPresets, id: \.1) { Text($0.0).tag($0.1) }
+            }
+            .frame(width: 200)
+            Picker("Reverb", selection: $model.master.reverbRoom) {
                 ForEach(reverbPresets, id: \.1) { Text($0.0).tag($0.1) }
             }
             .frame(width: 200)
@@ -190,6 +228,7 @@ struct TrackStrip: View {
             LabeledSlider(label: "High", value: $mix.highDB, range: -12...12, unit: "dB")
             LabeledSlider(label: "Compress", value: $mix.compression, range: 0...1, unit: "")
             LabeledSlider(label: "Ambience", value: $mix.ambience, range: 0...1, unit: "")
+            LabeledSlider(label: "Reverb", value: $mix.reverb, range: 0...1, unit: "")
         }
         .frame(width: 170)
         .padding(8)

@@ -861,3 +861,33 @@ def test_macos_dot_underscore_files_are_skipped(tmp_path):
     (tmp_path / "._01 Red.mp3").write_bytes(b"x")
     assert [p.name for p in audio.listdir(tmp_path, "*.mp3")] == ["01 Red.mp3"]
     assert audio.hidden(tmp_path / ".x" / "a.wav", tmp_path) and not audio.hidden(tmp_path / "a.wav")
+
+
+# --- helper (JSON interface for the Jam Session app) ---------------------------
+
+def test_helper_usage_and_bands(tmp_path, monkeypatch, capsys):
+    import io
+    import json
+    from musicbiz import config, helper
+    assert helper.main(["nope"]) == 2
+    assert "usage" in json.loads(capsys.readouterr().out)["error"]
+    band = tmp_path / "bands" / "test-band"
+    band.mkdir(parents=True)
+    (band / "band.yaml").write_text("name: Test Band\nchannels:\n- {channel: 0, name: bass, roles: [bass]}\n")
+    monkeypatch.setattr(config, "BANDS_DIR", tmp_path / "bands")
+    monkeypatch.setattr(config, "SETUPS_DIR", tmp_path / "setups")
+    monkeypatch.setattr("sys.stdin", io.StringIO("{}"))
+    assert helper.main(["bands"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out == {"bands": [{"id": "test-band", "name": "Test Band",
+                              "channels": [{"channel": 0, "name": "bass", "roles": ["bass"]}]}],
+                   "setups": []}
+
+
+def test_helper_reports_errors_as_json(capsys, monkeypatch):
+    import io
+    import json
+    from musicbiz import helper
+    monkeypatch.setattr("sys.stdin", io.StringIO('{"recordings": ["/nonexistent"]}'))
+    assert helper.main(["analyze"]) == 1
+    assert "nonexistent" in json.loads(capsys.readouterr().out)["error"]

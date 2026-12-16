@@ -8,12 +8,18 @@ func usage() -> Never {
            jamprobe seek <recording dir> [count]
            jamprobe flac <in> <out.flac>
            jamprobe render <recording dir> <start s> <end s> <out.wav> [--effects]
+           jamprobe import <R16 dir>... --into <folder> [--band B] [--name N]
+           jamprobe session <package.jamsession>
     """)
     exit(2)
 }
 
 func time<T>(_ f: () throws -> T) rethrows -> (T, Double) {
     let t0 = Date(); let r = try f(); return (r, Date().timeIntervalSince(t0))
+}
+
+func timeAsync<T>(_ f: () async throws -> T) async rethrows -> (T, Double) {
+    let t0 = Date(); let r = try await f(); return (r, Date().timeIntervalSince(t0))
 }
 
 func mb(_ url: URL) -> Double {
@@ -30,15 +36,15 @@ do {
         let (rec, t) = try time { try Recording(folder: URL(filePath: args[1])) }
         print(String(format: "%d tracks, %.1f min at %.0f Hz, opened in %.3f s",
                      rec.tracks.count, rec.duration / 60, rec.sampleRate, t))
-        for tr in rec.tracks { print("  \(tr.url.lastPathComponent)  \(tr.frames) frames") }
+        for tr in rec.tracks { print("  \(tr.name)  \(tr.frames) frames") }
 
     case "seek":
         // Random-access reads: what scrubbing and starting playback anywhere cost.
         guard args.count >= 2 else { usage() }
         let rec = try Recording(folder: URL(filePath: args[1]))
         let count = args.count > 2 ? Int(args[2]) ?? 50 : 50
-        for tr in rec.tracks {
-            let f = try AVAudioFile(forReading: tr.url)
+        for tr in rec.tracks { let url = tr.clips[0].url
+            let f = try AVAudioFile(forReading: url)
             let buf = AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: 4096)!
             var times: [Double] = []
             if args.contains("--warm") {   // read the last frames first, so the decoder indexes the file
@@ -55,7 +61,7 @@ do {
             let first = times.removeFirst()
             times.sort()
             print(String(format: "  %@  first %.1f ms, then median %.2f ms, worst %.2f ms",
-                         tr.url.lastPathComponent, first * 1000, times[times.count / 2] * 1000,
+                         url.lastPathComponent, first * 1000, times[times.count / 2] * 1000,
                          times.last! * 1000))
         }
 
@@ -83,6 +89,35 @@ do {
                                            output: URL(filePath: args[4]))
         print(String(format: "%.0f s of audio in %.2f s: %.0fx realtime (%.1f%% of one core to play live); peak %.2f",
                      s.seconds, s.elapsed, s.speed, 100 / s.speed, s.peak))
+
+    case "import":
+        var dirs: [URL] = [], into: URL?, opts = Importer.Options()
+        var it = args.dropFirst().makeIterator()
+        while let a = it.next() {
+            switch a {
+            case "--into": into = it.next().map { URL(filePath: $0) }
+            case "--band": opts.band = it.next()
+            case "--name": opts.name = it.next()
+            default: dirs.append(URL(filePath: a))
+            }
+        }
+        guard let into, !dirs.isEmpty else { usage() }
+        let (_, t) = try await timeAsync {
+            try await Importer.importRecording(dirs, into: into, options: opts)
+        }
+        print(String(format: "import took %.1f s", t))
+
+    case "session":
+        guard args.count == 2 else { usage() }
+        let pkg = URL(filePath: args[1])
+        let s = try SessionPackage.read(pkg)
+        print("\(s.name)  band \(s.band ?? "-")  \(s.tracks.count) tracks  \(s.songs.count) songs")
+        for t in s.tracks { print("  track \(t.name): \(t.clips.map(\.file).joined(separator: ", "))") }
+        for g in s.songs {
+            print(String(format: "  %8.1f %8.1f  %@%@  [%@]", g.start, g.end, g.name, g.nameGuessed ? " ?" : "", g.id))
+        }
+        let rec = try SessionPackage.recording(s, in: pkg)
+        print(String(format: "recording: %d tracks, %.1f min", rec.tracks.count, rec.duration / 60))
 
     default:
         usage()

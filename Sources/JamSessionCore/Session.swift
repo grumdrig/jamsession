@@ -1,0 +1,217 @@
+import Foundation
+
+/// A session: one recording (a band practice), its mix, and the songs in it.
+/// Stored as `session.json` in a `.jamsession` package (see `SessionPackage`).
+public struct Session: Codable, Sendable, Equatable {
+    public var format = Session.currentFormat
+    /// The session's identity, e.g. "2026-12-05-practice". Fixed at import:
+    /// the library files the session's songs under it.
+    public var name: String
+    public var date: String                 // YYYY-MM-DD
+    public var title: String?               // the album's title
+    public var notes: String?               // public notes about the recording
+    public var band: String?                // band id, e.g. "jacks-and-aces"
+    public var setup: String?               // recording setup, e.g. "stereo-mics"
+    public var destination: String?         // album folder in the publish target; default: name
+    public var disc: Int?                   // for albums made of several sessions
+    public var sources: [String] = []       // the R16 folders it was imported from
+    public var r16Project: String?          // the project name stored on the R16
+    public var created: Date?
+    public var tracks: [Track] = []
+    public var master = MasterMix()
+    public var songs: [Song] = []
+
+    public static let currentFormat = 1
+
+    public init(name: String, date: String) {
+        self.name = name
+        self.date = date
+    }
+
+    public struct Track: Codable, Sendable, Equatable, Identifiable {
+        public var id: String
+        public var name: String
+        public var channel: Int?            // R16 input (0-based)
+        public var clips: [Clip] = []
+        public var mix = TrackMix()
+
+        public init(id: String = makeID(6), name: String, channel: Int? = nil, clips: [Clip] = []) {
+            self.id = id; self.name = name; self.channel = channel; self.clips = clips
+        }
+    }
+
+    /// A piece of an audio file in the package, placed on the session's timeline.
+    public struct Clip: Codable, Sendable, Equatable {
+        public var file: String             // relative to the package, e.g. recording/AUDIO/MONO-000.flac
+        public var position: Double = 0     // seconds on the timeline
+        public var offset: Double = 0       // seconds into the file
+        public var length: Double?          // seconds; nil = to the end of the file
+
+        public init(file: String, position: Double = 0, offset: Double = 0, length: Double? = nil) {
+            self.file = file; self.position = position; self.offset = offset; self.length = length
+        }
+    }
+
+    public struct Song: Codable, Sendable, Equatable, Identifiable {
+        /// Stable identity, written to the MP3 as its soundmound_id tag, so a
+        /// re-export replaces the published song (and keeps its plays and votes).
+        public var id: String
+        public var name: String
+        public var start: Double
+        public var end: Double
+        public var nameGuessed = false      // a guess from the song library, to confirm
+        public var fingerprint = true       // add to the band's song library
+        public var share = true             // export and publish
+        /// Per-track changes for this song, by track id.
+        public var tracks: [String: SongTrack] = [:]
+        public var published: Published?
+
+        public init(id: String = makeID(10), name: String, start: Double, end: Double) {
+            self.id = id; self.name = name; self.start = start; self.end = end
+        }
+
+        public var length: Double { end - start }
+    }
+
+    public struct SongTrack: Codable, Sendable, Equatable {
+        public var gainDB: Float = 0        // added to the track's level in this song
+        public var start: Double?           // the track comes in here (cut what's before)
+        public var end: Double?             // and goes out here (cut late noodling)
+        public init() {}
+    }
+
+    /// Where a song was last exported to.
+    public struct Published: Codable, Sendable, Equatable {
+        public var path: String
+        public var date: Date
+        public init(path: String, date: Date) { self.path = path; self.date = date }
+    }
+}
+
+/// A random ID of URL-safe base64 characters, like snowmound.com's song IDs.
+public func makeID(_ length: Int) -> String {
+    let chars = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_")
+    return String((0..<length).map { _ in chars.randomElement()! })
+}
+
+// Decoding fills in defaults for missing keys, so older files keep loading as
+// the format grows.
+extension Session {
+    enum CodingKeys: String, CodingKey {
+        case format, name, date, title, notes, band, setup, destination, disc, sources
+        case r16Project = "r16_project", created, tracks, master, songs
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        format = try c.decodeIfPresent(Int.self, forKey: .format) ?? 1
+        if format > Session.currentFormat {
+            throw JamError("this session was saved by a newer Jam Session (format \(format))")
+        }
+        name = try c.decode(String.self, forKey: .name)
+        date = try c.decode(String.self, forKey: .date)
+        title = try c.decodeIfPresent(String.self, forKey: .title)
+        notes = try c.decodeIfPresent(String.self, forKey: .notes)
+        band = try c.decodeIfPresent(String.self, forKey: .band)
+        setup = try c.decodeIfPresent(String.self, forKey: .setup)
+        destination = try c.decodeIfPresent(String.self, forKey: .destination)
+        disc = try c.decodeIfPresent(Int.self, forKey: .disc)
+        sources = try c.decodeIfPresent([String].self, forKey: .sources) ?? []
+        r16Project = try c.decodeIfPresent(String.self, forKey: .r16Project)
+        created = try c.decodeIfPresent(Date.self, forKey: .created)
+        tracks = try c.decodeIfPresent([Track].self, forKey: .tracks) ?? []
+        master = try c.decodeIfPresent(MasterMix.self, forKey: .master) ?? MasterMix()
+        songs = try c.decodeIfPresent([Song].self, forKey: .songs) ?? []
+    }
+}
+
+extension Session.Track {
+    enum CodingKeys: String, CodingKey { case id, name, channel, clips, mix }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        channel = try c.decodeIfPresent(Int.self, forKey: .channel)
+        clips = try c.decodeIfPresent([Session.Clip].self, forKey: .clips) ?? []
+        mix = try c.decodeIfPresent(TrackMix.self, forKey: .mix) ?? TrackMix()
+    }
+}
+
+extension Session.Song {
+    enum CodingKeys: String, CodingKey {
+        case id, name, start, end, nameGuessed = "name_guessed", fingerprint, share, tracks, published
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        start = try c.decode(Double.self, forKey: .start)
+        end = try c.decode(Double.self, forKey: .end)
+        nameGuessed = try c.decodeIfPresent(Bool.self, forKey: .nameGuessed) ?? false
+        fingerprint = try c.decodeIfPresent(Bool.self, forKey: .fingerprint) ?? true
+        share = try c.decodeIfPresent(Bool.self, forKey: .share) ?? true
+        tracks = try c.decodeIfPresent([String: Session.SongTrack].self, forKey: .tracks) ?? [:]
+        published = try c.decodeIfPresent(Session.Published.self, forKey: .published)
+    }
+}
+
+extension Session.SongTrack {
+    enum CodingKeys: String, CodingKey { case gainDB = "gain_db", start, end }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        gainDB = try c.decodeIfPresent(Float.self, forKey: .gainDB) ?? 0
+        start = try c.decodeIfPresent(Double.self, forKey: .start)
+        end = try c.decodeIfPresent(Double.self, forKey: .end)
+    }
+}
+
+/// A session on disk: a `.jamsession` folder (a document package in Finder).
+///
+///     session.json   the Session
+///     recording/     the recording as it came from the R16, each WAV as FLAC
+///     cache/         rebuildable (waveform peaks, …)
+public enum SessionPackage {
+    public static let fileExtension = "jamsession"
+    public static let sessionFile = "session.json"
+    public static let recordingDir = "recording"
+    public static let cacheDir = "cache"
+
+    public static func read(_ package: URL) throws -> Session {
+        let data = try Data(contentsOf: package.appending(path: sessionFile))
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        do { return try decoder.decode(Session.self, from: data) }
+        catch let e as DecodingError { throw JamError("\(package.lastPathComponent): \(describe(e))") }
+    }
+
+    /// Saves the session, replacing session.json in one step.
+    public static func write(_ session: Session, to package: URL) throws {
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        encoder.dateEncodingStrategy = .iso8601
+        try encoder.encode(session).write(to: package.appending(path: sessionFile), options: .atomic)
+    }
+
+    /// The engine's view of the session's audio.
+    public static func recording(_ session: Session, in package: URL) throws -> Recording {
+        try Recording(tracks: session.tracks.map { t in
+            (t.name, t.clips.map { (package.appending(path: $0.file), $0.position, $0.offset, $0.length) })
+        })
+    }
+
+    static func describe(_ e: DecodingError) -> String {
+        func path(_ ctx: DecodingError.Context) -> String {
+            ctx.codingPath.map { $0.intValue.map { "[\($0)]" } ?? ".\($0.stringValue)" }.joined()
+        }
+        switch e {
+        case .keyNotFound(let k, let ctx): return "missing \(path(ctx)).\(k.stringValue)"
+        case .typeMismatch(_, let ctx), .valueNotFound(_, let ctx), .dataCorrupted(let ctx):
+            return "\(path(ctx)): \(ctx.debugDescription)"
+        @unknown default: return "\(e)"
+        }
+    }
+}
