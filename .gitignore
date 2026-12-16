@@ -8,3 +8,6 @@ GB/
 bands/*/template.*.RPP.bak
 .pytest_cache/
 .claude/settings.local.json
+.build/
+.swiftpm/
+*.xcodeproj/

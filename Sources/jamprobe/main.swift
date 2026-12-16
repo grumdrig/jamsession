@@ -1,0 +1,93 @@
+// Headless measurements for the Phase 0 prototype.
+import AVFoundation
+import JamSessionCore
+
+func usage() -> Never {
+    print("""
+    usage: jamprobe open <recording dir>
+           jamprobe seek <recording dir> [count]
+           jamprobe flac <in> <out.flac>
+           jamprobe render <recording dir> <start s> <end s> <out.wav> [--effects]
+    """)
+    exit(2)
+}
+
+func time<T>(_ f: () throws -> T) rethrows -> (T, Double) {
+    let t0 = Date(); let r = try f(); return (r, Date().timeIntervalSince(t0))
+}
+
+func mb(_ url: URL) -> Double {
+    Double((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) / 1_048_576
+}
+
+let args = Array(CommandLine.arguments.dropFirst())
+guard let cmd = args.first else { usage() }
+
+do {
+    switch cmd {
+    case "open":
+        guard args.count == 2 else { usage() }
+        let (rec, t) = try time { try Recording(folder: URL(filePath: args[1])) }
+        print(String(format: "%d tracks, %.1f min at %.0f Hz, opened in %.3f s",
+                     rec.tracks.count, rec.duration / 60, rec.sampleRate, t))
+        for tr in rec.tracks { print("  \(tr.url.lastPathComponent)  \(tr.frames) frames") }
+
+    case "seek":
+        // Random-access reads: what scrubbing and starting playback anywhere cost.
+        guard args.count >= 2 else { usage() }
+        let rec = try Recording(folder: URL(filePath: args[1]))
+        let count = args.count > 2 ? Int(args[2]) ?? 50 : 50
+        for tr in rec.tracks {
+            let f = try AVAudioFile(forReading: tr.url)
+            let buf = AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: 4096)!
+            var times: [Double] = []
+            if args.contains("--warm") {   // read the last frames first, so the decoder indexes the file
+                let (_, t) = try time {
+                    f.framePosition = f.length - 4096; try f.read(into: buf, frameCount: 4096)
+                }
+                print(String(format: "  warm-up %.0f ms", t * 1000))
+            }
+            for _ in 0..<count {
+                f.framePosition = .random(in: 0..<(f.length - 4096))
+                let (_, t) = try time { try f.read(into: buf, frameCount: 4096) }
+                times.append(t)
+            }
+            let first = times.removeFirst()
+            times.sort()
+            print(String(format: "  %@  first %.1f ms, then median %.2f ms, worst %.2f ms",
+                         tr.url.lastPathComponent, first * 1000, times[times.count / 2] * 1000,
+                         times.last! * 1000))
+        }
+
+    case "flac":
+        guard args.count == 3 else { usage() }
+        let src = URL(filePath: args[1]), dst = URL(filePath: args[2])
+        let (_, t) = try time { try FLAC.encode(src, to: dst) }
+        let (same, tv) = try time { try FLAC.samplesEqual(src, dst) }
+        print(String(format: "%.0f MB -> %.0f MB (%.0f%%) in %.1f s; verify %.1f s: %@",
+                     mb(src), mb(dst), 100 * mb(dst) / mb(src), t, tv, same ? "identical" : "DIFFERENT"))
+        if !same { exit(1) }
+
+    case "render":
+        guard args.count >= 5, let a = Double(args[2]), let b = Double(args[3]) else { usage() }
+        let rec = try Recording(folder: URL(filePath: args[1]))
+        var mix = TrackMix()
+        if args.contains("--effects") {   // every effect on, to measure the cost
+            mix.lowDB = 2; mix.midDB = -2; mix.highDB = 3; mix.compression = 0.5; mix.ambience = 0.3
+        }
+        let mixes = rec.tracks.indices.map { i -> TrackMix in
+            var m = mix; m.pan = rec.tracks.count > 1 ? -0.8 + 1.6 * Float(i) / Float(rec.tracks.count - 1) : 0
+            m.gainDB = -6; return m
+        }
+        let s = try OfflineRenderer.render(rec, mixes: mixes, master: MasterMix(), from: a, to: b,
+                                           output: URL(filePath: args[4]))
+        print(String(format: "%.0f s of audio in %.2f s: %.0fx realtime (%.1f%% of one core to play live); peak %.2f",
+                     s.seconds, s.elapsed, s.speed, 100 / s.speed, s.peak))
+
+    default:
+        usage()
+    }
+} catch {
+    print("error: \(error)")
+    exit(1)
+}
