@@ -1,0 +1,73 @@
+import JamSessionCore
+import SwiftUI
+
+@main
+struct JamSessionApp: App {
+    var body: some Scene {
+        DocumentGroup(newDocument: { SessionDocument() }) { file in
+            DocumentWindow(document: file.document, url: file.fileURL)
+        }
+        .defaultSize(width: 1400, height: 860)
+        .commands { SessionCommands() }
+
+        Window("Import Recording", id: "import") {
+            ImportView()
+        }
+        .windowResizability(.contentSize)
+    }
+}
+
+struct SessionCommands: Commands {
+    @FocusedObject var controller: SessionController?
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some Commands {
+        CommandGroup(after: .newItem) {
+            Button("Import Recording…") { openWindow(id: "import") }
+                .keyboardShortcut("i")
+        }
+        CommandMenu("Song") {
+            Button("Split at Playhead") { controller?.splitAtPlayhead() }
+                .keyboardShortcut("t")
+            Button("Merge with Next") { controller?.mergeSelected() }
+                .keyboardShortcut("j")
+            Button("Add Song at Playhead") { controller?.addSongAtPlayhead() }
+                .keyboardShortcut("a", modifiers: [.command, .shift])
+            Button("Delete Song") { controller?.deleteSelected() }
+                .disabled(controller?.selectedSongID == nil)
+            Divider()
+            Button("Confirm Name") { controller?.selectedSongID.map { controller?.confirmName($0) } }
+                .keyboardShortcut("k")
+            Button("Toggle Share") {
+                if let c = controller, let i = c.selectedIndex { c.setShare(c.session.songs[i].id, !c.session.songs[i].share) }
+            }
+            .keyboardShortcut("e", modifiers: [.command, .shift])
+            Button("Toggle Fingerprint") {
+                if let c = controller, let i = c.selectedIndex {
+                    c.setFingerprint(c.session.songs[i].id, !c.session.songs[i].fingerprint)
+                }
+            }
+            .keyboardShortcut("f", modifiers: [.command, .shift])
+            Divider()
+            Button("Previous Song") { controller?.selectNeighbour(-1) }
+            Button("Next Song") { controller?.selectNeighbour(1) }
+        }
+        CommandMenu("Transport") {
+            Button("Play / Pause (Space)") { controller?.togglePlay() }
+            Button("Play Selected Song (Return)") { controller?.selectedSongID.map { controller?.playSong($0) } }
+            Button("Go to Start") { controller?.goToStart() }
+                .keyboardShortcut(.home, modifiers: [])
+        }
+        CommandGroup(after: .toolbar) {
+            Button("Zoom In") { controller?.timeline?.zoom(by: 1.5) }
+                .keyboardShortcut("=")
+            Button("Zoom Out") { controller?.timeline?.zoom(by: 1 / 1.5) }
+                .keyboardShortcut("-")
+            Button("Zoom to Fit") { controller?.timeline?.zoomToFit() }
+                .keyboardShortcut("0")
+            Button(controller?.showMixer == true ? "Hide Mixer" : "Show Mixer") { controller?.showMixer.toggle() }
+                .keyboardShortcut("m", modifiers: [.command, .option])
+            Divider()
+        }
+    }
+}

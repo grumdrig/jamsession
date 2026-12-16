@@ -1,0 +1,49 @@
+# Generates JamSession.xcodeproj: `xcodegen` (brew install xcodegen).
+name: JamSession
+options:
+  bundleIdPrefix: com.grumdrig
+  deploymentTarget:
+    macOS: "15.0"
+  createIntermediateGroups: true
+packages:
+  JamSessionCore:
+    path: .
+targets:
+  JamSession:
+    type: application
+    platform: macOS
+    sources: [App]
+    dependencies:
+      - package: JamSessionCore
+        product: JamSessionCore
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleName: Jam Session
+        CFBundleDisplayName: Jam Session
+        CFBundleShortVersionString: "0.1"
+        CFBundleVersion: "1"
+        LSApplicationCategoryType: public.app-category.music
+        NSHumanReadableCopyright: ""
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Jam Session
+            CFBundleTypeRole: Editor
+            LSHandlerRank: Owner
+            LSTypeIsPackage: true
+            LSItemContentTypes: [com.grumdrig.jamsession.session]
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: com.grumdrig.jamsession.session
+            UTTypeDescription: Jam Session
+            UTTypeConformsTo: [com.apple.package, public.composite-content]
+            UTTypeTagSpecification:
+              public.filename-extension: [jamsession]
+    settings:
+      base:
+        PRODUCT_NAME: Jam Session
+        PRODUCT_BUNDLE_IDENTIFIER: com.grumdrig.jamsession
+        SWIFT_VERSION: "6.0"
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_STYLE: Manual
+        ENABLE_HARDENED_RUNTIME: NO
+        ENABLE_APP_SANDBOX: NO
+        COMBINE_HIDPI_IMAGES: YES

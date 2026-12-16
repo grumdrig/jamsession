@@ -10,6 +10,7 @@ func usage() -> Never {
            jamprobe render <recording dir> <start s> <end s> <out.wav> [--effects]
            jamprobe import <R16 dir>... --into <folder> [--band B] [--name N]
            jamprobe session <package.jamsession>
+           jamprobe peaks <recording dir>
     """)
     exit(2)
 }
@@ -106,6 +107,15 @@ do {
             try await Importer.importRecording(dirs, into: into, options: opts)
         }
         print(String(format: "import took %.1f s", t))
+
+    case "peaks":
+        guard args.count == 2 else { usage() }
+        let rec = try Recording(folder: URL(filePath: args[1]))
+        let urls = rec.tracks.flatMap { $0.clips.map(\.url) }
+        let (_, t) = try time {
+            DispatchQueue.concurrentPerform(iterations: urls.count) { i in _ = try? Peaks.compute(urls[i]) }
+        }
+        print(String(format: "peaks for %d files in %.2f s (in parallel)", urls.count, t))
 
     case "session":
         guard args.count == 2 else { usage() }

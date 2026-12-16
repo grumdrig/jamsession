@@ -1,0 +1,80 @@
+import JamSessionCore
+import SwiftUI
+
+/// A session's window: songs on the left; the transport, timeline and mixer on the right.
+struct DocumentWindow: View {
+    @ObservedObject var document: SessionDocument
+    @StateObject private var controller: SessionController
+    @Environment(\.undoManager) private var undoManager
+
+    init(document: SessionDocument, url: URL?) {
+        self.document = document
+        _controller = StateObject(wrappedValue: SessionController(document: document, packageURL: url))
+    }
+
+    var body: some View {
+        NavigationSplitView {
+            SongList(controller: controller, document: document)
+                .navigationSplitViewColumnWidth(min: 240, ideal: 300, max: 420)
+        } detail: {
+            VStack(spacing: 0) {
+                TransportBar(controller: controller)
+                Divider()
+                TimelineRepresentable(controller: controller)
+                    .frame(minHeight: 200)
+                if controller.showMixer {
+                    Divider()
+                    MixerPanel(controller: controller, document: document)
+                        .frame(height: 270)
+                }
+            }
+        }
+        .frame(minWidth: 900, minHeight: 560)
+        .focusedSceneObject(controller)
+        .onAppear { controller.undoManager = undoManager }
+        .onChange(of: undoManager) { controller.undoManager = undoManager }
+    }
+}
+
+struct TransportBar: View {
+    @ObservedObject var controller: SessionController
+
+    var body: some View {
+        HStack(spacing: 10) {
+            TimelineView(.periodic(from: .now, by: 0.1)) { _ in
+                HStack(spacing: 10) {
+                    Button { controller.togglePlay() } label: {
+                        Image(systemName: controller.isPlaying ? "pause.fill" : "play.fill").frame(width: 18)
+                    }
+                    .help("Play or pause (Space)")
+                    Text("\(clock(controller.position)) / \(clock(controller.duration))")
+                        .font(.body.monospacedDigit())
+                        .frame(minWidth: 120, alignment: .leading)
+                }
+            }
+            Button { controller.goToStart() } label: { Image(systemName: "backward.end.fill") }
+                .help("Go to the start")
+            Divider().frame(height: 18)
+            Button("Split") { controller.splitAtPlayhead() }.help("Split the song at the playhead (⌘T)")
+            Button("Merge") { controller.mergeSelected() }.help("Merge the selected song with the next (⌘J)")
+                .disabled(controller.selectedSongID == nil)
+            Button("Add") { controller.addSongAtPlayhead() }.help("Add a song at the playhead (⇧⌘A)")
+            Divider().frame(height: 18)
+            Button { controller.timeline?.zoom(by: 1 / 1.5) } label: { Image(systemName: "minus.magnifyingglass") }
+                .help("Zoom out (⌘-)")
+            Button { controller.timeline?.zoom(by: 1.5) } label: { Image(systemName: "plus.magnifyingglass") }
+                .help("Zoom in (⌘=)")
+            Button { controller.timeline?.zoomToFit() } label: { Image(systemName: "arrow.left.and.right.square") }
+                .help("Zoom to fit (⌘0)")
+            Toggle(isOn: $controller.follow) { Image(systemName: "arrow.right.to.line") }
+                .toggleStyle(.button).help("Follow the playhead while playing")
+            Spacer()
+            Text(controller.status).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            Toggle(isOn: $controller.showMixer) { Image(systemName: "slider.vertical.3") }
+                .toggleStyle(.button).help("Show the mixer (⌥⌘M)")
+        }
+        .buttonStyle(.borderless)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+    }
+}

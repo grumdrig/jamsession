@@ -11,3 +11,4 @@ bands/*/template.*.RPP.bak
 .build/
 .swiftpm/
 *.xcodeproj/
+App/Info.plist

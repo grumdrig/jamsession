@@ -172,28 +172,36 @@ extension Session.SongTrack {
 ///
 ///     session.json   the Session
 ///     recording/     the recording as it came from the R16, each WAV as FLAC
-///     cache/         rebuildable (waveform peaks, …)
+///
+/// Caches (waveform peaks) live in ~/Library/Caches/JamSession, not in the
+/// package: saving through the document system keeps only what it read.
 public enum SessionPackage {
     public static let fileExtension = "jamsession"
     public static let sessionFile = "session.json"
     public static let recordingDir = "recording"
-    public static let cacheDir = "cache"
 
     public static func read(_ package: URL) throws -> Session {
-        let data = try Data(contentsOf: package.appending(path: sessionFile))
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        do { return try decoder.decode(Session.self, from: data) }
-        catch let e as DecodingError { throw JamError("\(package.lastPathComponent): \(describe(e))") }
+        try decode(Data(contentsOf: package.appending(path: sessionFile)), from: package.lastPathComponent)
     }
 
     /// Saves the session, replacing session.json in one step.
     public static func write(_ session: Session, to package: URL) throws {
         try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        try encode(session).write(to: package.appending(path: sessionFile), options: .atomic)
+    }
+
+    public static func decode(_ data: Data, from name: String = sessionFile) throws -> Session {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        do { return try decoder.decode(Session.self, from: data) }
+        catch let e as DecodingError { throw JamError("\(name): \(describe(e))") }
+    }
+
+    public static func encode(_ session: Session) throws -> Data {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         encoder.dateEncodingStrategy = .iso8601
-        try encoder.encode(session).write(to: package.appending(path: sessionFile), options: .atomic)
+        return try encoder.encode(session)
     }
 
     /// The engine's view of the session's audio.
