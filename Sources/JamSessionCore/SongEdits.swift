@@ -35,15 +35,23 @@ extension Session {
     /// A new song covering start…end, trimmed to the gap it starts in. Returns its id.
     @discardableResult
     public mutating func addSong(start: Double, end: Double, duration: Double) -> String? {
-        var a = max(0, min(start, end)), b = min(duration, max(start, end))
-        if songIndex(at: a) != nil { return nil }
-        if let next = songs.first(where: { $0.start >= a }) { b = min(b, next.start) }
-        if let prev = songs.last(where: { $0.end <= a }) { a = max(a, prev.end) }
-        guard b - a >= Self.minSongLength else { return nil }
+        guard let free = freePart(start: start, end: end, duration: duration) else { return nil }
+        let a = free.lowerBound, b = free.upperBound
         let song = Session.Song(name: nextUntitledName(), start: a, end: b)
         songs.append(song)
         songs.sort { $0.start < $1.start }
         return song.id
+    }
+
+    /// The longest part of start…end that no song covers, if it's long
+    /// enough for a song: where a song added there would go.
+    public func freePart(start: Double, end: Double, duration: Double) -> Range<Double>? {
+        let a = max(0, min(start, end)), b = min(duration, max(start, end))
+        guard b > a else { return nil }
+        let cuts = songs.map { $0.start..<max($0.start, $0.end) }.sorted { $0.lowerBound < $1.lowerBound }
+        let best = subtract(a..<b, cuts).max { $0.upperBound - $0.lowerBound < $1.upperBound - $1.lowerBound }
+        guard let best, best.upperBound - best.lowerBound >= Self.minSongLength else { return nil }
+        return best
     }
 
     /// Splits a song in two at `time`; the second part is a new, untitled song

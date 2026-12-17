@@ -29,6 +29,7 @@ struct DocumentWindow: View {
                 HStack(spacing: 0) {
                     TrackHeaders(controller: controller, document: document)
                     TimelineRepresentable(controller: controller)
+                        .overlay(alignment: .top) { StatusToast(status: controller.status) }
                 }
                 .frame(minHeight: 200)
                 Divider()
@@ -75,8 +76,6 @@ struct TransportBar: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            SelectionBadge(controller: controller)
-            Divider().frame(height: 18)
             TimelineView(.periodic(from: .now, by: 0.1)) { _ in
                 HStack(spacing: 10) {
                     Button { controller.togglePlay() } label: {
@@ -99,9 +98,10 @@ struct TransportBar: View {
                 HStack(spacing: 10) {
                     Button("Split") { controller.splitAtPlayhead() }.disabled(!inSong)
                         .help(inSong ? "Split the song at the playhead (⌘T)" : "Move the playhead into a song to split it")
-                    Button("Add") { controller.addSongFromSelection() }.disabled(controller.timeSelection == nil)
+                    Button("Add") { controller.addSongFromSelection() }.disabled(controller.addableSpan == nil)
                         .help(controller.timeSelection == nil ? "Drag across the tracks to select where a new song is"
-                              : "Make a song of the timeline selection (⇧⌘A)")
+                              : controller.addableSpan == nil ? "The selection is already in a song"
+                              : "Make a song of the timeline selection (the part not in a song already) (⇧⌘A)")
                 }
             }
             Divider().frame(height: 18)
@@ -114,7 +114,6 @@ struct TransportBar: View {
             Toggle(isOn: $controller.follow) { Image(systemName: "arrow.right.to.line") }
                 .toggleStyle(.button).help("Follow the playhead while playing")
             Spacer()
-            Text(controller.status).font(.caption).foregroundStyle(.secondary).lineLimit(1)
         }
         .buttonStyle(.borderless)
         .padding(.horizontal, 10)
@@ -122,34 +121,27 @@ struct TransportBar: View {
     }
 }
 
-/// What the track headers and effects are changing: the selected song (in
-/// its colour, with ✕ to deselect) or the whole session.
-struct SelectionBadge: View {
-    @ObservedObject var controller: SessionController
+
+/// The controller's message, popped up over the timeline; it fades away when
+/// the message is cleared.
+struct StatusToast: View {
+    let status: String
 
     var body: some View {
-        if let i = controller.selectedIndex {
-            let song = controller.session.songs[i]
-            HStack(spacing: 5) {
-                Text(song.name).fontWeight(.semibold).lineLimit(1).truncationMode(.tail)
-                Spacer(minLength: 0)
-                Button { controller.deselect() } label: { Image(systemName: "xmark.circle.fill") }
-                    .buttonStyle(.borderless)
-                    .help("Deselect the song, to change the whole session (Esc)")
+        ZStack {
+            if !status.isEmpty {
+                Text(status)
+                    .font(.callout)
+                    .lineLimit(2)
+                    .padding(.horizontal, 14).padding(.vertical, 7)
+                    .background(.regularMaterial, in: Capsule())
+                    .shadow(radius: 6, y: 2)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+                    .id(status)
             }
-            .foregroundStyle(.black.opacity(0.85))
-            .padding(.leading, 10).padding(.trailing, 5).padding(.vertical, 3)
-            .frame(width: 170)
-            .background(Capsule().fill(Color(nsColor: TimelineNSView.songColor(i, song))))
-            .help("Changes to levels, trims and effects are for “\(song.name)” only")
-        } else {
-            Text("Whole session")
-                .foregroundStyle(.secondary)
-                .padding(.leading, 10)
-                .frame(width: 185, alignment: .leading)
-                .padding(.vertical, 3)
-                .background(Capsule().strokeBorder(.separator))
-                .help("Changes to levels and effects are for the whole session; select a song to change just that song")
         }
+        .padding(.top, 48)
+        .animation(.easeInOut(duration: 0.3), value: status)
+        .allowsHitTesting(false)
     }
 }

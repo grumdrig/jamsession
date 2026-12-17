@@ -65,7 +65,7 @@ struct SessionCommands: Commands {
                 .keyboardShortcut("j")
             Button("Add Song from Selection") { controller?.addSongFromSelection() }
                 .keyboardShortcut("a", modifiers: [.command, .shift])
-                .disabled(controller?.timeSelection == nil)
+                .disabled(controller?.addableSpan == nil)
             Button("Delete Song") { controller?.deleteSelected() }
                 .disabled(controller?.selectedSongID == nil)
             Divider()

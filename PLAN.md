@@ -762,3 +762,17 @@ Round 6: the editing area (2026-12-17)
   Reset Song is Song > Reset All Track Edits. Deselect Song has no ⌘1
   (Esc, listed in its title). The play buttons on song titles are gone.
   The editing area's explanatory captions are gone.
+- **Add uses the free part of the selection**: `Session.freePart` (the
+  longest part not in a song, at least `minSongLength`); Add is disabled
+  when there's none (a selection inside a song). `-testAdd YES` checks
+  it (`<snapshot>.add.txt`): inside refused; 585.5–615.5 added from a
+  selection over the song's end.
+- **Messages pop up and go**: `status` shows as a capsule over the top of
+  the timeline (`StatusToast`) and clears itself after ~3 s (longer for
+  long messages); progress messages (ending in "…") stay until replaced.
+- **Fewer copies of the song's name**: the transport bar's selection badge,
+  the editing area's song heading, and the name in the corner beside the
+  song lane (it just says "Songs") are gone. A selected song's name shows
+  on its title bar and in the editing area's name field (and the list,
+  when shown); with a track selected too, the editing area's heading says
+  "track in song". Deselect: Esc, clicking the title or the "Songs" corner.

@@ -43,10 +43,7 @@ struct SongLaneHeader: View {
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: "music.note.list").frame(width: 20).foregroundStyle(.secondary)
-            Text(controller.selectedSong?.name ?? "Songs")
-                .font(.callout.weight(controller.songSelected ? .semibold : .regular))
-                .foregroundStyle(controller.songSelected ? .primary : .secondary)
-                .lineLimit(1).truncationMode(.tail)
+            Text("Songs").font(.callout).foregroundStyle(.secondary)
             Spacer()
         }
         .padding(.horizontal, 8)

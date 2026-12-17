@@ -23,12 +23,11 @@ func threeSongs() -> Session {
 
 @Test func addSongFillsTheGap() {
     var s = threeSongs()
-    let id = s.addSong(start: 190, end: 350, duration: 1000)   // starts inside B: refused
-    #expect(id == nil)
-    let id2 = s.addSong(start: 250, end: 350, duration: 1000)!
+    #expect(s.addSong(start: 120, end: 180, duration: 1000) == nil)   // inside B: refused
+    let id2 = s.addSong(start: 190, end: 350, duration: 1000)!     // starts inside B: the free part
     #expect(s.songs.map(\.name) == ["A", "B", "untitled 4", "untitled 3"])
     let new = s.songs[s.songIndex(id2)!]
-    #expect(new.start == 250 && new.end == 300)
+    #expect(new.start == 200 && new.end == 300)
     let short = s.addSong(start: 400, end: 400.5, duration: 1000)
     #expect(short == nil)   // too short
     let last = s.addSong(start: 900, end: 1200, duration: 1000)

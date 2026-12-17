@@ -70,10 +70,6 @@ struct EditingArea: View {
     func songView(_ si: Int) -> some View {
         let song = document.session.songs[si]
         return VStack(alignment: .leading, spacing: 8) {
-            heading {
-                Image(systemName: "music.note")
-                songCapsule(si)
-            }
             ScrollView(.horizontal) {
                 HStack(alignment: .top, spacing: 14) {
                     songInfoGroup(si)
@@ -125,13 +121,6 @@ struct EditingArea: View {
         }
     }
 
-
-    func songCapsule(_ si: Int) -> some View {
-        let song = document.session.songs[si]
-        return Text(song.name).font(.headline).foregroundStyle(.black.opacity(0.85))
-            .padding(.horizontal, 8).padding(.vertical, 1)
-            .background(Capsule().fill(Color(nsColor: TimelineNSView.songColor(si, song))))
-    }
 
     /// What the session is: the band, the songs, and how long.
     var sessionSummary: some View {

@@ -12,7 +12,18 @@ final class SessionController: ObservableObject {
     var undoManager: UndoManager?
 
     @Published private(set) var player: Player?
-    @Published private(set) var status = ""
+    /// A message that pops up over the timeline. Unless it's progress (ending
+    /// in "…"), it goes away by itself after a few seconds.
+    @Published private(set) var status = "" {
+        didSet {
+            statusClear?.cancel()
+            guard !status.isEmpty, !status.hasSuffix("…") else { return }
+            let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.status = "" } }
+            statusClear = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5 + Double(status.count) / 40, execute: work)
+        }
+    }
+    private var statusClear: DispatchWorkItem?
     @Published var selectedSongID: String? { didSet { updateFocus() } }
     /// A span of the timeline, dragged out in the lanes: playing starts at its
     /// start and stops (or loops) at its end; Add makes a song of it.
@@ -257,12 +268,18 @@ final class SessionController: ObservableObject {
         selectedSongID = next
     }
 
-    /// A new song of the timeline selection (up to the next song).
+    /// Where Add would put a song: the longest part of the timeline selection
+    /// that isn't already in a song (nil if there's none long enough).
+    var addableSpan: Range<Double>? {
+        timeSelection.flatMap { session.freePart(start: $0.lowerBound, end: $0.upperBound, duration: duration) }
+    }
+
+    /// A new song of the timeline selection (its part not in a song already).
     func addSongFromSelection() {
         guard let sel = timeSelection else { status = "Drag across the tracks to select where the song is."; return }
         var id: String?
         modify("Add Song") { id = $0.addSong(start: sel.lowerBound, end: sel.upperBound, duration: duration) }
-        if let id { timeSelection = nil; select(id) } else { status = "There's already a song there." }
+        if let id { timeSelection = nil; select(id) } else { status = "The selection is already in a song." }
     }
 
     /// Plays the first or last 5 seconds of a song, to hear its fade: selects
@@ -629,6 +646,29 @@ final class SessionController: ObservableObject {
                 log.append(String(format: "looping, after 7 s: playing %@ at %.2f", isPlaying ? "yes" : "no", position))
                 togglePlay()
                 try? (log.joined(separator: "\n") + "\n").write(to: URL(filePath: path + ".sel.txt"), atomically: true, encoding: .utf8)
+            }
+        }
+        // -testAdd YES: Add with a selection inside the selected song (refused),
+        // then one over its end (adds the rest); note what happened.
+        if UserDefaults.standard.bool(forKey: "testAdd") {
+            Task {
+                try? await Task.sleep(for: .seconds(1.5))
+                guard let s = selectedSong else { return }
+                var log: [String] = []
+                timeSelection = (s.start + 10)..<(s.end - 10)
+                log.append("inside: addable \(addableSpan.map { "\($0)" } ?? "none")")
+                let gapEnd = session.songs.first { $0.start >= s.end }?.start ?? duration
+                timeSelection = (s.end - 20)..<(s.end + 30)
+                log.append(String(format: "over the end (%.2f, next song at %.2f): addable %@", s.end, gapEnd,
+                                  addableSpan.map { "\($0)" } ?? "none"))
+                addSongFromSelection()
+                if let n = selectedSong { log.append(String(format: "added %@ %.2f–%.2f", n.name, n.start, n.end)) }
+                timeSelection = (s.start + 10)..<(s.end - 10)
+                addSongFromSelection()   // refused: pops up a message
+                log.append("status: \(status)")
+                try? (log.joined(separator: "\n") + "\n").write(to: URL(filePath: path + ".add.txt"), atomically: true, encoding: .utf8)
+                try? await Task.sleep(for: .seconds(6))
+                try? "status after 6 s: '\(status)'\n".write(to: URL(filePath: path + ".add2.txt"), atomically: true, encoding: .utf8)
             }
         }
         // -testIdentify YES: identify the selected song, and note what it heard.
