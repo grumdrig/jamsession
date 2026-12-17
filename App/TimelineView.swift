@@ -90,6 +90,7 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
         if let c = controller, song > 0, song <= c.session.songs.count { c.select(c.session.songs[song - 1].id) }
         if let c = controller, d.bool(forKey: "testSongView") { c.zoomToSong() }
         if let c = controller, let t = d.string(forKey: "testTrack") { c.selectTrack(t) }   // a track id
+        if let c = controller, let t = d.string(forKey: "testSolo") { c.soloed = [t] }   // a track id
     }
 
     func zoom(by factor: Double, anchor: Double? = nil) { zoom(to: pointsPerSecond * factor, anchor: anchor) }
@@ -199,6 +200,7 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
 
         // Track lanes and waveforms.
         let wave = NSColor.systemTeal.withAlphaComponent(0.85)
+        let mutedWave = NSColor.systemGray.withAlphaComponent(0.45)
         let selectedWave = NSColor(name: nil) { a in
             a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? .systemYellow : .systemOrange
         }
@@ -233,21 +235,20 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
                 }
                 px += 1
             }
-            if track.id == c.selectedTrackID {
-                // Bright for the selected track: only inside the selected song, if there is one.
-                if let s = c.selectedSong {
-                    let lo = x(s.start), hi = x(s.end)
-                    ctx.setFillColor(wave.cgColor)
-                    ctx.fill(rects.filter { $0.minX < lo || $0.minX >= hi })
-                    ctx.setFillColor(selectedWave.cgColor)
-                    ctx.fill(rects.filter { $0.minX >= lo && $0.minX < hi })
-                } else {
-                    ctx.setFillColor(selectedWave.cgColor)
-                    ctx.fill(rects)
-                }
-            } else {
-                ctx.setFillColor(wave.cgColor)
-                ctx.fill(rects)
+            // Grey where the track is muted (or silenced by another's solo);
+            // bright for the selected track, only inside the selected song if there is one.
+            let muted = mutedSpans(session, c, track)
+            let bright: Range<CGFloat>? = track.id != c.selectedTrackID ? nil
+                : c.selectedSong.map { x($0.start)..<x($0.end) } ?? (-CGFloat.infinity..<CGFloat.infinity)
+            var groups: [Int: [CGRect]] = [:]   // 0 normal, 1 bright, 2 muted
+            for r in rects {
+                let k = muted.contains { $0.contains(r.minX) } ? 2 : bright?.contains(r.minX) == true ? 1 : 0
+                groups[k, default: []].append(r)
+            }
+            for (k, color) in [(0, wave), (1, selectedWave), (2, mutedWave)] {
+                guard let g = groups[k] else { continue }
+                ctx.setFillColor(color.cgColor)
+                ctx.fill(g)
             }
             drawSongTrack(session, c, ti, track, top, dirty)
         }
@@ -440,6 +441,16 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
             path.addClip()
             title.draw(at: NSPoint(x: r.minX + 6, y: r.minY + 6))
             NSGraphicsContext.restoreGraphicsState()
+        }
+    }
+
+    /// Where a track is muted, in x: everywhere if another track is soloed;
+    /// else by song (its mute in each song's span, or the session's).
+    private func mutedSpans(_ session: Session, _ c: SessionController, _ track: Session.Track) -> [Range<CGFloat>] {
+        if !c.soloed.isEmpty && !c.soloed.contains(track.id) { return [-CGFloat.infinity..<CGFloat.infinity] }
+        if session.songs.isEmpty { return track.mix.mute ? [-CGFloat.infinity..<CGFloat.infinity] : [] }
+        return zip(session.songs, session.songSpans(duration: duration)).compactMap { song, span in
+            (song.tracks[track.id]?.mute ?? track.mix.mute) ? x(span.lowerBound)..<x(span.upperBound) : nil
         }
     }
 

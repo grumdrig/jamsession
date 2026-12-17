@@ -22,6 +22,9 @@ struct LabeledSlider: View {
     var marker: Float?
     var overridden = false
     var reset: (() -> Void)?
+    /// For settings with a middle (pan, EQ): the bar's colour runs from the
+    /// middle to the value.
+    var centered = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -44,11 +47,20 @@ struct LabeledSlider: View {
                         controller.endContinuousEdit("Reset \(label)")
                     }
             }
-            Slider(value: $value, in: range) { editing in
-                if editing { controller.beginContinuousEdit() }
-                else { controller.endContinuousEdit(actionName ?? "Change \(label)") }
+            Group {
+                if centered {
+                    CenteredSlider(value: $value, range: range) { editing in
+                        if editing { controller.beginContinuousEdit() }
+                        else { controller.endContinuousEdit(actionName ?? "Change \(label)") }
+                    }
+                } else {
+                    Slider(value: $value, in: range) { editing in
+                        if editing { controller.beginContinuousEdit() }
+                        else { controller.endContinuousEdit(actionName ?? "Change \(label)") }
+                    }
+                    .controlSize(.small)
+                }
             }
-            .controlSize(.small)
             .overlay(alignment: .bottomLeading) {
                 if let marker {
                     GeometryReader { g in
@@ -69,6 +81,51 @@ struct LabeledSlider: View {
     func format(_ v: Float) -> String {
         unit.isEmpty ? String(format: "%.2f", v)
             : String(format: unit == "dB" ? "%+.1f %@" : "%.1f %@", v, unit)
+    }
+}
+
+/// A slider whose coloured bar runs from the middle of its range to the
+/// value, either way (for pan and EQ), sized like a small Slider.
+struct CenteredSlider: View {
+    @Binding var value: Float
+    let range: ClosedRange<Float>
+    let onEditingChanged: (Bool) -> Void
+    @State private var dragging = false
+    static let inset: CGFloat = 7   // the knob's radius: where the ends of the range sit
+
+    var body: some View {
+        GeometryReader { g in
+            let w = g.size.width - 2 * Self.inset, midY = g.size.height / 2
+            let span = range.upperBound - range.lowerBound
+            let f = CGFloat((max(range.lowerBound, min(range.upperBound, value)) - range.lowerBound) / span)
+            let mid = CGFloat((max(range.lowerBound, min(range.upperBound, 0)) - range.lowerBound) / span)
+            let x = Self.inset + f * w, mx = Self.inset + mid * w
+            ZStack(alignment: .topLeading) {
+                Capsule().fill(Color.secondary.opacity(0.25))
+                    .frame(width: g.size.width - 4, height: 4)
+                    .position(x: g.size.width / 2, y: midY)
+                Capsule().fill(Color.accentColor)
+                    .frame(width: max(2, abs(x - mx)), height: 4)
+                    .position(x: (x + mx) / 2, y: midY)
+                Rectangle().fill(Color.secondary.opacity(0.6))   // the middle
+                    .frame(width: 1, height: 8)
+                    .position(x: mx, y: midY)
+                Circle().fill(.white)
+                    .overlay(Circle().strokeBorder(Color.black.opacity(0.15), lineWidth: 0.5))
+                    .shadow(color: .black.opacity(0.25), radius: 1, y: 0.5)
+                    .frame(width: 14, height: 14)
+                    .position(x: x, y: midY)
+            }
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { d in
+                    if !dragging { dragging = true; onEditingChanged(true) }
+                    let f = max(0, min(1, (d.location.x - Self.inset) / max(1, w)))
+                    value = range.lowerBound + Float(f) * span
+                }
+                .onEnded { _ in dragging = false; onEditingChanged(false) })
+        }
+        .frame(height: 18)
     }
 }
 

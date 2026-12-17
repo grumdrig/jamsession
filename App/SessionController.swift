@@ -40,7 +40,7 @@ final class SessionController: ObservableObject {
     var songSelected: Bool { selectedSongID != nil }
     @Published var selectedTrackID: String?
     /// Soloed tracks (playback only; not saved).
-    @Published var soloed: Set<String> = [] { didSet { applyMix() } }
+    @Published var soloed: Set<String> = [] { didSet { applyMix(); timeline?.needsDisplay = true } }
     @Published private(set) var suggesting = false
     /// The song being identified, while it's being compared.
     @Published private(set) var identifying: String?
@@ -59,6 +59,7 @@ final class SessionController: ObservableObject {
 
     private var cancellables: Set<AnyCancellable> = []
     private var keyMonitor: Any?
+    private var clickMonitor: Any?
     private var continuousStart: Session?
 
     init(document: SessionDocument, packageURL: URL?) {
@@ -73,6 +74,7 @@ final class SessionController: ObservableObject {
 
     isolated deinit {
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+        if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
     }
 
     var session: Session { document.session }
@@ -732,6 +734,19 @@ final class SessionController: ObservableObject {
                 self?.handleKey(code, flags, eventWindow, down: down, isRepeat: isRepeat) ?? false
             }
             return handled ? nil : event
+        }
+        // Clicking anywhere that isn't a text field ends editing in one (a
+        // name being edited is saved): SwiftUI keeps the focus otherwise.
+        if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
+        clickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown]) { [weak self] event in
+            MainActor.assumeIsolated {
+                guard let window = self?.window, event.window === window, window.firstResponder is NSText,
+                      let hit = window.contentView?.hitTest(event.locationInWindow) else { return }
+                if !(hit is NSText || hit is NSTextField || hit.superview is NSTextField) {
+                    window.makeFirstResponder(nil)
+                }
+            }
+            return event
         }
     }
 

@@ -786,3 +786,13 @@ Round 6: the editing area (2026-12-17)
   The name field, number and length rows are gone; the box below is
   "Publishing": fades, "Include in album export", "Fingerprint for future
   song identification".
+- The song header's length is plain ("2:38"); the song name in the
+  song-and-track header is editable too (double-click). Clicking anywhere
+  that isn't a text field ends editing in one (a local mouse-down monitor
+  makes the window's first responder nil), so names are saved on a click
+  away.
+- Fade sliders are labelled "Fade In" and "Fade Out". EQ runs High, Mid,
+  Low. Pan and EQ use `CenteredSlider` (the colour runs from the middle to
+  the value).
+- Waveforms are grey where the track is muted (by song, or the session's
+  mute) or silenced by another track's solo. `-testSolo <track id>`.

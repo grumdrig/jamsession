@@ -43,12 +43,12 @@ struct EditingArea: View {
                     } else {
                         group("Level") {
                             slider(ti, "Level", \.gainDB, -36...12, "dB")
-                            slider(ti, "Pan", \.pan, -1...1, "")
+                            slider(ti, "Pan", \.pan, -1...1, "", centered: true)
                         }
                         group("EQ") {
-                            slider(ti, "Low (120 Hz)", \.lowDB, -12...12, "dB")
-                            slider(ti, "Mid (1 kHz)", \.midDB, -12...12, "dB")
-                            slider(ti, "High (6 kHz)", \.highDB, -12...12, "dB")
+                            slider(ti, "High (6 kHz)", \.highDB, -12...12, "dB", centered: true)
+                            slider(ti, "Mid (1 kHz)", \.midDB, -12...12, "dB", centered: true)
+                            slider(ti, "Low (120 Hz)", \.lowDB, -12...12, "dB", centered: true)
                         }
                         group("Dynamics") {
                             slider(ti, "Compression", \.compression, 0...1, "")
@@ -164,7 +164,7 @@ struct EditingArea: View {
                     .controlSize(.small)
                     .help("The name is a guess from the band's song library; confirm it's right (⌘K)")
             }
-            Text("(\(clock(song.length)))").font(.headline.monospacedDigit()).foregroundStyle(.secondary)
+            Text(clock(song.length)).monospacedDigit().foregroundStyle(.secondary)
             Spacer()
         }
     }
@@ -174,7 +174,7 @@ struct EditingArea: View {
         return GroupBox("Publishing") {
             Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 6) {
                 GridRow {
-                    Text("Fades:").gridColumnAlignment(.trailing)
+                    Text("")
                     HStack(spacing: 14) {
                         fadeSlider(si, out: false)
                         fadeSlider(si, out: true)
@@ -228,7 +228,7 @@ struct EditingArea: View {
     func fadeSlider(_ si: Int, out: Bool) -> some View {
         let song = document.session.songs[si], id = song.id
         return HStack(alignment: .bottom, spacing: 4) {
-            LabeledSlider(controller: controller, label: out ? "Out" : "In", unit: "s", range: 0...5,
+            LabeledSlider(controller: controller, label: out ? "Fade Out" : "Fade In", unit: "s", range: 0...5,
                           value: Binding(get: { Float(out ? song.fadeOut : song.fadeIn) },
                                          set: { v in controller.update { s in
                                              guard let i = s.songIndex(id) else { return }
@@ -294,9 +294,13 @@ struct EditingArea: View {
                 let song = document.session.songs[si]
                 Text("in")
                     .font(.headline).foregroundStyle(.secondary)
-                Text(song.name).font(.headline).foregroundStyle(.black.opacity(0.85))
-                    .padding(.horizontal, 8).padding(.vertical, 1)
-                    .background(Capsule().fill(Color(nsColor: TimelineNSView.songColor(si, song))))
+                EditableName(name: song.name, font: .headline, italic: song.nameGuessed,
+                             color: .black.opacity(0.85), help: "Double-click to rename", fill: false) {
+                    controller.rename(song.id, to: $0)
+                }
+                .padding(.horizontal, 8).padding(.vertical, 1)
+                .background(Capsule().fill(Color(nsColor: TimelineNSView.songColor(si, song))))
+                .fixedSize()
             }
             Spacer()
         }
@@ -310,7 +314,7 @@ struct EditingArea: View {
     }
 
     func slider(_ ti: Int, _ label: String, _ key: WritableKeyPath<TrackMix, Float>,
-                _ range: ClosedRange<Float>, _ unit: String) -> some View {
+                _ range: ClosedRange<Float>, _ unit: String, centered: Bool = false) -> some View {
         let inSong = controller.editingSongIndex != nil
         return LabeledSlider(
             controller: controller, label: label, unit: unit, range: range,
@@ -319,7 +323,8 @@ struct EditingArea: View {
             actionName: "Change \(document.session.tracks[ti].name) \(label)",
             marker: inSong ? document.session.tracks[ti].mix[keyPath: key] : nil,
             overridden: controller.overrides(track: ti, key),
-            reset: inSong ? { controller.resetValue(track: ti, key) } : nil)
+            reset: inSong ? { controller.resetValue(track: ti, key) } : nil,
+            centered: centered)
     }
 
     /// The band's default mix: what new sessions start with.
