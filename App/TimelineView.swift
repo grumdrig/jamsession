@@ -84,7 +84,8 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
         let zoom = d.double(forKey: "testZoom"), t = d.double(forKey: "testTime"), song = d.integer(forKey: "testSelect")
         if zoom > 0 { self.zoom(to: zoom, anchor: 0); scroll(CGPoint(x: x(t), y: 0)) }
         if let c = controller, song > 0, song <= c.session.songs.count { c.select(c.session.songs[song - 1].id) }
-        if let c = controller, d.bool(forKey: "testSongView") { c.openSongView() }
+        if let c = controller, d.bool(forKey: "testSongView") { c.zoomToSong() }
+        if let c = controller, let t = d.string(forKey: "testTrack") { c.selectTrack(t) }   // a track id, or "master"
     }
 
     func zoom(by factor: Double, anchor: Double? = nil) { zoom(to: pointsPerSecond * factor, anchor: anchor) }
@@ -105,6 +106,12 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
         if lo < visibleRect.minX || hi > visibleRect.maxX {
             scroll(CGPoint(x: max(0, lo - 0.1 * visibleRect.width), y: visibleRect.minY))
         }
+    }
+
+    /// Whether start…end about fills the view (as `focus` leaves it).
+    func isFocused(on start: Double, _ end: Double) -> Bool {
+        let vis = visibleRect
+        return time(vis.minX) <= start + 1 && time(vis.maxX) >= end - 1 && time(vis.width) < (end - start) * 1.25
     }
 
     /// Zooms so start…end fills the view, with a little room on either side.
@@ -161,7 +168,10 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
 
     // MARK: drawing
 
-    private func songColor(_ i: Int, _ song: Session.Song) -> NSColor {
+    private func songColor(_ i: Int, _ song: Session.Song) -> NSColor { TimelineNSView.songColor(i, song) }
+
+    /// A song's colour (by its place; grey when it's not shared).
+    static func songColor(_ i: Int, _ song: Session.Song) -> NSColor {
         if !song.share { return NSColor.systemGray }
         let hue = (Double(i) * 0.618034).truncatingRemainder(dividingBy: 1)
         return NSColor(hue: hue, saturation: 0.45, brightness: 0.85, alpha: 1)
@@ -230,6 +240,18 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
             NSRect(x: x(s.end) - 1, y: tracksTop, width: 1, height: rulerTop - tracksTop).fill()
         }
 
+        // A selected song stands out: everything else is washed out, and its
+        // edges are drawn strong.
+        if let i = c.selectedIndex {
+            let s = session.songs[i], h = rulerTop - tracksTop
+            NSColor.windowBackgroundColor.withAlphaComponent(0.6).setFill()
+            NSRect(x: dirty.minX, y: tracksTop, width: max(0, x(s.start) - dirty.minX), height: h).fill()
+            NSRect(x: x(s.end), y: tracksTop, width: max(0, dirty.maxX - x(s.end)), height: h).fill()
+            songColor(i, s).setFill()
+            NSRect(x: x(s.start) - 1, y: tracksTop, width: 2, height: h).fill()
+            NSRect(x: x(s.end) - 1, y: tracksTop, width: 2, height: h).fill()
+        }
+
         drawRuler(dirty)
         drawSongs(session, c.selectedSongID, dirty)
 
@@ -268,7 +290,7 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
                 NSAttributedString(string: String(format: "%+.1f dB", g), attributes: attrs)
                     .draw(at: NSPoint(x: x(r.lowerBound) + 5, y: top + Self.trackHeight - 16))
             }
-            if c.songView && s.id == c.selectedSongID {
+            if c.songSelected && s.id == c.selectedSongID {
                 NSColor.controlAccentColor.setFill()
                 for t in [r.lowerBound, r.upperBound] {
                     let hx = x(t) + (t == r.lowerBound ? 0 : -3)
@@ -384,7 +406,8 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
         for (i, s) in session.songs.enumerated() where s.end >= t0 && s.start <= t1 {
             let r = songRect(s)
             let path = NSBezierPath(roundedRect: r, xRadius: 4, yRadius: 4)
-            songColor(i, s).setFill()
+            // With a song selected, the others fade back.
+            songColor(i, s).withAlphaComponent(selected == nil || s.id == selected ? 1 : 0.45).setFill()
             path.fill()
             if s.id == selected {
                 NSColor.controlAccentColor.setStroke()
@@ -437,7 +460,7 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
 
     /// In song view, the selected song's trim handle under the point: (track id, isStart).
     private func trimHandle(at p: NSPoint) -> (String, Bool)? {
-        guard let c = controller, c.songView, let i = c.selectedIndex, p.y >= tracksTop else { return nil }
+        guard let c = controller, c.songSelected, let i = c.selectedIndex, p.y >= tracksTop else { return nil }
         let ti = Int((p.y - tracksTop) / Self.trackHeight)
         guard c.session.tracks.indices.contains(ti) else { return nil }
         let id = c.session.tracks[ti].id
@@ -465,8 +488,14 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
         (edge(at: p) != nil || trimHandle(at: p) != nil ? NSCursor.resizeLeftRight : NSCursor.arrow).set()
     }
 
+    /// Clicking the selected song's title deselects it, unless it turns out to
+    /// be the first click of a double-click.
+    private var pendingDeselect: DispatchWorkItem?
+
     override func mouseDown(with event: NSEvent) {
         guard let c = controller else { return }
+        pendingDeselect?.cancel()
+        pendingDeselect = nil
         window?.makeFirstResponder(self)
         let p = convert(event.locationInWindow, from: nil)
         let t = max(0, min(duration, time(p.x)))
@@ -481,21 +510,24 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
                     if playingSong == song.id { c.togglePlay() }   // stop
                     else { c.select(song.id); c.playSong(song.id) }
                     setNeedsDisplay(NSRect(x: 0, y: songTop, width: bounds.width, height: Self.songHeight))
-                } else if event.clickCount == 2 && c.songView && c.selectedSongID == song.id
-                            && nameRect(song).contains(p) {
-                    beginRename(song.id)             // song view: double-click the name to rename
+                } else if event.clickCount == 2 && c.selectedSongID == song.id && nameRect(song).contains(p) {
+                    beginRename(song.id)             // double-click the selected song's name to rename
                 } else if event.clickCount == 2 {
-                    c.toggleSongView(song.id)        // double-click the title: song view and back
-                } else if !(c.songView && c.selectedSongID == song.id) {
-                    c.select(song.id, seek: c.songView)
+                    c.toggleZoom(song.id)            // double-click the title: zoom to the song and back
+                } else if c.selectedSongID == song.id {
+                    let work = DispatchWorkItem { [weak c] in MainActor.assumeIsolated { c?.deselect() } }
+                    pendingDeselect = work
+                    DispatchQueue.main.asyncAfter(deadline: .now() + NSEvent.doubleClickInterval, execute: work)
+                } else {
+                    c.select(song.id)
                 }
                 drag = .none
             } else {
                 c.select(nil)
                 drag = .create(from: t, to: t)
             }
-        } else if c.songView {
-            // Song view: the song stays selected; clicking a lane picks its track.
+        } else if c.songSelected {
+            // The song stays selected (playing elsewhere doesn't change it); clicking a lane picks its track.
             if let tid = track(at: p) { c.selectTrack(tid) }
             if let (tid, isStart) = trimHandle(at: p), let song = c.selectedSongID {
                 c.beginContinuousEdit()
@@ -505,7 +537,6 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
             }
         } else {
             if let tid = track(at: p) { c.selectTrack(tid) }
-            c.select(c.session.songIndex(at: t).map { c.session.songs[$0].id })
             drag = .scrub(t)
         }
         needsDisplay = true

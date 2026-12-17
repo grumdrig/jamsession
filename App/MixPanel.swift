@@ -19,7 +19,10 @@ struct MixPanel: View {
                     Text("for the whole session: the rooms the tracks' ambience and reverb sends go to, "
                          + "and the level of the whole mix").font(.caption).foregroundStyle(.secondary)
                 }
-                masterGroup
+                HStack(alignment: .top, spacing: 14) {
+                    masterGroup
+                    publishingGroup
+                }
             }
             .padding(12)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -58,10 +61,17 @@ struct MixPanel: View {
             }
             .padding(12)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(songTint)
         } else {
             Text("Click a track's header (or the master) to see its settings.").foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+    }
+
+    /// A wash of the selected song's colour behind its settings.
+    var songTint: Color {
+        guard let si = controller.editingSongIndex else { return .clear }
+        return Color(nsColor: TimelineNSView.songColor(si, document.session.songs[si])).opacity(0.12)
     }
 
     func header(_ ti: Int) -> some View {
@@ -70,8 +80,13 @@ struct MixPanel: View {
             InstrumentIcon(instrument: track.shownInstrument).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 3 }
             Text(track.name).font(.headline)
             if let si = controller.editingSongIndex {
-                Text("in “\(document.session.songs[si].name)”").font(.headline).foregroundStyle(.secondary)
-                Text("Changes here are for this song only; ▲ marks the session's setting.")
+                let song = document.session.songs[si]
+                Text("in")
+                    .font(.headline).foregroundStyle(.secondary)
+                Text(song.name).font(.headline).foregroundStyle(.black.opacity(0.85))
+                    .padding(.horizontal, 8).padding(.vertical, 1)
+                    .background(Capsule().fill(Color(nsColor: TimelineNSView.songColor(si, song))))
+                Text("Changes here are for this song only; ▲ marks the session's setting. Esc to change the whole session.")
                     .font(.caption).foregroundStyle(.secondary)
             } else {
                 Text("for the whole session").font(.caption).foregroundStyle(.secondary)
@@ -150,6 +165,28 @@ struct MixPanel: View {
         }
     }
 
+    /// The session's album details and loudness, used when publishing.
+    var publishingGroup: some View {
+        let s = document.session
+        return GroupBox("Publishing") {
+            VStack(alignment: .leading, spacing: 8) {
+                (Text("Album: ").foregroundStyle(.secondary) + Text(s.title ?? s.destination ?? s.name).fontWeight(.semibold))
+                    .lineLimit(1)
+                Text("Recorded \(s.date)" + (s.disc.map { ", disc \($0)" } ?? ""))
+                    .foregroundStyle(.secondary)
+                if let notes = s.notes { Text(notes).foregroundStyle(.secondary).lineLimit(2) }
+                LoudnessSetting(controller: controller, master: s.master)
+                Button("Album Info…") { controller.showAlbumInfo = true }
+                    .help("The album's date, title, folder, disc and notes (⌥⌘I)")
+            }
+            .padding(4)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .frame(width: 300)
+        .font(.caption)
+        .controlSize(.small)
+    }
+
     var masterGroup: some View {
         group("Rooms and Level") {
             Picker("Ambience", selection: Binding(get: { document.session.master.ambienceRoom },
@@ -175,16 +212,30 @@ struct IdentifyMatches: View {
     let current: String
     let choose: (String) -> Void
 
+    /// How alike, 0…1: the helper's cost is lower for closer songs (0 for the
+    /// same recording; unrelated songs mostly cost 0.16–0.2), so 1 − cost/0.2.
+    static func match(_ cost: Double) -> Double { max(0, min(1, 1 - cost / 0.2)) }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             Text(headline).font(.headline)
             ForEach(Array(result.matches.enumerated()), id: \.offset) { i, m in
+                let match = Self.match(m.cost)
                 Button { choose(m.name) } label: {
-                    HStack {
-                        Text(m.name).fontWeight(i == 0 && result.guess != nil ? .semibold : .regular)
-                        Spacer(minLength: 16)
-                        Text(String(format: "%.3f", m.cost)).font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack {
+                            Text(m.name).fontWeight(i == 0 && result.guess != nil ? .semibold : .regular)
+                            Spacer(minLength: 16)
+                            Text("\(Int((match * 100).rounded()))%").font(.caption.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                        }
+                        GeometryReader { g in
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(.quaternary)
+                                Capsule().fill(color(i)).frame(width: max(4, g.size.width * match))
+                            }
+                        }
+                        .frame(height: 5)
                     }
                     .contentShape(Rectangle())
                 }
@@ -192,10 +243,20 @@ struct IdentifyMatches: View {
                 .disabled(m.name == current)
                 .help(m.name == current ? "That's its name already" : "Name the song \u{201C}\(m.name)\u{201D}")
             }
-            Text("Lower is closer. Click a name to use it.").font(.caption).foregroundStyle(.secondary)
+            Text("Click a name to use it.").font(.caption).foregroundStyle(.secondary)
         }
         .padding(12)
-        .frame(minWidth: 240)
+        .frame(width: 260)
+    }
+
+    /// The best match is green when the helper is sure, yellow when it might be.
+    func color(_ i: Int) -> Color {
+        guard i == 0 else { return .secondary }
+        switch result.level {
+        case "confident": return .green
+        case "maybe": return .yellow
+        default: return .secondary
+        }
     }
 
     var headline: String {

@@ -29,7 +29,7 @@ struct DocumentWindow: View {
                     TimelineRepresentable(controller: controller)
                 }
                 .frame(minHeight: 200)
-                if controller.songView || controller.showMixer {
+                if controller.showMixer {
                     Divider()
                     MixPanel(controller: controller, document: document)
                         .frame(height: 250)
@@ -39,6 +39,9 @@ struct DocumentWindow: View {
         .frame(minWidth: 900, minHeight: 560)
         .sheet(isPresented: $controller.showPublish) {
             PublishSheet(controller: controller, document: document)
+        }
+        .sheet(isPresented: $controller.showAlbumInfo) {
+            AlbumInfoSheet(controller: controller, document: document)
         }
         .focusedSceneObject(controller)
         .onAppear {
@@ -65,13 +68,7 @@ struct TransportBar: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Picker("View", selection: Binding(get: { controller.songView },
-                                              set: { $0 ? controller.openSongView() : controller.closeSongView() })) {
-                Text("Session").tag(false)
-                Text("Song").tag(true)
-            }
-            .pickerStyle(.segmented).labelsHidden().fixedSize()
-            .help("Session view (⌘1): songs and the whole mix. Song view (⌘2): the selected song's levels and trims, and a track's effects.")
+            SelectionBadge(controller: controller)
             Divider().frame(height: 18)
             TimelineView(.periodic(from: .now, by: 0.1)) { _ in
                 HStack(spacing: 10) {
@@ -109,10 +106,41 @@ struct TransportBar: View {
             Text(controller.status).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             Toggle(isOn: $controller.showMixer) { Image(systemName: "slider.vertical.3") }
                 .toggleStyle(.button).help("Show the effects (⌥⌘M)")
-                .disabled(controller.songView)
         }
         .buttonStyle(.borderless)
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
+    }
+}
+
+/// What the track headers and effects are changing: the selected song (in
+/// its colour, with ✕ to deselect) or the whole session.
+struct SelectionBadge: View {
+    @ObservedObject var controller: SessionController
+
+    var body: some View {
+        if let i = controller.selectedIndex {
+            let song = controller.session.songs[i]
+            HStack(spacing: 5) {
+                Text(song.name).fontWeight(.semibold).lineLimit(1).truncationMode(.tail)
+                Spacer(minLength: 0)
+                Button { controller.deselect() } label: { Image(systemName: "xmark.circle.fill") }
+                    .buttonStyle(.borderless)
+                    .help("Deselect the song, to change the whole session (Esc)")
+            }
+            .foregroundStyle(.black.opacity(0.85))
+            .padding(.leading, 10).padding(.trailing, 5).padding(.vertical, 3)
+            .frame(width: 170)
+            .background(Capsule().fill(Color(nsColor: TimelineNSView.songColor(i, song))))
+            .help("Changes to levels, trims and effects are for “\(song.name)” only")
+        } else {
+            Text("Whole session")
+                .foregroundStyle(.secondary)
+                .padding(.leading, 10)
+                .frame(width: 185, alignment: .leading)
+                .padding(.vertical, 3)
+                .background(Capsule().strokeBorder(.separator))
+                .help("Changes to levels and effects are for the whole session; select a song to change just that song")
+        }
     }
 }

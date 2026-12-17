@@ -46,6 +46,9 @@ struct SessionCommands: Commands {
             }
             .keyboardShortcut("i")
             Divider()
+            Button("Album Info…") { controller?.showAlbumInfo = true }
+                .keyboardShortcut("i", modifiers: [.command, .option])
+                .disabled(controller == nil)
             Button("Publish…") { controller?.showPublish = true }
                 .keyboardShortcut("p", modifiers: [.command, .shift])
                 .disabled(controller == nil)
@@ -62,7 +65,7 @@ struct SessionCommands: Commands {
             Divider()
             Button("Rename Song") {
                 guard let c = controller, let id = c.selectedSongID else { return }
-                if c.songView { c.timeline?.beginRename(id) } else { c.renamingSongID = id }
+                c.renamingSongID = id
             }
             .disabled(controller?.selectedSongID == nil)
             Button("Confirm Name") { controller?.selectedSongID.map { controller?.confirmName($0) } }
@@ -91,9 +94,10 @@ struct SessionCommands: Commands {
                 .keyboardShortcut(.home, modifiers: [])
         }
         CommandGroup(after: .toolbar) {
-            Button("Session View") { controller?.closeSongView() }
+            Button("Deselect Song (Esc)") { controller?.deselect() }
                 .keyboardShortcut("1")
-            Button("Song View") { controller?.openSongView() }
+                .disabled(controller?.selectedSongID == nil)
+            Button("Zoom to Song") { controller?.zoomToSong() }
                 .keyboardShortcut("2")
                 .disabled(controller?.selectedSongID == nil)
             Divider()
@@ -106,7 +110,7 @@ struct SessionCommands: Commands {
             Button("Welcome to Jam Session") { openWindow(id: "welcome") }
                 .keyboardShortcut("1", modifiers: [.command, .shift])
             Button(controller?.showMixer == true ? "Hide Effects" : "Show Effects") {
-                controller?.closeSongView(); controller?.showMixer.toggle()
+                controller?.showMixer.toggle()
             }
                 .keyboardShortcut("m", modifiers: [.command, .option])
             Divider()

@@ -80,10 +80,8 @@ Done
 Next
 ----
 
-1. Song view, third round (done, see "Song view, round 3" at the end).
-   Open: the user proposed replacing the Session/Song modes with "a song
-   is selected" vs "none is"; the recommendation is in that section,
-   waiting on their answer before restructuring.
+1. Song view rounds 3 and 4 are done (see the sections at the end); ask
+   the user how the song-selection model feels in hand testing.
 2. Phase 4 follow-ups: publish for real (to the band's snowmound.com
    folder) once the user is happy with a session; see "Not verified yet".
    Possibly faster renders (one engine per lane for several songs, rather
@@ -499,7 +497,9 @@ Second round of follow-ups (2026-12-16)
   saved silently; `AskBeforeClosing` (SessionDocument.swift) turns that
   off for it (a class-method override on SwiftUI's private
   `FileWrapperPlatformDocument`, installed when the first document window
-  updates) and turns off autosaving elsewhere. ⌘S saves.
+  updates) and turns off autosaving elsewhere. ⌘S saves. (Reversed
+  2026-12-17 at the user's request: sessions autosave in place again,
+  without asking; `DocumentSettings` only turns off Versions.)
 - Songs are numbered by their place in the session, shared or not.
 - A song title's ▶ becomes ■ (stop) while that song plays.
 - Names (tracks, songs in the list) are edited by double-clicking; a
@@ -569,4 +569,43 @@ Song view, round 3 (2026-12-16)
 - Zoom to fit, when already fitted, zooms to ~10 minutes around the playhead.
 - Merge is menu-only (⌘J); Split is enabled only with the playhead in a
   song, Add only outside one (refreshed 5×/s in the transport bar).
+
+Round 4: song selection instead of modes (2026-12-17)
+-----------------------------------------------------
+
+- **No Session/Song modes.** A selected song *is* song view
+  (`SessionController.songSelected` is `selectedSongID != nil`): the track
+  headers, trims and effects show and change that song; with nothing
+  selected, the whole session. Shown by: a badge in the transport bar
+  (the song's name in its colour with ✕, or "Whole session"), everything
+  outside the song washed out with its edges drawn strong, other titles
+  faded, and the effects panel tinted in its colour with the name in a
+  capsule. Deselect: Esc, the badge's ✕, ⌘1, clicking a gap in the song
+  lane, or clicking the selected title again (deferred by the double-click
+  interval so a double-click doesn't deselect). Selecting doesn't zoom;
+  double-clicking a title (or the list, or ⌘2 Zoom to Song) zooms to it,
+  and double-clicking again zooms out to a minute either side. Clicks in
+  the track lanes move the playhead and pick the track, never the song.
+  The effects panel shows whenever Show Effects is on (⌥⌘M), song or not.
+- **Sessions save themselves** (user's request): SwiftUI's autosave in
+  place is back, so closing/quitting never asks; `DocumentSettings` turns
+  off Versions (each version of a package might keep a copy of the audio).
+  Checked with `-testClose YES`: closed without asking, the edit on disk.
+- **Match loudness at publish** (`master.match_loudness`, default on;
+  `master.loudness_lufs`, default −14): each rendered song is measured
+  (`LUFS.integrated`, BS.1770-4, matches ffmpeg's ebur128 to 0.05 LU) and
+  ffmpeg applies the gain then `alimiter` (−1 dBFS ceiling, latency
+  compensated). The real session's 27 songs all came out −14.0 ±0.2 LUFS
+  with peaks under full scale, in the same 51 s. `jamprobe lufs <files>`.
+- **Album info**: date, title, album folder, disc, notes (all already in
+  session.json) plus loudness, editable in File > Album Info… (⌥⌘I), the
+  Master panel's new Publishing box (summary, loudness, Album Info…), and
+  the Publish dialog (same form).
+- Identify Song shows a match percentage, 1 − cost/0.2 (unrelated songs
+  mostly cost 0.16–0.2, the same recording 0), with a bar: green for a
+  confident best match, yellow for a maybe.
+- Test options: `-testTrack <id|master>`, `-testAlbumInfo YES`;
+  `-testSongView YES` now means zoom to the `-testSelect`ed song.
+- Not verified by hand: deselecting by clicks, the zoom toggle, the
+  Identify popover's look, the stepper.
 

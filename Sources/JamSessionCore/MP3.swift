@@ -17,10 +17,15 @@ public enum MP3 {
 
     /// Encodes an audio file to MP3 with ID3v2.3 tags. Keys other than the
     /// standard ones (title, artist, album, track, disc, date) become TXXX frames.
-    public static func encode(_ input: URL, to output: URL, tags: [(String, String)]) throws {
+    public static func encode(_ input: URL, to output: URL, tags: [(String, String)], gainDB: Double? = nil) throws {
         guard let ffmpeg else { throw JamError("ffmpeg isn't installed (brew install ffmpeg); it's needed to make MP3s") }
-        var args = ["-hide_banner", "-loglevel", "error", "-y", "-i", input.path, "-map_metadata", "-1",
-                    "-c:a", "libmp3lame", "-q:a", String(quality)]
+        var args = ["-hide_banner", "-loglevel", "error", "-y", "-i", input.path, "-map_metadata", "-1"]
+        if let gainDB {
+            // Turned up or down, with a look-ahead limiter holding peaks under
+            // −1 dBFS (0.891), delay compensated, without its auto level.
+            args += ["-af", String(format: "volume=%.2fdB,alimiter=limit=0.891:attack=5:release=100:level=false:latency=true", gainDB)]
+        }
+        args += ["-c:a", "libmp3lame", "-q:a", String(quality)]
         for (k, v) in tags { args += ["-metadata", "\(k)=\(v)"] }
         args += ["-id3v2_version", "3", output.path]
         let p = Process()

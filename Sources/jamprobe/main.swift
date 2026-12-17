@@ -13,7 +13,8 @@ func usage() -> Never {
            jamprobe peaks <recording dir>
            jamprobe publish <package.jamsession> --into <album folder> [--go]   (dry run unless --go; trashes nothing: deletes)
            jamprobe learn <package.jamsession> --library <folder>   (a copy of the library, for testing)
-           jamprobe identify <package.jamsession> <song number>
+           jamprobe identify <package.jamsession> <song number> [<how many matches>]
+           jamprobe lufs <audio file>...
            jamprobe quiet <package.jamsession>      (each track's peak level per song)
            jamprobe levels <package.jamsession>     (what Suggest Levels would set; uncached)
     """)
@@ -146,13 +147,20 @@ do {
         if !r.skipped.isEmpty { print("skipped: \(r.skipped.joined(separator: ", "))") }
 
     case "identify":
-        guard args.count == 3, let n = Int(args[2]) else { usage() }
+        guard args.count >= 3, let n = Int(args[2]) else { usage() }
         let pkg = URL(filePath: args[1])
         let s = try SessionPackage.read(pkg)
-        guard let req = try s.identifyRequest(song: n - 1, package: pkg) else { print("no band"); break }
+        guard var req = try s.identifyRequest(song: n - 1, package: pkg) else { print("no band"); break }
+        if args.count > 3, let count = Int(args[3]) { req.count = count }
         let (r, t) = try await timeAsync { try await Helper.standard.run("identify", req, as: IdentifyResult.self) }
         print("\(s.songs[n - 1].name): guess \(r.guess ?? "-") (\(r.level)), \(String(format: "%.1f s", t))")
         for m in r.matches { print(String(format: "  %.4f  %@", m.cost, m.name)) }
+
+    case "lufs":
+        for path in args.dropFirst() {
+            let (l, t) = try time { try LUFS.integrated(URL(filePath: path)) }
+            print(String(format: "%.2f LUFS  (%.2f s)  %@", l, t, path))
+        }
 
     case "quiet":
         guard args.count == 2 else { usage() }

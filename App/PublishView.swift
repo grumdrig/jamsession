@@ -196,31 +196,11 @@ struct PublishView: View {
     }
 
     var albumFields: some View {
-        Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 6) {
-            GridRow {
-                Text("Album folder:").gridColumnAlignment(.trailing).frame(width: 100, alignment: .trailing)
-                SessionTextField(placeholder: session.name, value: session.destination) { v in
-                    model.controller.modify("Change Album Folder") { $0.destination = v }
-                }
-            }
-            GridRow {
-                Text("Title:").frame(width: 100, alignment: .trailing)
-                SessionTextField(placeholder: session.destination ?? session.name, value: session.title) { v in
-                    model.controller.modify("Change Album Title") { $0.title = v }
-                }
-            }
-            GridRow {
-                Text("Disc:").frame(width: 100, alignment: .trailing)
-                SessionTextField(placeholder: "none (for an album of several sessions: 1, 2…)",
-                                 value: session.disc.map(String.init)) { v in
-                    model.controller.modify("Change Disc") { $0.disc = v.flatMap { Int($0) }.flatMap { (1...99).contains($0) ? $0 : nil } }
-                }
-            }
-            GridRow(alignment: .top) {
-                Text("Notes:").frame(width: 100, alignment: .trailing)
-                SessionTextField(placeholder: "shown with the album", value: session.notes, multiline: true) { v in
-                    model.controller.modify("Change Album Notes") { $0.notes = v }
-                }
+        VStack(alignment: .leading, spacing: 6) {
+            AlbumInfoForm(controller: model.controller, session: session)
+            HStack {
+                Text("").frame(width: 100)
+                LoudnessSetting(controller: model.controller, master: session.master)
             }
         }
         .disabled(model.running)

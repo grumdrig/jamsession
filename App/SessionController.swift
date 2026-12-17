@@ -15,12 +15,14 @@ final class SessionController: ObservableObject {
     @Published private(set) var status = ""
     @Published var selectedSongID: String?
     @Published var showPublish = false
+    @Published var showAlbumInfo = false
     @Published var showMixer = true         // the effects panel, in session view
     /// The timeline's vertical scroll, for the track headers to follow.
     @Published private(set) var scrollY: CGFloat = 0
     @Published var follow = true            // keep the playhead in view while playing
-    /// Song view: the selected song's levels and trims, and the selected track's effects.
-    @Published var songView = false
+    /// With a song selected, the track headers and effects show and change
+    /// that song's levels, trims and effects; with none, the whole session's.
+    var songSelected: Bool { selectedSongID != nil }
     @Published var selectedTrackID: String?
     /// Soloed tracks (playback only; not saved).
     @Published var soloed: Set<String> = [] { didSet { applyMix() } }
@@ -63,6 +65,9 @@ final class SessionController: ObservableObject {
 
     var session: Session { document.session }
 
+    /// Shows a message in the status line.
+    func say(_ message: String) { status = message }
+
     private func load() {
         guard let packageURL else {
             status = "This session hasn't been saved yet."
@@ -102,7 +107,7 @@ final class SessionController: ObservableObject {
     /// The session changed (an edit, undo or redo): bring playback and the view up to date.
     private func sessionChanged() {
         applyMix()
-        if let id = selectedSongID, session.songIndex(id) == nil { selectedSongID = nil; songView = false }
+        if let id = selectedSongID, session.songIndex(id) == nil { selectedSongID = nil }
         timeline?.needsDisplay = true
     }
 
@@ -190,16 +195,15 @@ final class SessionController: ObservableObject {
 
     var selectedIndex: Int? { selectedSongID.flatMap { session.songIndex($0) } }
 
-    /// Selects a song; from the list, also moves the playhead to it and shows it.
+    /// Selects a song (nil: none, for the whole session); from the list,
+    /// also moves the playhead to it and scrolls it into view.
     func select(_ id: String?, seek: Bool = false) {
-        selectedSongID = id
-        guard let id, let i = session.songIndex(id) else { songView = false; return }
-        if seek {
-            let s = session.songs[i]
-            self.seek(to: s.start)
-            if songView { timeline?.focus(s.start, s.end) } else { timeline?.reveal(s.start, s.end) }
-        }
+        selectedSongID = id.flatMap { session.songIndex($0) == nil ? nil : $0 }
         timeline?.needsDisplay = true
+        guard seek, let i = selectedIndex else { return }
+        let s = session.songs[i]
+        self.seek(to: s.start)
+        timeline?.reveal(s.start, s.end)
     }
 
     func selectNeighbour(_ step: Int) {
@@ -263,28 +267,20 @@ final class SessionController: ObservableObject {
         modify(on ? "Fingerprint Song" : "Don't Fingerprint Song") { $0.songs[i].fingerprint = on }
     }
 
-    // MARK: - Song view
+    // MARK: - The selected song
 
     var selectedSong: Session.Song? { selectedIndex.map { session.songs[$0] } }
 
-    /// Shows the selected song (or the given one) in song view.
-    func openSongView(_ id: String? = nil) {
+    /// Selects the song (or keeps the selected one) and zooms to fill the view with it.
+    func zoomToSong(_ id: String? = nil) {
         if let id { select(id, seek: true) }
         guard let s = selectedSong else { status = "Select a song first."; return }
-        songView = true
         if selectedTrackID == nil { selectedTrackID = session.tracks.first?.id }
         timeline?.focus(s.start, s.end)
     }
 
-    /// Back to session view, zoomed out to show the song with about a minute on either side.
-    func closeSongView() {
-        let wasSongView = songView
-        songView = false
-        if wasSongView, let s = selectedSong {
-            timeline?.focus(max(0, s.start - 60), min(duration, s.end + 60))
-        }
-        timeline?.needsDisplay = true
-    }
+    /// No song selected: the headers and effects are the whole session's again.
+    func deselect() { select(nil) }
 
     func selectTrack(_ id: String?) {
         selectedTrackID = id
@@ -295,9 +291,17 @@ final class SessionController: ObservableObject {
         if soloed.contains(id) { soloed.remove(id) } else { soloed.insert(id) }
     }
 
-    /// Double-clicking a song's title: into song view for it, or back out.
-    func toggleSongView(_ id: String) {
-        if songView && selectedSongID == id { closeSongView() } else { openSongView(id) }
+    /// Double-clicking a song's title: selects it and zooms to it, or if it's
+    /// already filling the view, zooms out to show a minute on either side.
+    func toggleZoom(_ id: String) {
+        guard let i = session.songIndex(id) else { return }
+        let s = session.songs[i]
+        select(id)
+        if let tl = timeline, tl.isFocused(on: s.start, s.end) {
+            tl.focus(max(0, s.start - 60), min(duration, s.end + 60))
+        } else {
+            zoomToSong(id)
+        }
     }
 
     func setScrollY(_ y: CGFloat) { if y != scrollY { scrollY = y } }
@@ -351,7 +355,7 @@ final class SessionController: ObservableObject {
     // MARK: - Mix (the session's in session view; the song's in song view)
 
     /// The song whose mix is being edited (song view), if any.
-    var editingSongIndex: Int? { songView ? selectedIndex : nil }
+    var editingSongIndex: Int? { songSelected ? selectedIndex : nil }
 
     /// A track's mix as shown: the session's, or in song view, the song's.
     func mix(track ti: Int) -> TrackMix {
@@ -470,6 +474,7 @@ final class SessionController: ObservableObject {
     private func snapshotForTesting() {
         guard let path = UserDefaults.standard.string(forKey: "testSnapshot") else { return }
         if UserDefaults.standard.bool(forKey: "testPublish") { showPublish = true }   // -testPublish YES
+        if UserDefaults.standard.bool(forKey: "testAlbumInfo") { showAlbumInfo = true }   // -testAlbumInfo YES
         // -testIdentify YES: identify the selected song, and note what it heard.
         if UserDefaults.standard.bool(forKey: "testIdentify") {
             Task {
@@ -538,7 +543,7 @@ final class SessionController: ObservableObject {
         case 123: selectNeighbour(-1)                           // left arrow
         case 124: selectNeighbour(1)                            // right arrow
         case 36: if let id = selectedSongID { playSong(id) }    // return
-        case 53 where songView: closeSongView()                 // escape
+        case 53 where songSelected: deselect()                 // escape
         default: return false
         }
         return true

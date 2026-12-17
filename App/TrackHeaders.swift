@@ -91,7 +91,7 @@ struct TrackHeader: View {
             HStack(spacing: 4) {
                 Toggle("M", isOn: Binding(get: { mix.mute }, set: { controller.setMute(track: index, $0) }))
                     .toggleStyle(.button).controlSize(.mini)
-                    .help(controller.songView ? "Mute in this song" : "Mute")
+                    .help(controller.songSelected ? "Mute in this song" : "Mute")
                 Toggle("S", isOn: Binding(get: { controller.soloed.contains(track.id) },
                                           set: { _ in controller.toggleSolo(track.id) }))
                     .toggleStyle(.button).controlSize(.mini)
@@ -104,7 +104,7 @@ struct TrackHeader: View {
                 }
                 .controlSize(.mini)
                 .tint(controller.overrides(track: index, \.gainDB) ? .orange : nil)
-                .help((controller.songView ? "Level in this song: " : "Level: ")
+                .help((controller.songSelected ? "Level in this song: " : "Level: ")
                       + String(format: "%+.1f dB", mix.gainDB)
                       + (controller.overrides(track: index, \.gainDB) ? " (differs from the session's; orange)" : ""))
                 .overlay(alignment: .topTrailing) {

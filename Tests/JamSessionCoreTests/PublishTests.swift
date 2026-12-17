@@ -128,3 +128,32 @@ func makePackage(_ dir: URL, songs: [(String, Double, Double)], seconds: Double 
     _ = try OfflineRenderer.render(rec, mixes: [mix], master: MasterMix(), from: 0, to: 1, output: out)
     #expect(try peak(out) <= 1.0)
 }
+
+@Test func loudnessMatchesTheStandard() throws {
+    let d = try tempDir()
+    // BS.1770: a 1 kHz sine in one channel at −20 dBFS peak measures −23 LUFS.
+    let url = d.appending(path: "s.wav")
+    try makeWAV(url, seconds: 3, freq: 1000, amp: 0.1, rate: 48000)
+    #expect(abs(try LUFS.integrated(url) - -23.0) < 0.15)
+    #expect(LUFS.gated(steps: [0, 0, 0, 0, 0]) == -.infinity)
+}
+
+@Test(.enabled(if: MP3.ffmpeg != nil)) func publishingMatchesLoudness() throws {
+    let d = try tempDir()
+    var (pkg, s) = try makePackage(d, songs: [("Quiet", 0, 3)], seconds: 3)
+    s.tracks[0].mix.gainDB = -18
+    let folder = d.appending(path: "out")
+    for match in [true, false] {
+        s.master.matchLoudness = match
+        let plan = try Publisher.plan(s, artist: "B", target: .folder(folder))
+        let out = try Publisher.run(plan, session: s, package: pkg, trash: { try FileManager.default.removeItem(at: $0) }) { _ in }
+        let wav = d.appending(path: "decoded-\(match).wav")
+        let p = Process()
+        p.executableURL = MP3.ffmpeg
+        p.arguments = ["-loglevel", "error", "-y", "-i", out.values.first!.path, wav.path]
+        try p.run(); p.waitUntilExit()
+        let lufs = try LUFS.integrated(wav)
+        if match { #expect(abs(lufs - -14) < 0.5) } else { #expect(lufs < -25) }
+        #expect(try peak(wav) < 0.95)
+    }
+}

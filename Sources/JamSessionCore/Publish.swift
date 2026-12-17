@@ -171,10 +171,16 @@ public enum Publisher {
                                 ("soundmound_id", item.siteID), (sessionTag, plan.sessionKey)]
                     if let disc { tags.append(("disc", String(disc))) }
                     if date.count == 10 { tags.append(("date", date)) }
-                    try MP3.encode(wav, to: mp3, tags: tags)
+                    var gain: Double?
+                    if master.matchLoudness {
+                        let lufs = try LUFS.integrated(wav)
+                        if lufs.isFinite { gain = Double(master.loudnessLUFS) - lufs }
+                    }
+                    try MP3.encode(wav, to: mp3, tags: tags, gainDB: gain)
                     try? FileManager.default.removeItem(at: wav)
                     let n = state.lock.withLock { state.made[k] = mp3; state.done += 1; return state.done }
-                    progress(Progress(done: n, total: items.count, message: "Made \(item.number) \(item.title)"))
+                    let adjusted = gain.map { String(format: " (%+.1f dB)", $0) } ?? ""
+                    progress(Progress(done: n, total: items.count, message: "Made \(item.number) \(item.title)\(adjusted)"))
                 } catch {
                     state.lock.withLock { if state.error == nil { state.error = error } }
                     return

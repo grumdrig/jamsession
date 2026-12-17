@@ -17,7 +17,7 @@ struct SongList: View {
             }
         }
         .contextMenu(forSelectionType: String.self, menu: { _ in }) { ids in
-            if let id = ids.first { controller.openSongView(id) }   // double-click: song view
+            if let id = ids.first { controller.zoomToSong(id) }   // double-click: zoom to it
         }
         .overlay {
             if document.session.songs.isEmpty {
@@ -60,7 +60,7 @@ struct SongRow: View {
         .padding(.vertical, 2)
         .contextMenu {
             Button("Play") { controller.playSong(song.id) }
-            Button("Open in Song View") { controller.openSongView(song.id) }
+            Button("Zoom to Song") { controller.zoomToSong(song.id) }
             Button("Rename") { controller.renamingSongID = song.id }
             Button("Merge with Next") { controller.select(song.id); controller.mergeSelected() }
             Divider()

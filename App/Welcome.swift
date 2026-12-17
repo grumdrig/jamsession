@@ -152,13 +152,13 @@ final class AppState {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
         UserDefaults.standard.set(false, forKey: "NSShowAppCentricOpenPanelInsteadOfUntitledFile")
-        // Ask before closing an edited session (see AskBeforeClosing), as
-        // soon as there's a session document to find SwiftUI's class from.
+        // Sessions save themselves, without Versions (see DocumentSettings),
+        // set as soon as there's a session document to find SwiftUI's class from.
         NotificationCenter.default.addObserver(forName: NSWindow.didUpdateNotification, object: nil, queue: .main) { n in
             let window = n.object as? NSWindow
             MainActor.assumeIsolated {
                 if let window, let doc = NSDocumentController.shared.document(for: window) {
-                    AskBeforeClosing.install(for: doc)
+                    DocumentSettings.install(for: doc)
                 }
             }
         }
