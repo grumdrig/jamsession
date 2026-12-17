@@ -48,6 +48,144 @@ the same recording.
 File format: There'd be plusses and minuses to using Reaper's file format to
 store the data for the session. I'd like to consider this.
 
+Where things stand (handoff, 2026-12-16)
+========================================
+
+Read this first. The sections after it are the original request, the agreed
+plan, and what each phase found.
+
+Done
+----
+
+- Phases 0, 1 and 2 (engine, session format, helper, session window), and
+  most of phase 5 (the import dialog), plus a welcome window. Details in the
+  "Phase N results" sections at the end.
+- Launch: reopens the session that was open when the app quit; otherwise a
+  welcome window (Import Recording…, Open Session…, recent sessions).
+  Closing the last session or cancelling an import shows it again. The
+  standard launch Open panel is turned off (AppDelegate in App/Welcome.swift).
+- Import (File > Import Recording…, ⌘I): standard Open dialog for R16
+  folder(s), then the import dialog: preview player with waveform and the
+  songs found ("Identified N songs"), Session Date, Session Name, Band (no
+  default; "Recognizing (x%)…", then "Recognized as X", which gets selected
+  unless the user picked one; Import is disabled until a band or "No band"
+  is chosen), Save in (with "Will be saved as X.jamsession", or a red
+  warning if that name exists), "Move source recordings to trash after
+  import" (off by default). FLAC encoding ("Encoding audio as FLAC (n/N)")
+  and band recognition run in the background into a hidden
+  `.importing-<uuid>` folder in the destination, removed on cancel/quit and
+  at the next launch.
+
+Next
+----
+
+1. **Phase 3, song view** (not started): pick a song; its mixer, per-track
+   level offsets and start/end trims (`Session.SongTrack`, already in the
+   format but not used by the engine yet), a large effects panel along the
+   bottom for the selected track, "Suggest levels" (musicbiz `balance`).
+   The engine applies mixes per track, not per song yet: playback needs to
+   switch per-song gains at song boundaries, and trims (mute a track outside
+   its trim inside a song).
+2. **Phase 4, export and publish** (not started).
+3. Rest of **phase 5**: apply the band's template mix to tracks on import
+   (phase 6 decides where band mixes live); compute waveform peaks during
+   import so the first open is instant.
+4. Phase 6 (band templates, move the library) and phase 7 (port Python).
+
+Not verified yet (ask the user, or test)
+----------------------------------------
+
+- Closing the last session window brings back the welcome window
+  (AppleScript `close every window` hung, so it wasn't tested).
+- A complete import through the dialog, start to finish (the steps were
+  tested separately, and the dialog up to the Import button).
+- The sessions drive (/Volumes/Showbiz) format: saving relies on hard links
+  to avoid copying the audio; exFAT may not support them.
+- Whether Apple's effects are good enough: the user said the controls
+  "seem to work fine" but it's hard to judge without a friendlier mixer.
+
+Open question to the user
+-------------------------
+
+- The test session the user has been editing is at
+  `/tmp/jamprobe/sessions/2026-12-12.jamsession` (2 GB; macOS may clear
+  /tmp). Offered to move it to `~/Music/Jam Session/Sessions/` and delete
+  the rest of `/tmp/jamprobe` (FLAC copy, renders, screenshots, scripts);
+  no answer yet. Don't do it without a yes.
+
+Where things are
+----------------
+
+- Repo: `~/src/jamsession`, public at github.com/grumdrig/jamsession
+  (remote `origin`; remote `musicbiz` is the local musicbiz clone it came
+  from). The musicbiz CLI isn't maintained here any more.
+- Library: `~/Music/Jam Session/` (or `$JAMSESSION_LIBRARY`). Its `bands`
+  and `setups` are **symlinks to `~/src/musicbiz/bands` and `setups`**, the
+  live band data (song libraries), until phase 6 moves them. Default
+  import destination: `~/Music/Jam Session/Sessions` (UserDefaults
+  `importDestination`).
+- Test recording: `~/src/musicbiz/PROJ000` (R16 folder, 7 tracks, 2 h 14
+  min, Jacks and Aces). Only ever read from; don't trash it.
+- App: bundle id `com.grumdrig.jamsession`; UserDefaults keys
+  `lastSession`, `recentSessions`, `importDestination`.
+- Caches: waveform peaks in `~/Library/Caches/JamSession/peaks`.
+
+Code map
+--------
+
+- `Sources/JamSessionCore/` (Swift package, tested by `swift test`):
+  `Recording` (tracks of clips for the engine), `MixGraph` (per track
+  player → EQ (also the level) → AUDynamicsProcessor → fader, feeding the
+  main mix plus ambience and reverb send buses; `TrackMix`, `MasterMix`),
+  `Player` (realtime), `OfflineRender`, `FLAC` (ExtAudioFile encode,
+  sample-exact verify), `Session` + `SessionPackage` (format, JSON),
+  `SongEdits` (add/split/merge/delete/move edges, no overlaps), `Peaks`
+  (waveforms, cached), `Helper` (runs the Python helper; request/response
+  types), `Importer` (describe, analyze, copy, makeSession, finish;
+  `RecordingCopy`).
+- `Sources/jamprobe/`: CLI for measurements and headless import
+  (`swift run -c release jamprobe` for usage).
+- `App/` (built by the XcodeGen project): `JamSessionApp` (scenes, menus),
+  `Welcome` (welcome window, AppState, AppDelegate), `SessionDocument`
+  (ReferenceFileDocument; saves only session.json), `SessionController`
+  (per window: player, peaks, selection, undoable edits via `modify`,
+  `begin/endContinuousEdit`, key handling), `TimelineView` (AppKit
+  timeline + floating track labels), `SongList`, `MixerPanel`,
+  `DocumentWindow` (layout, transport bar), `ImportView` (dialog + model).
+- `python/`: the musicbiz code; `musicbiz/helper.py` is the JSON interface
+  (`bands`, `describe`, `analyze` (prints `progress x` lines on stderr),
+  `learn`). Venv in `python/.venv`.
+
+Working notes
+-------------
+
+- Build and run: `./run [session]` (regenerates the Xcode project with
+  XcodeGen every time, so new files in App/ are picked up; the .xcodeproj
+  and App/Info.plist are generated, not checked in). Tests: `swift test`
+  and `cd python && .venv/bin/pytest`.
+- Commit and push freely (the user said so); the repo is public, so no
+  secrets or private data.
+- Swift 6 strict concurrency: AppKit callbacks use `MainActor.assumeIsolated`
+  returning only Sendable values; don't capture non-Sendable things in
+  detached tasks. SourceKit shows spurious "cannot find …" errors; trust
+  the compiler.
+- Checking the UI: launch a separate copy with `open -n -a
+  ".build/xcode/Build/Products/Debug/Jam Session.app" --args …` and capture
+  **only its own window** (`screencapture -x -o -l<windowid>`, the window id
+  from CGWindowListCopyWindowInfo filtered by the app's pid). Never take a
+  full-screen screenshot: it captured the user's email once. First check
+  with `pgrep -fl "Jam Session.app"` whether the user has the app running,
+  and don't open or edit their session in a second copy. Quit test copies
+  by pid. Launch arguments for testing: `-testZoom <pts/s> -testTime <s>
+  -testSelect <song number>`, and `-testImport <R16 folder>
+  -importDestination <folder>` (use a /tmp destination). AppleScript
+  "close every window" hangs; quitting via AppleScript works.
+- The FLAC decoder needs a "warm-up" read at the end of each file before
+  seeks are fast (MixGraph.warm).
+- Never script a running REAPER (from musicbiz days; REAPER is no longer
+  part of this project).
+
+
 Agreed plan: Jam Session
 ========================
 
@@ -113,16 +251,16 @@ Song IDs
 Phases
 ------
 
-0. **Prototype the audio engine.** A bare app plays a real session's 8 FLACs
+0. **Prototype the audio engine** (done). A bare app plays a real session's 8 FLACs
    from disk through EQ → compressor → pan/level, plus an ambience send to a
    shared reverb, with play, pause and scrubbing. Check CPU use, how quickly
    a 2-hour session opens, and whether Apple's effects sound good enough. Also
    check offline (manual rendering) export of one song and FLAC encoding via
    AudioToolbox.
-1. **Repo and model.** Create the repo, Swift package/app target, the
+1. **Repo and model** (done). Create the repo, Swift package/app target, the
    `session.json` model with load/save and tests, and the Python helper
    wrapped as a JSON CLI (detect, guess names, guess band, learn songs).
-2. **Session view.** Timeline with all tracks and waveforms, playback
+2. **Session view** (done). Timeline with all tracks and waveforms, playback
    controls, and song editing: drag edges, add, split, merge, delete, rename,
    with the fingerprint and share switches.
 3. **Song view.** Pick a song: mixer for it, per-track level offsets and
@@ -133,7 +271,7 @@ Phases
    including the ID. Publish targets: snowmound album folder (album.json:
    title, notes, date, order; as `publish` does now) and plain folder.
    Learning the session's songs into the library after export.
-5. **Import wizard.** Choose the R16 folder; edit date and name; choose
+5. **Import wizard** (mostly done, see the handoff above). Choose the R16 folder; edit date and name; choose
    band, none, or auto-detect; mini player with waveform to identify the
    band by ear. FLAC conversion runs in the background meanwhile. Then the
    app creates the session from the band's template, detects songs and
@@ -249,3 +387,6 @@ Phase 2 follow-ups (2026-12-16)
   band "none" (or an unrecognised band) finds songs with the default settings.
 - For testing, launch arguments: `-testZoom pps -testTime s -testSelect n`
   and `-testImport <R16 folder> -importDestination <folder>`.
+- Later the same day: the welcome window and reopening the last session;
+  the import dialog's band choice, progress and wording as described in the
+  handoff section above.

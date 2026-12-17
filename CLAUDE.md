@@ -1,0 +1,19 @@
+# Jam Session
+
+A native Mac app (Swift 6, SwiftUI + AVAudioEngine) that turns Zoom R16
+multitrack band practice recordings into mixed, published songs. It replaces
+REAPER and the musicbiz CLI (whose Python code lives in `python/` and is called
+as a helper until it's ported).
+
+**Read PLAN.md first**: its "Where things stand" section has the current state,
+what's next, what's unverified, open questions, where everything is, a code map
+and working notes.
+
+Key rules (details in PLAN.md):
+
+- Build/run with `./run [session.jamsession]`; test with `swift test` and
+  `cd python && .venv/bin/pytest`.
+- Commit and push freely; the repo is public (no secrets or private data).
+- To check the UI, capture only the app's own window, never the whole screen,
+  and don't open or edit a session the user has open in their own copy of the app.
+- `~/Music/Jam Session/bands` is a symlink to musicbiz's live band data.
