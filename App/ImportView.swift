@@ -67,6 +67,10 @@ struct ImportView: View {
         .padding(20)
         .frame(width: 620)
         .onChange(of: model.finished) { if model.finished { dismissWindow(id: "import") } }
+        .task {   // shown without a recording chosen (e.g. reopened by the system): close it
+            try? await Task.sleep(for: .milliseconds(300))
+            if model.folders.isEmpty { dismissWindow(id: "import") }
+        }
         .onDisappear { model.cancel() }
     }
 }

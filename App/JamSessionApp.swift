@@ -19,6 +19,7 @@ struct JamSessionApp: App {
                 }
         }
         .defaultLaunchBehavior(UserDefaults.standard.string(forKey: "testImport") != nil ? .presented : .suppressed)
+        .restorationBehavior(.disabled)   // it only makes sense after choosing a recording
         .windowResizability(.contentSize)
     }
 }
