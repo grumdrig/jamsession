@@ -92,26 +92,24 @@ Next
    import so the first open is instant.
 4. Phase 6 (band templates, move the library) and phase 7 (port Python).
 
-Not verified yet (ask the user, or test)
-----------------------------------------
+Not verified yet
+----------------
 
-- Closing the last session window brings back the welcome window
-  (AppleScript `close every window` hung, so it wasn't tested).
-- A complete import through the dialog, start to finish (the steps were
-  tested separately, and the dialog up to the Import button).
 - The sessions drive (/Volumes/Showbiz) format: saving relies on hard links
-  to avoid copying the audio; exFAT may not support them.
+  to avoid copying the audio; exFAT may not support them. Check when it's
+  mounted (`diskutil info /Volumes/Showbiz`).
 - Whether Apple's effects are good enough: the user said the controls
   "seem to work fine" but it's hard to judge without a friendlier mixer.
 
-Open question to the user
--------------------------
+The user confirmed (2026-12-16) that closing the last session brings back
+the welcome window and that a complete import through the dialog works.
 
-- The test session the user has been editing is at
-  `/tmp/jamprobe/sessions/2026-12-12.jamsession` (2 GB; macOS may clear
-  /tmp). Offered to move it to `~/Music/Jam Session/Sessions/` and delete
-  the rest of `/tmp/jamprobe` (FLAC copy, renders, screenshots, scripts);
-  no answer yet. Don't do it without a yes.
+Test sessions
+-------------
+
+`/tmp/jamprobe/sessions/` holds throwaway test sessions; the user doesn't
+need them kept and is importing more to test. `/tmp/jamprobe` also has test
+leftovers (FLAC copy, renders, small scripts); fine to delete.
 
 Where things are
 ----------------
