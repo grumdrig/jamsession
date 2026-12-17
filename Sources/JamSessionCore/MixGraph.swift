@@ -80,17 +80,59 @@ final class TrackChain {
         AudioUnitSetParameter(comp.audioUnit, id, kAudioUnitScope_Global, 0, value, 0)
     }
 
-    /// Schedules the timeline from `start` for `frames` frames; player time 0 is `start`.
-    func schedule(from start: AVAudioFramePosition, frames: AVAudioFramePosition, sampleRate: Double) {
+    /// Separate readers for the faded pieces at trims, so they don't move the
+    /// read position of the files the player is reading.
+    private var readers: [Int: AVAudioFile] = [:]
+
+    static let fadeSeconds = 0.015
+
+    /// Schedules the timeline from `start` for `frames` frames; player time 0 is
+    /// `start`. Nothing plays in the silences (trims), which fade in and out.
+    func schedule(from start: AVAudioFramePosition, frames: AVAudioFramePosition, sampleRate: Double,
+                  silences: [Range<AVAudioFramePosition>] = []) {
         player.stop()
         let stop = start + frames
-        for (file, c) in clips {
+        let fade = AVAudioFramePosition(Self.fadeSeconds * sampleRate)
+        for (k, (file, c)) in clips.enumerated() {
             let lo = max(start, c.position), hi = min(stop, c.end)
             guard hi > lo else { continue }
-            player.scheduleSegment(file, startingFrame: c.offset + lo - c.position,
-                                   frameCount: AVAudioFrameCount(hi - lo),
-                                   at: AVAudioTime(sampleTime: lo - start, atRate: sampleRate))
+            for piece in subtract(lo..<hi, silences) {
+                let fadeIn = silences.contains { $0.upperBound == piece.lowerBound }
+                let fadeOut = silences.contains { $0.lowerBound == piece.upperBound }
+                var a = piece.lowerBound, b = piece.upperBound
+                let f = min(fade, (b - a) / (fadeIn && fadeOut ? 2 : 1))
+                if fadeIn && f > 0 { scheduleFaded(k, a..<a + f, up: true, start: start, sampleRate: sampleRate); a += f }
+                let tail = fadeOut && f > 0 ? (b - f)..<b : nil
+                if tail != nil { b -= f }
+                if b > a {
+                    player.scheduleSegment(file, startingFrame: c.offset + a - c.position,
+                                           frameCount: AVAudioFrameCount(b - a),
+                                           at: AVAudioTime(sampleTime: a - start, atRate: sampleRate))
+                }
+                if let tail { scheduleFaded(k, tail, up: false, start: start, sampleRate: sampleRate) }
+            }
         }
+    }
+
+    /// A short piece of clip k, faded in or out, as a buffer.
+    private func scheduleFaded(_ k: Int, _ r: Range<AVAudioFramePosition>, up: Bool,
+                               start: AVAudioFramePosition, sampleRate: Double) {
+        let c = clips[k].clip
+        guard let file = readers[k] ?? (try? AVAudioFile(forReading: c.url)),
+              let buf = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(r.count))
+        else { return }
+        readers[k] = file
+        file.framePosition = c.offset + r.lowerBound - c.position
+        guard (try? file.read(into: buf, frameCount: AVAudioFrameCount(r.count))) != nil,
+              let data = buf.floatChannelData else { return }
+        let n = Int(buf.frameLength)
+        for ch in 0..<Int(buf.format.channelCount) {
+            for i in 0..<n {
+                let x = Float(i) / Float(max(1, n - 1))
+                data[ch][i] *= up ? x : 1 - x
+            }
+        }
+        player.scheduleBuffer(buf, at: AVAudioTime(sampleTime: r.lowerBound - start, atRate: sampleRate))
     }
 }
 
@@ -196,9 +238,17 @@ public final class MixGraph {
         for (i, m) in mixes.enumerated() where i < tracks.count { apply(m, track: i) }
     }
 
+    /// Per track: where it's silent (trimmed out of a song), in frames.
+    var silences: [[Range<AVAudioFramePosition>]] = []
+
+    /// Uses a plan's trims for scheduling from now on.
+    public func setSilences(_ plan: MixPlan) { silences = plan.silenceFrames(sampleRate) }
+
     /// Schedules every track from `start` for `frames` frames (to the end if nil).
     func schedule(from start: AVAudioFramePosition, frames n: AVAudioFramePosition? = nil) {
         let n = n ?? max(0, frames - start)
-        for t in tracks { t.schedule(from: start, frames: n, sampleRate: sampleRate) }
+        for (i, t) in tracks.enumerated() {
+            t.schedule(from: start, frames: n, sampleRate: sampleRate, silences: i < silences.count ? silences[i] : [])
+        }
     }
 }

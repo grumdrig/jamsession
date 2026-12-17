@@ -24,6 +24,7 @@ final class TimelineNSView: NSView {
         case scrub(Double)
         case edge(id: String, isStart: Bool)
         case create(from: Double, to: Double)
+        case trim(song: String, track: String, isStart: Bool)
     }
     private var drag = Drag.none
 
@@ -75,12 +76,14 @@ final class TimelineNSView: NSView {
     }
 
     /// For testing: launch with `-testZoom <points per second> -testTime <seconds>
-    /// -testSelect <song number>` to start zoomed, scrolled and with a song selected.
+    /// -testSelect <song number> -testSongView YES` to start zoomed, scrolled, with a
+    /// song selected, and in song view.
     private func applyTestingDefaults() {
         let d = UserDefaults.standard
         let zoom = d.double(forKey: "testZoom"), t = d.double(forKey: "testTime"), song = d.integer(forKey: "testSelect")
         if zoom > 0 { self.zoom(to: zoom, anchor: 0); scroll(CGPoint(x: x(t), y: 0)) }
         if let c = controller, song > 0, song <= c.session.songs.count { c.select(c.session.songs[song - 1].id) }
+        if let c = controller, d.bool(forKey: "testSongView") { c.openSongView() }
     }
 
     func zoom(by factor: Double, anchor: Double? = nil) { zoom(to: pointsPerSecond * factor, anchor: anchor) }
@@ -94,6 +97,14 @@ final class TimelineNSView: NSView {
         if lo < visibleRect.minX || hi > visibleRect.maxX {
             scroll(CGPoint(x: max(0, lo - 0.1 * visibleRect.width), y: visibleRect.minY))
         }
+    }
+
+    /// Zooms so start…end fills the view, with a little room on either side.
+    func focus(_ start: Double, _ end: Double) {
+        let margin = max(2, 0.04 * (end - start))
+        zoom(to: Double(visibleRect.width) / (end - start + 2 * margin), anchor: start)
+        scroll(CGPoint(x: max(0, x(start - margin)), y: visibleRect.minY))
+        needsDisplay = true
     }
 
     override func magnify(with event: NSEvent) {
@@ -162,6 +173,10 @@ final class TimelineNSView: NSView {
             let top = tracksTop + CGFloat(ti) * Self.trackHeight
             let lane = NSRect(x: dirty.minX, y: top, width: dirty.width, height: Self.trackHeight)
             guard lane.intersects(dirty) else { continue }
+            if c.songView && track.id == c.selectedTrackID {
+                NSColor.controlAccentColor.withAlphaComponent(0.08).setFill()
+                lane.fill()
+            }
             NSColor.separatorColor.setFill()
             NSRect(x: dirty.minX, y: top + Self.trackHeight - 1, width: dirty.width, height: 1).fill()
             let mid = top + Self.trackHeight / 2, half = Self.trackHeight / 2 - 4
@@ -187,6 +202,7 @@ final class TimelineNSView: NSView {
             }
             ctx.setFillColor(wave.cgColor)
             ctx.fill(rects)
+            drawSongTrack(session, c, ti, track, top, dirty)
         }
 
         // Song edges across everything.
@@ -205,6 +221,37 @@ final class TimelineNSView: NSView {
         playheadX = x(t)
         NSColor.systemRed.setFill()
         NSRect(x: playheadX - 0.75, y: 0, width: 1.5, height: bounds.height).fill()
+    }
+
+    /// Over a track's lane: where it's trimmed out of songs (washed out), its
+    /// level offset in each song, and in song view, the selected song's trim handles.
+    private func drawSongTrack(_ session: Session, _ c: SessionController, _ ti: Int, _ track: Session.Track,
+                               _ top: CGFloat, _ dirty: NSRect) {
+        let t0 = time(dirty.minX), t1 = time(dirty.maxX)
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .medium), .foregroundColor: NSColor.secondaryLabelColor]
+        for (i, s) in session.songs.enumerated() where s.end >= t0 && s.start <= t1 {
+            let r = session.trim(song: i, track: track.id)
+            NSColor.windowBackgroundColor.withAlphaComponent(0.75).setFill()
+            if r.lowerBound > s.start {
+                NSRect(x: x(s.start), y: top, width: x(r.lowerBound) - x(s.start), height: Self.trackHeight - 1).fill()
+            }
+            if r.upperBound < s.end {
+                NSRect(x: x(r.upperBound), y: top, width: x(s.end) - x(r.upperBound), height: Self.trackHeight - 1).fill()
+            }
+            if let g = s.tracks[track.id]?.gainDB, g != 0, x(s.end) - x(s.start) > 50 {
+                NSAttributedString(string: String(format: "%+.1f dB", g), attributes: attrs)
+                    .draw(at: NSPoint(x: x(r.lowerBound) + 5, y: top + Self.trackHeight - 16))
+            }
+            if c.songView && s.id == c.selectedSongID {
+                NSColor.controlAccentColor.setFill()
+                for t in [r.lowerBound, r.upperBound] {
+                    let hx = x(t) + (t == r.lowerBound ? 0 : -3)
+                    NSBezierPath(roundedRect: NSRect(x: hx, y: top + 6, width: 3, height: Self.trackHeight - 13),
+                                 xRadius: 1.5, yRadius: 1.5).fill()
+                }
+            }
+        }
     }
 
     private func drawRuler(_ dirty: NSRect) {
@@ -278,6 +325,24 @@ final class TimelineNSView: NSView {
         return best.map { ($0.0, $0.1) }
     }
 
+    /// In song view, the selected song's trim handle under the point: (track id, isStart).
+    private func trimHandle(at p: NSPoint) -> (String, Bool)? {
+        guard let c = controller, c.songView, let i = c.selectedIndex, p.y >= tracksTop else { return nil }
+        let ti = Int((p.y - tracksTop) / Self.trackHeight)
+        guard c.session.tracks.indices.contains(ti) else { return nil }
+        let id = c.session.tracks[ti].id
+        let r = c.session.trim(song: i, track: id)
+        let ds = abs(x(r.lowerBound) - p.x), de = abs(x(r.upperBound) - p.x)
+        guard min(ds, de) <= Self.edgeSlop + 2 else { return nil }
+        return (id, ds <= de)
+    }
+
+    private func track(at p: NSPoint) -> String? {
+        guard let c = controller, p.y >= tracksTop else { return nil }
+        let ti = Int((p.y - tracksTop) / Self.trackHeight)
+        return c.session.tracks.indices.contains(ti) ? c.session.tracks[ti].id : nil
+    }
+
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         for a in trackingAreas { removeTrackingArea(a) }
@@ -287,7 +352,7 @@ final class TimelineNSView: NSView {
 
     override func mouseMoved(with event: NSEvent) {
         let p = convert(event.locationInWindow, from: nil)
-        (edge(at: p) != nil ? NSCursor.resizeLeftRight : NSCursor.arrow).set()
+        (edge(at: p) != nil || trimHandle(at: p) != nil ? NSCursor.resizeLeftRight : NSCursor.arrow).set()
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -309,6 +374,15 @@ final class TimelineNSView: NSView {
                 c.select(nil)
                 drag = .create(from: t, to: t)
             }
+        } else if c.songView {
+            // Song view: the song stays selected; clicking a lane picks its track.
+            if let tid = track(at: p) { c.selectTrack(tid) }
+            if let (tid, isStart) = trimHandle(at: p), let song = c.selectedSongID {
+                c.beginContinuousEdit()
+                drag = .trim(song: song, track: tid, isStart: isStart)
+            } else {
+                drag = .scrub(t)
+            }
         } else {
             c.select(c.session.songIndex(at: t).map { c.session.songs[$0].id })
             drag = .scrub(t)
@@ -325,6 +399,8 @@ final class TimelineNSView: NSView {
         case .none: return
         case .scrub: drag = .scrub(t)
         case .create(let a, _): drag = .create(from: a, to: t)
+        case .trim(let song, let track, let isStart):
+            c.update { $0.setTrim(song: song, track: track, isStart: isStart, to: t) }
         case .edge(let id, let isStart):
             guard let i = c.session.songIndex(id) else { return }
             let s = c.session.songs[i]
@@ -339,6 +415,9 @@ final class TimelineNSView: NSView {
         case .none: break
         case .scrub(let t): c.seek(to: t)
         case .edge: c.endContinuousEdit("Move Song Edge")
+        case .trim(_, let track, let isStart):
+            let name = c.session.tracks.first { $0.id == track }?.name ?? "Track"
+            c.endContinuousEdit(isStart ? "Trim \(name) Start" : "Trim \(name) End")
         case .create(let a, let b):
             if abs(b - a) >= Session.minSongLength {
                 var id: String?
@@ -366,7 +445,8 @@ final class TrackLabelsView: NSView {
             .font: NSFont.systemFont(ofSize: 11, weight: .medium), .foregroundColor: NSColor.labelColor]
         for (ti, track) in c.session.tracks.enumerated() {
             let top = TimelineNSView.rulerHeight + TimelineNSView.songHeight + CGFloat(ti) * TimelineNSView.trackHeight
-            let str = NSAttributedString(string: track.name + (track.mix.mute ? " (muted)" : ""), attributes: attrs)
+            let note = track.mix.mute ? " (muted)" : c.soloed.contains(track.id) ? " (solo)" : ""
+            let str = NSAttributedString(string: track.name + note, attributes: attrs)
             let size = str.size()
             let r = NSRect(x: 6, y: top + 4, width: size.width + 10, height: size.height + 2)
             NSColor.windowBackgroundColor.withAlphaComponent(0.85).setFill()

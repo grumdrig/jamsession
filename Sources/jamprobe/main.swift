@@ -11,6 +11,7 @@ func usage() -> Never {
            jamprobe import <R16 dir>... --into <folder> [--band B] [--name N]
            jamprobe session <package.jamsession>
            jamprobe peaks <recording dir>
+           jamprobe levels <package.jamsession>     (what Suggest Levels would set; uncached)
     """)
     exit(2)
 }
@@ -116,6 +117,33 @@ do {
             DispatchQueue.concurrentPerform(iterations: urls.count) { i in _ = try? Peaks.compute(urls[i]) }
         }
         print(String(format: "peaks for %d files in %.2f s (in parallel)", urls.count, t))
+
+    case "levels":
+        guard args.count == 2 else { usage() }
+        let pkg = URL(filePath: args[1])
+        let s = try SessionPackage.read(pkg)
+        let urls = s.tracks.map { $0.clips.map { pkg.appending(path: $0.file) } }
+        struct Box: @unchecked Sendable { var v: [[Loudness]] }
+        let box = Box(v: urls.map { $0.map { _ in Loudness(db: []) } })
+        let lock = NSLock()
+        nonisolated(unsafe) var out = box
+        let flat = urls.enumerated().flatMap { i, c in c.indices.map { (i, $0) } }
+        let (_, t) = try time {
+            DispatchQueue.concurrentPerform(iterations: flat.count) { k in
+                let (i, j) = flat[k]
+                let l = (try? Loudness.compute(urls[i][j])) ?? Loudness(db: [])
+                lock.lock(); out.v[i][j] = l; lock.unlock()
+            }
+        }
+        print(String(format: "measured %d files in %.2f s (in parallel)", flat.count, t))
+        let levels = s.suggestedLevels(envelopes: out.v)
+        for g in s.songs {
+            let changes = s.tracks.compactMap { tr -> String? in
+                let v = levels[g.id]?[tr.id] ?? 0
+                return v == 0 ? nil : String(format: "%@ %+.1f", tr.name, v)
+            }
+            if !changes.isEmpty { print("  \(g.name): \(changes.joined(separator: ", ")) dB") }
+        }
 
     case "session":
         guard args.count == 2 else { usage() }

@@ -66,6 +66,13 @@ extension Session {
     @discardableResult
     public mutating func mergeWithNext(_ id: String) -> Bool {
         guard let i = songIndex(id), i + 1 < songs.count else { return false }
+        // Each track goes out where it did in the second song.
+        let second = songs[i + 1].tracks
+        for id in Set(songs[i].tracks.keys).union(second.keys) {
+            var t = songs[i].tracks[id] ?? Session.SongTrack()
+            t.end = second[id]?.end
+            if t != Session.SongTrack() { songs[i].tracks[id] = t } else { songs[i].tracks[id] = nil }
+        }
         songs[i].end = songs[i + 1].end
         songs.remove(at: i + 1)
         return true

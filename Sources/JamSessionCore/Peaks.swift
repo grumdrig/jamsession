@@ -90,14 +90,14 @@ public struct Peaks: Sendable {
         return Peaks(sampleRate: sr, blockFrames: block, values: values)
     }
 
-    static func cacheURL(for url: URL) throws -> URL {
+    static func cacheURL(for url: URL, kind: String = "peaks") throws -> URL {
         let attrs = try FileManager.default.attributesOfItem(atPath: url.path)
         let size = (attrs[.size] as? NSNumber)?.int64Value ?? 0
         let mtime = (attrs[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
         let key = "\(url.resolvingSymlinksInPath().path)|\(size)|\(mtime)"
         let hash = SHA256.hash(data: Data(key.utf8)).prefix(12).map { String(format: "%02x", $0) }.joined()
         return FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appending(path: "JamSession/peaks/\(hash).peaks")
+            .appending(path: "JamSession/\(kind)/\(hash).\(kind)")
     }
 
     static let magic = Data("JSPEAKS1".utf8)

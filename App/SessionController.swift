@@ -16,12 +16,18 @@ final class SessionController: ObservableObject {
     @Published var selectedSongID: String?
     @Published var showMixer = false
     @Published var follow = true            // keep the playhead in view while playing
+    /// Song view: the selected song's levels and trims, and the selected track's effects.
+    @Published var songView = false
+    @Published var selectedTrackID: String?
+    /// Soloed tracks (playback only; not saved).
+    @Published var soloed: Set<String> = [] { didSet { applyMix() } }
+    @Published private(set) var suggesting = false
 
     /// Waveforms, per track, per clip (nil until loaded).
     private(set) var peaks: [[Peaks?]] = []
     private(set) var duration: Double = 0
     weak var timeline: TimelineNSView?
-    weak var window: NSWindow? { didSet { installKeyMonitor() } }
+    weak var window: NSWindow? { didSet { installKeyMonitor(); snapshotForTesting() } }
 
     private var cancellables: Set<AnyCancellable> = []
     private var keyMonitor: Any?
@@ -51,9 +57,8 @@ final class SessionController: ObservableObject {
         do {
             let rec = try SessionPackage.recording(session, in: packageURL)
             duration = rec.duration
-            let p = try Player(recording: rec)
-            p.graph.apply(session.tracks.map(\.mix), master: session.master)
-            player = p
+            player = try Player(recording: rec)
+            applyMix()
         } catch {
             status = "Can't play this session: \(error.localizedDescription)"
         }
@@ -80,10 +85,20 @@ final class SessionController: ObservableObject {
 
     /// The session changed (an edit, undo or redo): bring playback and the view up to date.
     private func sessionChanged() {
-        player?.graph.apply(session.tracks.map(\.mix), master: session.master)
-        if let id = selectedSongID, session.songIndex(id) == nil { selectedSongID = nil }
+        applyMix()
+        if let id = selectedSongID, session.songIndex(id) == nil { selectedSongID = nil; songView = false }
         timeline?.needsDisplay = true
         timeline?.labels?.needsDisplay = true
+    }
+
+    /// Brings playback up to date with the mix, the songs' levels and trims, and solos.
+    private func applyMix() {
+        var mixes = session.tracks.map(\.mix)
+        if !soloed.isEmpty {
+            for (i, t) in session.tracks.enumerated() where !soloed.contains(t.id) { mixes[i].mute = true }
+        }
+        player?.setMix(mixes, master: session.master, plan: session.mixPlan(duration: duration),
+                       rescheduleNow: continuousStart == nil)
     }
 
     // MARK: - Undoable edits
@@ -120,6 +135,7 @@ final class SessionController: ObservableObject {
         guard let old = continuousStart else { return }
         continuousStart = nil
         if old != document.session { registerUndo(restoring: old, actionName) }
+        applyMix()   // trims moved by dragging take effect now
     }
 
     /// A change in the middle of a continuous edit (no undo step of its own).
@@ -158,11 +174,11 @@ final class SessionController: ObservableObject {
     /// Selects a song; from the list, also moves the playhead to it and shows it.
     func select(_ id: String?, seek: Bool = false) {
         selectedSongID = id
-        guard let id, let i = session.songIndex(id) else { return }
+        guard let id, let i = session.songIndex(id) else { songView = false; return }
         if seek {
             let s = session.songs[i]
             self.seek(to: s.start)
-            timeline?.reveal(s.start, s.end)
+            if songView { timeline?.focus(s.start, s.end) } else { timeline?.reveal(s.start, s.end) }
         }
         timeline?.needsDisplay = true
     }
@@ -228,6 +244,76 @@ final class SessionController: ObservableObject {
         modify(on ? "Fingerprint Song" : "Don't Fingerprint Song") { $0.songs[i].fingerprint = on }
     }
 
+    // MARK: - Song view
+
+    var selectedSong: Session.Song? { selectedIndex.map { session.songs[$0] } }
+
+    /// Shows the selected song (or the given one) in song view.
+    func openSongView(_ id: String? = nil) {
+        if let id { select(id, seek: true) }
+        guard let s = selectedSong else { status = "Select a song first."; return }
+        songView = true
+        if selectedTrackID == nil { selectedTrackID = session.tracks.first?.id }
+        timeline?.focus(s.start, s.end)
+    }
+
+    func closeSongView() {
+        songView = false
+        timeline?.needsDisplay = true
+    }
+
+    func selectTrack(_ id: String?) {
+        selectedTrackID = id
+        timeline?.needsDisplay = true
+    }
+
+    func toggleSolo(_ id: String) {
+        if soloed.contains(id) { soloed.remove(id) } else { soloed.insert(id) }
+        timeline?.labels?.needsDisplay = true
+    }
+
+    /// Measures every track's level in every song and sets each song's track
+    /// levels to bring it back to the session's usual balance (one undo step).
+    func suggestLevels() {
+        guard let packageURL, !suggesting, !session.songs.isEmpty else { return }
+        suggesting = true
+        status = "Measuring levels…"
+        let urls = session.tracks.map { $0.clips.map { packageURL.appending(path: $0.file) } }
+        Task {
+            let result = await Task.detached(priority: .userInitiated) { () -> Result<[[Loudness]], Error> in
+                do {
+                    return .success(try await withThrowingTaskGroup(of: (Int, Int, Loudness).self) { g in
+                        for (i, clips) in urls.enumerated() {
+                            for (j, url) in clips.enumerated() { g.addTask { (i, j, try Loudness.load(url)) } }
+                        }
+                        var out = urls.map { $0.map { _ in Loudness(db: []) } }
+                        for try await (i, j, l) in g { out[i][j] = l }
+                        return out
+                    })
+                } catch { return .failure(error) }
+            }.value
+            suggesting = false
+            switch result {
+            case .failure(let e):
+                status = "Couldn't measure the levels: \(e.localizedDescription)"
+            case .success(let envelopes):
+                let levels = session.suggestedLevels(envelopes: envelopes)
+                var changes = 0
+                modify("Suggest Levels") { s in
+                    for song in s.songs {
+                        for t in s.tracks {
+                            let db = levels[song.id]?[t.id] ?? 0
+                            if db != 0 { changes += 1 }
+                            s.setSongGain(song: song.id, track: t.id, db)
+                        }
+                    }
+                }
+                status = changes == 0 ? "Every song is already close to the session's balance."
+                    : "Suggested \(changes) level change\(changes == 1 ? "" : "s") (undo to go back)."
+            }
+        }
+    }
+
     /// The song's number in the export (songs not shared aren't numbered).
     func exportNumber(_ id: String) -> Int? {
         var n = 0
@@ -236,6 +322,20 @@ final class SessionController: ObservableObject {
             if s.id == id { return n }
         }
         return nil
+    }
+
+    /// For testing: launch with `-testSnapshot <file.png>` to have the window
+    /// draw itself into a PNG a few seconds after it opens (works even while
+    /// the screen is locked, unlike screencapture).
+    private func snapshotForTesting() {
+        guard let path = UserDefaults.standard.string(forKey: "testSnapshot") else { return }
+        Task {
+            try? await Task.sleep(for: .seconds(4))
+            guard let view = window?.contentView?.superview ?? window?.contentView,
+                  let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+            view.cacheDisplay(in: view.bounds, to: rep)
+            try? rep.representation(using: .png, properties: [:])?.write(to: URL(filePath: path))
+        }
     }
 
     // MARK: - Keys
@@ -260,6 +360,7 @@ final class SessionController: ObservableObject {
         case 123: selectNeighbour(-1)                           // left arrow
         case 124: selectNeighbour(1)                            // right arrow
         case 36: if let id = selectedSongID { playSong(id) }    // return
+        case 53 where songView: closeSongView()                 // escape
         default: return false
         }
         return true

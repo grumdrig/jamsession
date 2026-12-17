@@ -1,0 +1,147 @@
+import AVFoundation
+import Foundation
+import Testing
+@testable import JamSessionCore
+
+func threeSongsWithTracks() -> Session {
+    var s = Session(name: "t", date: "2026-12-16")
+    s.tracks = [Session.Track(id: "a", name: "vocals"), Session.Track(id: "b", name: "bass")]
+    s.songs = [Session.Song(name: "x", start: 10, end: 40), Session.Song(name: "y", start: 50, end: 80),
+               Session.Song(name: "z", start: 90, end: 120)]
+    return s
+}
+
+@Test func songSpansMeetHalfway() {
+    let s = threeSongsWithTracks()
+    #expect(s.songSpans(duration: 130) == [0..<45, 45..<85, 85..<130])
+}
+
+@Test func planGainsFollowTheSpans() {
+    var s = threeSongsWithTracks()
+    s.songs[1].tracks["b"] = { var t = Session.SongTrack(); t.gainDB = 3; return t }()
+    let plan = s.mixPlan(duration: 130)
+    var base = TrackMix(); base.gainDB = -6
+    #expect(plan.mixes([base, base], at: 44).map(\.gainDB) == [-6, -6])
+    #expect(plan.mixes([base, base], at: 46).map(\.gainDB) == [-6, -3])
+    #expect(plan.mixes([base, base], at: 129).map(\.gainDB) == [-6, -6])
+    #expect(plan.changes(from: 0, to: 130) == [45, 85])
+    #expect(plan.changes(from: 50, to: 80) == [])
+}
+
+@Test func trimsBecomeSilences() {
+    var s = threeSongsWithTracks()
+    var t = Session.SongTrack(); t.start = 55; t.end = 200   // end past the song: no trim there
+    s.songs[1].tracks["a"] = t
+    #expect(s.trim(song: 1, track: "a") == 55...80)
+    #expect(s.trim(song: 0, track: "a") == 10...40)
+    let plan = s.mixPlan(duration: 130)
+    #expect(plan.silences == [[50..<55], []])
+}
+
+@Test func subtractRanges() {
+    #expect(subtract(0..<10, []) == [0..<10])
+    #expect(subtract(0..<10, [2..<3, 5..<7]) == [0..<2, 3..<5, 7..<10])
+    #expect(subtract(0..<10, [-5..<1, 9..<20]) == [1..<9])
+    #expect(subtract(3..<4, [0..<10]) == [])
+}
+
+@Test func mergeKeepsTheSecondSongsEndTrims() {
+    var s = threeSongsWithTracks()
+    var t = Session.SongTrack(); t.end = 30; t.gainDB = 2
+    s.songs[0].tracks["a"] = t
+    var u = Session.SongTrack(); u.end = 70
+    s.songs[1].tracks["b"] = u
+    s.mergeWithNext(s.songs[0].id)
+    #expect(s.songs[0].tracks["a"]?.end == nil && s.songs[0].tracks["a"]?.gainDB == 2)
+    #expect(s.songs[0].tracks["b"]?.end == 70)
+}
+
+/// Level (peak) of a rendered WAV between two times.
+func peak(_ url: URL, from a: Double, to b: Double) throws -> Float {
+    let f = try AVAudioFile(forReading: url)
+    let sr = f.fileFormat.sampleRate
+    f.framePosition = AVAudioFramePosition(a * sr)
+    let n = AVAudioFrameCount((b - a) * sr)
+    let buf = AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: n)!
+    try f.read(into: buf, frameCount: n)
+    var m: Float = 0
+    for c in 0..<Int(buf.format.channelCount) {
+        for i in 0..<Int(buf.frameLength) { m = max(m, abs(buf.floatChannelData![c][i])) }
+    }
+    return m
+}
+
+@Test func renderAppliesSongLevelsAndTrims() throws {
+    let d = try tempDir()
+    try makeWAV(d.appending(path: "t.wav"), seconds: 6, amp: 0.2)
+    let rec = try Recording(folder: d)
+    var s = Session(name: "t", date: "2026-12-16")
+    s.tracks = [Session.Track(id: "a", name: "t")]
+    s.songs = [Session.Song(name: "x", start: 0, end: 2), Session.Song(name: "y", start: 3, end: 6)]
+    var t = Session.SongTrack(); t.gainDB = 6; t.end = 5
+    s.songs[1].tracks["a"] = t
+    var mix = TrackMix(); mix.pan = -1
+    let out = d.appending(path: "r.wav")
+    _ = try OfflineRenderer.render(rec, mixes: [mix], master: MasterMix(), plan: s.mixPlan(duration: 6),
+                                   from: 0, to: 6, output: out)
+    let first = try peak(out, from: 0.5, to: 2.4), second = try peak(out, from: 2.6, to: 4.9)
+    #expect(abs(second / first - 2) < 0.1, "+6 dB in the second song, got \(second / first)")
+    #expect(try peak(out, from: 5.02, to: 6) == 0, "trimmed out after 5 s")
+}
+
+@Test func balanceRules() {
+    // The musicbiz test, with fixed "random" offsets.
+    let names = ["vocals", "guitar", "keys1", "keys2", "drums overhead", "drum kick", "bass"]
+    let usual: [Double] = [-20, -18, -22, -23, -15, -12, -80]    // bass: silent track
+    let n = 13
+    let loud = (0..<n).map { 3 * sin(Double($0) * 1.7) }        // some songs louder overall
+    var lv = names.indices.map { t in (0..<n).map { s in usual[t] + loud[s] + 0.3 * sin(Double(t * 31 + s * 7)) } }
+    lv[0][1] -= 6          // singer off the mic
+    lv[0][3] -= 30         // instrumental: not singing
+    lv[1][2] += 4          // guitar turned up
+    lv[2][4] += 5; lv[3][4] += 5   // stereo pair moves together
+    lv[0][5] -= 1          // under 1.5 dB: left alone
+    lv[1][12] += 6         // unusable songs aren't balanced
+    let usable = (0..<n).map { $0 != 12 }
+    let adj = Balance.balance(levels: lv, names: names, usable: usable)
+    #expect(abs(adj[0][1] - 6) <= 1)
+    #expect(adj[0][3] == 0)
+    #expect(abs(adj[1][2] + 4) <= 1)
+    #expect(adj[2][4] == adj[3][4] && abs(adj[2][4] + 5) <= 1)
+    #expect(adj[0][5] == 0)
+    #expect(adj.allSatisfy { $0[12] == 0 } && adj[6].allSatisfy { $0 == 0 })
+    #expect(adj.joined().filter { $0 != 0 }.count == 4)   // nothing else touched
+    // The same as musicbiz's balance() gives for these levels.
+    #expect(adj[0][1] == 5.8 && adj[1][2] == -4.1 && adj[2][4] == -4.9)
+}
+
+@Test func instrumentKeys() {
+    #expect(Balance.instrument("keys1") == "keys")
+    #expect(Balance.instrument("Mic L") == "mic")
+    #expect(Balance.instrument("drum kick") == "drum kick")
+    #expect(Balance.instrument("2") == "2")
+}
+
+@Test func loudnessOfASine() throws {
+    let d = try tempDir()
+    let url = d.appending(path: "t.wav")
+    try makeWAV(url, seconds: 2.2, amp: 0.5)
+    let l = try Loudness.compute(url)
+    #expect(l.db.count == 4)
+    #expect(abs(l.db[0] - 20 * log10f(0.5 / sqrtf(2))) < 0.2)   // RMS of a sine: amp/√2
+}
+
+@Test func trimEditsStayInTheSong() {
+    var s = threeSongsWithTracks()
+    let id = s.songs[1].id
+    s.setTrim(song: id, track: "a", isStart: true, to: 30)
+    #expect(s.songs[1].tracks["a"] == nil)                // at the edge: no trim
+    s.setTrim(song: id, track: "a", isStart: true, to: 60)
+    s.setTrim(song: id, track: "a", isStart: false, to: 55)
+    #expect(s.trim(song: 1, track: "a") == 60...61)       // at least a second left
+    s.setSongGain(song: id, track: "a", 2)
+    s.resetTrims(song: id, track: "a")
+    #expect(s.songs[1].tracks["a"]?.start == nil && s.songs[1].tracks["a"]?.gainDB == 2)
+    s.setSongGain(song: id, track: "a", 0)
+    #expect(s.songs[1].tracks.isEmpty)
+}

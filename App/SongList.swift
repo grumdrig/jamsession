@@ -15,6 +15,9 @@ struct SongList: View {
                     .tag(song.id)
             }
         }
+        .contextMenu(forSelectionType: String.self, menu: { _ in }) { ids in
+            if let id = ids.first { controller.openSongView(id) }   // double-click: song view
+        }
         .overlay {
             if document.session.songs.isEmpty {
                 Text("No songs yet.\nDrag in the song lane to add one.")
@@ -60,6 +63,7 @@ struct SongRow: View {
         .padding(.vertical, 2)
         .contextMenu {
             Button("Play") { controller.playSong(song.id) }
+            Button("Open in Song View") { controller.openSongView(song.id) }
             Button("Merge with Next") { controller.select(song.id); controller.mergeSelected() }
             Divider()
             Button("Delete") { controller.select(song.id); controller.deleteSelected() }

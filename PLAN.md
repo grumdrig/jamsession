@@ -57,8 +57,8 @@ plan, and what each phase found.
 Done
 ----
 
-- Phases 0, 1 and 2 (engine, session format, helper, session window), and
-  most of phase 5 (the import dialog), plus a welcome window. Details in the
+- Phases 0, 1, 2 and 3 (engine, session format, helper, session window,
+  song view), and most of phase 5 (the import dialog), plus a welcome window. Details in the
   "Phase N results" sections at the end.
 - Launch: reopens the session that was open when the app quit; otherwise a
   welcome window (Import Recording…, Open Session…, recent sessions).
@@ -79,18 +79,14 @@ Done
 Next
 ----
 
-1. **Phase 3, song view** (not started): pick a song; its mixer, per-track
-   level offsets and start/end trims (`Session.SongTrack`, already in the
-   format but not used by the engine yet), a large effects panel along the
-   bottom for the selected track, "Suggest levels" (musicbiz `balance`).
-   The engine applies mixes per track, not per song yet: playback needs to
-   switch per-song gains at song boundaries, and trims (mute a track outside
-   its trim inside a song).
-2. **Phase 4, export and publish** (not started).
-3. Rest of **phase 5**: apply the band's template mix to tracks on import
+1. **Phase 4, export and publish** (not started). `OfflineRenderer.render`
+   already takes the session's `MixPlan` (song levels switched exactly at
+   span boundaries, trims), so exporting a song is render → MP3 → tags.
+2. Rest of **phase 5**: apply the band's template mix to tracks on import
    (phase 6 decides where band mixes live); compute waveform peaks during
    import so the first open is instant.
-4. Phase 6 (band templates, move the library) and phase 7 (port Python).
+3. Phase 6 (band templates, move the library) and phase 7 (port Python;
+   `balance` is already ported, as `Balance` in Swift).
 
 Not verified yet
 ----------------
@@ -99,7 +95,14 @@ Not verified yet
   to avoid copying the audio; exFAT may not support them. Check when it's
   mounted (`diskutil info /Volumes/Showbiz`).
 - Whether Apple's effects are good enough: the user said the controls
-  "seem to work fine" but it's hard to judge without a friendlier mixer.
+  "seem to work fine" but it's hard to judge without a friendlier mixer
+  (song view's effects panel is that friendlier mixer; ask again).
+- Song view (phase 3) by ear and by hand: it was built while the screen
+  was locked, so it's been checked only through snapshots and tests, not
+  by playing, clicking or dragging. In particular: per-song levels
+  switching while playing (a 20 ms timer, in the gap between songs), trim
+  fades (15 ms) for clicks, dragging trim handles, double-click in the
+  song list opening song view, and Suggest Levels in the app.
 
 The user confirmed (2026-12-16) that closing the last session brings back
 the welcome window and that a complete import through the dialog works.
@@ -137,19 +140,24 @@ Code map
   main mix plus ambience and reverb send buses; `TrackMix`, `MasterMix`),
   `Player` (realtime), `OfflineRender`, `FLAC` (ExtAudioFile encode,
   sample-exact verify), `Session` + `SessionPackage` (format, JSON),
-  `SongEdits` (add/split/merge/delete/move edges, no overlaps), `Peaks`
+  `SongEdits` (add/split/merge/delete/move edges, no overlaps), `SongMix`
+  (`MixPlan`: song spans, level offsets, trims as silences; editing song
+  levels and trims), `Balance` (Suggest Levels; `Loudness` envelopes,
+  cached in `~/Library/Caches/JamSession/loudness`), `Peaks`
   (waveforms, cached), `Helper` (runs the Python helper; request/response
   types), `Importer` (describe, analyze, copy, makeSession, finish;
   `RecordingCopy`).
 - `Sources/jamprobe/`: CLI for measurements and headless import
-  (`swift run -c release jamprobe` for usage).
+  (`swift run -c release jamprobe` for usage; `levels <session>` prints
+  what Suggest Levels would set).
 - `App/` (built by the XcodeGen project): `JamSessionApp` (scenes, menus),
   `Welcome` (welcome window, AppState, AppDelegate), `SessionDocument`
   (ReferenceFileDocument; saves only session.json), `SessionController`
   (per window: player, peaks, selection, undoable edits via `modify`,
   `begin/endContinuousEdit`, key handling), `TimelineView` (AppKit
   timeline + floating track labels), `SongList`, `MixerPanel`,
-  `DocumentWindow` (layout, transport bar), `ImportView` (dialog + model).
+  `DocumentWindow` (layout, transport bar), `SongPanel` (song view's
+  track strips and effects panel), `ImportView` (dialog + model).
 - `python/`: the musicbiz code; `musicbiz/helper.py` is the JSON interface
   (`bands`, `describe`, `analyze` (prints `progress x` lines on stderr),
   `learn`). Venv in `python/.venv`.
@@ -167,6 +175,11 @@ Working notes
   returning only Sendable values; don't capture non-Sendable things in
   detached tasks. SourceKit shows spurious "cannot find …" errors; trust
   the compiler.
+- Checking the UI while the screen is locked (screencapture fails then):
+  launch with `-testSnapshot <file.png>` and the window draws itself into
+  the PNG after 4 s (the sidebar comes out blank). `-testSongView YES`
+  opens song view on the `-testSelect` song. Test launches change the
+  UserDefaults `lastSession` and `recentSessions`; put them back after.
 - Checking the UI: launch a separate copy with `open -n -a
   ".build/xcode/Build/Products/Debug/Jam Session.app" --args …` and capture
   **only its own window** (`screencapture -x -o -l<windowid>`, the window id
@@ -388,3 +401,34 @@ Phase 2 follow-ups (2026-12-16)
 - Later the same day: the welcome window and reopening the last session;
   the import dialog's band choice, progress and wording as described in the
   handoff section above.
+
+Phase 3 results (2026-12-16)
+----------------------------
+
+- **Song view**: the Session/Song switch in the transport bar, ⌘1/⌘2,
+  double-clicking a song in the list, or "Open in Song View". The timeline
+  zooms to the song, and the bottom panel shows each track's level in
+  this song (an offset on the track's session level), mute, solo (for
+  listening; not saved), and where it plays; below, a large effects panel
+  for the selected track (level, pan, EQ, compression, ambience, reverb;
+  these apply to the whole session). Click a lane or strip to select a
+  track. Esc goes back to the session.
+- **Trims**: in song view each lane has handles at the selected song's
+  edges; drag them in to cut a track's start or end in that song. Trimmed
+  parts are washed out on the timeline (in both views), and a track's
+  song level shows as "+3.0 dB" in its lane.
+- **Engine**: `Session.mixPlan` turns the songs into spans (meeting
+  halfway between songs, as balance's steps did) with per-track offsets,
+  and trims into silences. Playback skips silences when scheduling, with
+  15 ms fades at the cuts, and a timer switches the levels when the
+  playhead crosses into another span. The offline renderer renders in
+  pieces split at the span boundaries, so export is sample-exact. Merging
+  songs now keeps the second song's end trims.
+- **Suggest Levels** (Song menu, or the song panel): musicbiz's `balance`,
+  ported to Swift and giving the same numbers on the same input. It
+  measures the recording itself (RMS per 0.5 s, about 4 s for a 2-hour
+  7-track session, then cached), not the rendered tracks as musicbiz did:
+  a track's level and EQ shift every song alike, so they don't change the
+  result; compression does a little (it would suggest slightly too much
+  for heavily compressed tracks). It sets every song's offsets at once
+  (one undo step). Songs neither shared nor fingerprinted are left alone.

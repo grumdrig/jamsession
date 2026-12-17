@@ -26,7 +26,11 @@ struct DocumentWindow: View {
                 Divider()
                 TimelineRepresentable(controller: controller)
                     .frame(minHeight: 200)
-                if controller.showMixer {
+                if controller.songView && controller.selectedSongID != nil {
+                    Divider()
+                    SongPanel(controller: controller, document: document)
+                        .frame(height: 360)
+                } else if controller.showMixer {
                     Divider()
                     MixerPanel(controller: controller, document: document)
                         .frame(height: 270)
@@ -59,6 +63,14 @@ struct TransportBar: View {
 
     var body: some View {
         HStack(spacing: 10) {
+            Picker("View", selection: Binding(get: { controller.songView },
+                                              set: { $0 ? controller.openSongView() : controller.closeSongView() })) {
+                Text("Session").tag(false)
+                Text("Song").tag(true)
+            }
+            .pickerStyle(.segmented).labelsHidden().fixedSize()
+            .help("Session view (⌘1): songs and the whole mix. Song view (⌘2): the selected song's levels and trims, and a track's effects.")
+            Divider().frame(height: 18)
             TimelineView(.periodic(from: .now, by: 0.1)) { _ in
                 HStack(spacing: 10) {
                     Button { controller.togglePlay() } label: {
@@ -90,6 +102,7 @@ struct TransportBar: View {
             Text(controller.status).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             Toggle(isOn: $controller.showMixer) { Image(systemName: "slider.vertical.3") }
                 .toggleStyle(.button).help("Show the mixer (⌥⌘M)")
+                .disabled(controller.songView)
         }
         .buttonStyle(.borderless)
         .padding(.horizontal, 10)

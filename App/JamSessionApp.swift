@@ -58,6 +58,9 @@ struct SessionCommands: Commands {
             Divider()
             Button("Confirm Name") { controller?.selectedSongID.map { controller?.confirmName($0) } }
                 .keyboardShortcut("k")
+            Button("Suggest Levels") { controller?.suggestLevels() }
+                .disabled(controller == nil || controller?.suggesting == true)
+            Divider()
             Button("Toggle Share") {
                 if let c = controller, let i = c.selectedIndex { c.setShare(c.session.songs[i].id, !c.session.songs[i].share) }
             }
@@ -79,6 +82,12 @@ struct SessionCommands: Commands {
                 .keyboardShortcut(.home, modifiers: [])
         }
         CommandGroup(after: .toolbar) {
+            Button("Session View") { controller?.closeSongView() }
+                .keyboardShortcut("1")
+            Button("Song View") { controller?.openSongView() }
+                .keyboardShortcut("2")
+                .disabled(controller?.selectedSongID == nil)
+            Divider()
             Button("Zoom In") { controller?.timeline?.zoom(by: 1.5) }
                 .keyboardShortcut("=")
             Button("Zoom Out") { controller?.timeline?.zoom(by: 1 / 1.5) }
@@ -87,7 +96,9 @@ struct SessionCommands: Commands {
                 .keyboardShortcut("0")
             Button("Welcome to Jam Session") { openWindow(id: "welcome") }
                 .keyboardShortcut("1", modifiers: [.command, .shift])
-            Button(controller?.showMixer == true ? "Hide Mixer" : "Show Mixer") { controller?.showMixer.toggle() }
+            Button(controller?.showMixer == true ? "Hide Mixer" : "Show Mixer") {
+                controller?.closeSongView(); controller?.showMixer.toggle()
+            }
                 .keyboardShortcut("m", modifiers: [.command, .option])
             Divider()
         }

@@ -11,7 +11,8 @@ struct MixerPanel: View {
         ScrollView(.horizontal) {
             HStack(alignment: .top, spacing: 10) {
                 ForEach(document.session.tracks.indices, id: \.self) { i in
-                    TrackStrip(controller: controller, name: document.session.tracks[i].name,
+                    TrackStrip(controller: controller, id: document.session.tracks[i].id,
+                               name: document.session.tracks[i].name,
                                mix: Binding(get: { document.session.tracks[i].mix },
                                             set: { m in controller.update { $0.tracks[i].mix = m } }))
                 }
@@ -49,7 +50,8 @@ let reverbRooms: [(String, Int)] = [
 ].map { ($0.0, $0.1.rawValue) }
 
 struct TrackStrip: View {
-    let controller: SessionController
+    @ObservedObject var controller: SessionController
+    let id: String
     let name: String
     @Binding var mix: TrackMix
 
@@ -62,6 +64,8 @@ struct TrackStrip: View {
                     controller.beginContinuousEdit(); mix.mute = v; controller.endContinuousEdit(v ? "Mute" : "Unmute")
                 }))
                 .toggleStyle(.button).controlSize(.small).help("Mute")
+                Toggle("S", isOn: Binding(get: { controller.soloed.contains(id) }, set: { _ in controller.toggleSolo(id) }))
+                    .toggleStyle(.button).controlSize(.small).help("Solo (while listening; not saved)")
             }
             slider("Level", $mix.gainDB, -36...12, "dB")
             slider("Pan", $mix.pan, -1...1, "")
