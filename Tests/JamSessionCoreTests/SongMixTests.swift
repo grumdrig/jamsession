@@ -145,3 +145,63 @@ func peak(_ url: URL, from a: Double, to b: Double) throws -> Float {
     s.setSongGain(song: id, track: "a", 0)
     #expect(s.songs[1].tracks.isEmpty)
 }
+
+@Test func songSettingsFollowTheSessionUntilChanged() {
+    var s = threeSongsWithTracks()
+    let id = s.songs[0].id
+    s.tracks[0].mix.gainDB = -6
+    s.tracks[0].mix.reverb = 0.2
+    s.setSongValue(song: id, track: 0, \.gainDB, -3)      // the level: an offset of +3
+    s.setSongValue(song: id, track: 0, \.ambience, 0.5)   // replaces the session's
+    #expect(s.songs[0].tracks["a"]?.gainDB == 3)
+    #expect(s.songOverrides(song: 0, track: 0, \.ambience) && !s.songOverrides(song: 0, track: 0, \.reverb))
+    s.tracks[0].mix.gainDB = -10
+    s.tracks[0].mix.reverb = 0.4
+    s.tracks[0].mix.ambience = 0.1
+    let m = s.mix(song: 0, track: 0)
+    #expect(m.gainDB == -7 && m.reverb == 0.4 && m.ambience == 0.5)
+    #expect(s.mix(song: 1, track: 0).ambience == 0.1)
+    s.resetSongValue(song: id, track: 0, \.ambience)
+    s.resetSongValue(song: id, track: 0, \.gainDB)
+    #expect(s.songs[0].tracks.isEmpty)
+    s.setSongMute(song: id, track: 1, true)
+    #expect(s.mix(song: 0, track: 1).mute && !s.mix(song: 1, track: 1).mute)
+    s.tracks[1].mix.mute = true
+    s.setSongMute(song: id, track: 1, true)                 // same as the session: follows it again
+    #expect(s.songs[0].tracks["b"] == nil)
+}
+
+@Test func songSettingsRoundTrip() throws {
+    var s = threeSongsWithTracks()
+    s.tracks[1].instrument = .drums
+    s.setSongValue(song: s.songs[0].id, track: 0, \.highDB, 4)
+    s.setSongMute(song: s.songs[0].id, track: 1, true)
+    let back = try SessionPackage.decode(SessionPackage.encode(s))
+    #expect(back == s)
+    #expect(String(decoding: try SessionPackage.encode(s), as: UTF8.self).contains("\"high_db\" : 4"))
+}
+
+@Test func instrumentGuesses() {
+    #expect(Session.Instrument.guess("guitar eric") == .guitar)
+    #expect(Session.Instrument.guess("Bass") == .bass)
+    #expect(Session.Instrument.guess("drums overhead") == .drums)
+    #expect(Session.Instrument.guess("drum kick") == .drums)
+    #expect(Session.Instrument.guess("backing vocals") == .vocals)
+    #expect(Session.Instrument.guess("keys1") == .keys)
+    #expect(Session.Instrument.guess("MONO-003") == .other)
+}
+
+@Test func renderAppliesSongOverrides() throws {
+    let d = try tempDir()
+    try makeWAV(d.appending(path: "t.wav"), seconds: 4, amp: 0.2)
+    let rec = try Recording(folder: d)
+    var s = Session(name: "t", date: "2026-12-16")
+    s.tracks = [Session.Track(id: "a", name: "t")]
+    s.songs = [Session.Song(name: "x", start: 0, end: 2), Session.Song(name: "y", start: 2, end: 4)]
+    s.setSongMute(song: s.songs[1].id, track: 0, true)
+    let out = d.appending(path: "r.wav")
+    _ = try OfflineRenderer.render(rec, mixes: s.tracks.map(\.mix), master: MasterMix(), plan: s.mixPlan(duration: 4),
+                                   from: 0, to: 4, output: out)
+    #expect(try peak(out, from: 0.2, to: 1.8) > 0.05)
+    #expect(try peak(out, from: 2.05, to: 4) == 0, "muted in the second song")
+}

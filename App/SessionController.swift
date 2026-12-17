@@ -14,7 +14,9 @@ final class SessionController: ObservableObject {
     @Published private(set) var player: Player?
     @Published private(set) var status = ""
     @Published var selectedSongID: String?
-    @Published var showMixer = false
+    @Published var showMixer = true         // the effects panel, in session view
+    /// The timeline's vertical scroll, for the track headers to follow.
+    @Published private(set) var scrollY: CGFloat = 0
     @Published var follow = true            // keep the playhead in view while playing
     /// Song view: the selected song's levels and trims, and the selected track's effects.
     @Published var songView = false
@@ -36,6 +38,7 @@ final class SessionController: ObservableObject {
     init(document: SessionDocument, packageURL: URL?) {
         self.document = document
         self.packageURL = packageURL
+        selectedTrackID = document.session.tracks.first?.id
         document.$session
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.sessionChanged() }
@@ -88,7 +91,6 @@ final class SessionController: ObservableObject {
         applyMix()
         if let id = selectedSongID, session.songIndex(id) == nil { selectedSongID = nil; songView = false }
         timeline?.needsDisplay = true
-        timeline?.labels?.needsDisplay = true
     }
 
     /// Brings playback up to date with the mix, the songs' levels and trims, and solos.
@@ -269,7 +271,71 @@ final class SessionController: ObservableObject {
 
     func toggleSolo(_ id: String) {
         if soloed.contains(id) { soloed.remove(id) } else { soloed.insert(id) }
-        timeline?.labels?.needsDisplay = true
+    }
+
+    /// Double-clicking a song's title: into song view for it, or back out.
+    func toggleSongView(_ id: String) {
+        if songView && selectedSongID == id { closeSongView() } else { openSongView(id) }
+    }
+
+    func setScrollY(_ y: CGFloat) { if y != scrollY { scrollY = y } }
+
+    func meterLevel(_ track: Int) -> Float {
+        guard let p = player, track < p.meters.levels.count else { return 0 }
+        return mix(track: track).mute ? 0 : p.meters.levels[track]
+    }
+
+    func renameTrack(_ i: Int, to name: String) {
+        let name = name.trimmingCharacters(in: .whitespaces)
+        guard !name.isEmpty, session.tracks.indices.contains(i), session.tracks[i].name != name else { return }
+        modify("Rename Track") { $0.tracks[i].name = name }
+    }
+
+    // MARK: - Mix (the session's in session view; the song's in song view)
+
+    /// The song whose mix is being edited (song view), if any.
+    var editingSongIndex: Int? { songView ? selectedIndex : nil }
+
+    /// A track's mix as shown: the session's, or in song view, the song's.
+    func mix(track ti: Int) -> TrackMix {
+        guard session.tracks.indices.contains(ti) else { return TrackMix() }
+        if let si = editingSongIndex { return session.mix(song: si, track: ti) }
+        return session.tracks[ti].mix
+    }
+
+    /// Changes a setting during a drag (see beginContinuousEdit).
+    func setValue(track ti: Int, _ key: WritableKeyPath<TrackMix, Float>, _ value: Float) {
+        if let si = editingSongIndex {
+            let id = session.songs[si].id
+            update { $0.setSongValue(song: id, track: ti, key, value) }
+        } else {
+            update { $0.tracks[ti].mix[keyPath: key] = value }
+        }
+    }
+
+    /// Whether the song in song view has its own value for the setting.
+    func overrides(track ti: Int, _ key: WritableKeyPath<TrackMix, Float>) -> Bool {
+        guard let si = editingSongIndex else { return false }
+        return session.songOverrides(song: si, track: ti, key)
+    }
+
+    /// Song view: back to the session's setting. Session view: to the default.
+    func resetValue(track ti: Int, _ key: WritableKeyPath<TrackMix, Float>) {
+        if let si = editingSongIndex {
+            let id = session.songs[si].id
+            modify("Use Session Setting") { $0.resetSongValue(song: id, track: ti, key) }
+        } else {
+            modify("Reset") { $0.tracks[ti].mix[keyPath: key] = TrackMix()[keyPath: key] }
+        }
+    }
+
+    func setMute(track ti: Int, _ on: Bool) {
+        if let si = editingSongIndex {
+            let id = session.songs[si].id
+            modify(on ? "Mute in Song" : "Unmute in Song") { $0.setSongMute(song: id, track: ti, on) }
+        } else {
+            modify(on ? "Mute" : "Unmute") { $0.tracks[ti].mix.mute = on }
+        }
     }
 
     /// Measures every track's level in every song and sets each song's track
@@ -334,7 +400,14 @@ final class SessionController: ObservableObject {
             guard let view = window?.contentView?.superview ?? window?.contentView,
                   let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
             view.cacheDisplay(in: view.bounds, to: rep)
+            // Layer-backed content (like the sidebar) only shows up when the layers draw.
+            if let layer = view.layer, let ctx = NSGraphicsContext(bitmapImageRep: rep) {
+                layer.render(in: ctx.cgContext)
+            }
             try? rep.representation(using: .png, properties: [:])?.write(to: URL(filePath: path))
+            let edited = window?.isDocumentEdited ?? false
+            try? "edited \(edited), undo: \(undoManager?.undoActionName ?? "-")\n"
+                .write(to: URL(filePath: path + ".txt"), atomically: true, encoding: .utf8)
         }
     }
 

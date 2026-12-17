@@ -10,7 +10,7 @@ public struct MixPlan: Sendable, Equatable {
     public struct Span: Sendable, Equatable {
         public var start: Double
         public var end: Double
-        public var gains: [Float]           // dB added to each track's level
+        public var tracks: [Session.SongTrack]   // each track's settings in the song
     }
 
     public var spans: [Span] = []
@@ -40,10 +40,8 @@ public struct MixPlan: Sendable, Equatable {
     }
 
     public func mixes(_ base: [TrackMix], span i: Int) -> [TrackMix] {
-        var out = base
-        let g = spans[i].gains
-        for k in out.indices where k < g.count { out[k].gainDB += g[k] }
-        return out
+        let t = spans[i].tracks
+        return base.indices.map { k in k < t.count ? t[k].mix(over: base[k]) : base[k] }
     }
 
     /// Times between start and end where the level changes.
@@ -82,7 +80,7 @@ extension Session {
         let spans = songSpans(duration: duration)
         plan.spans = zip(songs, spans).map { song, span in
             MixPlan.Span(start: span.lowerBound, end: span.upperBound,
-                         gains: tracks.map { song.tracks[$0.id]?.gainDB ?? 0 })
+                         tracks: tracks.map { song.tracks[$0.id] ?? SongTrack() })
         }
         plan.silences = tracks.map { track in
             var out: [Range<Double>] = []
@@ -133,6 +131,49 @@ extension Session {
             t.end = v >= s.end ? nil : v
         }
         songs[i].setTrack(track, t)
+    }
+
+    /// A track's mix in song i.
+    public func mix(song i: Int, track ti: Int) -> TrackMix {
+        (songs[i].tracks[tracks[ti].id] ?? SongTrack()).mix(over: tracks[ti].mix)
+    }
+
+    /// Sets one of a track's settings in a song: the level as an offset from
+    /// the session level, the others replacing the session's.
+    public mutating func setSongValue(song id: String, track ti: Int, _ key: WritableKeyPath<TrackMix, Float>,
+                                      _ value: Float) {
+        guard let i = songIndex(id) else { return }
+        let tid = tracks[ti].id
+        var t = songs[i].tracks[tid] ?? SongTrack()
+        if key == \TrackMix.gainDB { t.gainDB = value - tracks[ti].mix.gainDB }
+        else if let o = SongTrack.override(for: key) { t[keyPath: o] = value }
+        songs[i].setTrack(tid, t)
+    }
+
+    /// Whether a song has its own value for a track setting (the level: an offset).
+    public func songOverrides(song i: Int, track ti: Int, _ key: WritableKeyPath<TrackMix, Float>) -> Bool {
+        guard let t = songs[i].tracks[tracks[ti].id] else { return false }
+        if key == \TrackMix.gainDB { return t.gainDB != 0 }
+        return SongTrack.override(for: key).map { t[keyPath: $0] != nil } ?? false
+    }
+
+    /// Puts a track setting in a song back to following the session.
+    public mutating func resetSongValue(song id: String, track ti: Int, _ key: WritableKeyPath<TrackMix, Float>) {
+        guard let i = songIndex(id) else { return }
+        let tid = tracks[ti].id
+        guard var t = songs[i].tracks[tid] else { return }
+        if key == \TrackMix.gainDB { t.gainDB = 0 }
+        else if let o = SongTrack.override(for: key) { t[keyPath: o] = nil }
+        songs[i].setTrack(tid, t)
+    }
+
+    /// Mutes or unmutes a track in a song (following the session when they agree).
+    public mutating func setSongMute(song id: String, track ti: Int, _ on: Bool) {
+        guard let i = songIndex(id) else { return }
+        let tid = tracks[ti].id
+        var t = songs[i].tracks[tid] ?? SongTrack()
+        t.mute = on == tracks[ti].mix.mute ? nil : on
+        songs[i].setTrack(tid, t)
     }
 
     public mutating func resetTrims(song id: String, track: String) {

@@ -24,16 +24,15 @@ struct DocumentWindow: View {
             VStack(spacing: 0) {
                 TransportBar(controller: controller)
                 Divider()
-                TimelineRepresentable(controller: controller)
-                    .frame(minHeight: 200)
-                if controller.songView && controller.selectedSongID != nil {
+                HStack(spacing: 0) {
+                    TrackHeaders(controller: controller, document: document)
+                    TimelineRepresentable(controller: controller)
+                }
+                .frame(minHeight: 200)
+                if controller.songView || controller.showMixer {
                     Divider()
-                    SongPanel(controller: controller, document: document)
-                        .frame(height: 360)
-                } else if controller.showMixer {
-                    Divider()
-                    MixerPanel(controller: controller, document: document)
-                        .frame(height: 270)
+                    MixPanel(controller: controller, document: document)
+                        .frame(height: 250)
                 }
             }
         }
@@ -101,7 +100,7 @@ struct TransportBar: View {
             Spacer()
             Text(controller.status).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             Toggle(isOn: $controller.showMixer) { Image(systemName: "slider.vertical.3") }
-                .toggleStyle(.button).help("Show the mixer (⌥⌘M)")
+                .toggleStyle(.button).help("Show the effects (⌥⌘M)")
                 .disabled(controller.songView)
         }
         .buttonStyle(.borderless)

@@ -1,3 +1,4 @@
+import Accelerate
 import AVFoundation
 
 /// Realtime playback of a recording through its mix.
@@ -16,14 +17,24 @@ public final class Player {
     private var appliedSpan: Int?
     private var timer: Timer?
 
+    /// Each track's latest peak level (0…1, after its effects and level), for meters.
+    public let meters: Meters
+
     public init(recording: Recording) throws {
         self.recording = recording
         graph = try MixGraph(engine: engine, recording: recording)
+        meters = Meters(count: graph.trackCount)
+        for (i, t) in graph.tracks.enumerated() { Self.meter(t.fader, into: meters, track: i) }
         engine.prepare()
         try engine.start()
     }
 
     isolated deinit { timer?.invalidate() }
+
+    /// Nonisolated, so the tap block isn't tied to the main actor (it runs on the audio thread).
+    nonisolated private static func meter(_ node: AVAudioNode, into meters: Meters, track i: Int) {
+        node.installTap(onBus: 0, bufferSize: 1024, format: nil) { buf, _ in meters.measure(buf, track: i) }
+    }
 
     /// Sets the mix: each track's settings, the master, and the songs' level
     /// offsets and trims, which follow the playhead. Trims that changed while
@@ -97,9 +108,33 @@ public final class Player {
         isPlaying = false
         timer?.invalidate()
         timer = nil
+        meters.reset()
     }
 
     private func frame(_ seconds: Double) -> AVAudioFramePosition {
         max(0, min(recording.frames, AVAudioFramePosition(seconds * recording.sampleRate)))
     }
+}
+
+/// Peak levels per track, written from the audio thread and read by the UI.
+public final class Meters: @unchecked Sendable {
+    private var peaks: [Float]
+    private let lock = NSLock()
+
+    init(count: Int) { peaks = Array(repeating: 0, count: count) }
+
+    func measure(_ buf: AVAudioPCMBuffer, track i: Int) {
+        guard let data = buf.floatChannelData else { return }
+        var m: Float = 0
+        for c in 0..<Int(buf.format.channelCount) {
+            var cm: Float = 0
+            vDSP_maxmgv(data[c], 1, &cm, vDSP_Length(buf.frameLength))
+            m = max(m, cm)
+        }
+        lock.lock(); peaks[i] = m; lock.unlock()
+    }
+
+    func reset() { lock.lock(); peaks = peaks.map { _ in 0 }; lock.unlock() }
+
+    public var levels: [Float] { lock.lock(); defer { lock.unlock() }; return peaks }
 }

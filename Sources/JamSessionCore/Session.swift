@@ -32,11 +32,30 @@ public struct Session: Codable, Sendable, Equatable {
         public var id: String
         public var name: String
         public var channel: Int?            // R16 input (0-based)
+        public var instrument: Instrument?  // nil: guessed from the name
         public var clips: [Clip] = []
         public var mix = TrackMix()
 
         public init(id: String = makeID(6), name: String, channel: Int? = nil, clips: [Clip] = []) {
             self.id = id; self.name = name; self.channel = channel; self.clips = clips
+        }
+
+        /// The track's instrument, as set or guessed from its name.
+        public var shownInstrument: Instrument { instrument ?? Instrument.guess(name) }
+    }
+
+    public enum Instrument: String, Codable, Sendable, CaseIterable {
+        case guitar, bass, drums, vocals, keys, other
+
+        public static func guess(_ name: String) -> Instrument {
+            let n = name.lowercased()
+            func has(_ words: String...) -> Bool { words.contains { n.contains($0) } }
+            if has("bass") { return .bass }
+            if has("guitar", "gtr") { return .guitar }
+            if has("drum", "kick", "snare", "overhead", "hat", "tom", "cymbal", "kit") { return .drums }
+            if has("vocal", "vox", "voice", "sing", "mic") { return .vocals }
+            if has("key", "piano", "synth", "organ", "rhodes") { return .keys }
+            return .other
         }
     }
 
@@ -73,11 +92,42 @@ public struct Session: Codable, Sendable, Equatable {
         public var length: Double { end - start }
     }
 
+    /// A track's settings in one song. The level is an offset on the track's
+    /// session level (so turning a track up for the session turns it up in
+    /// every song); the other settings, when set, replace the session's
+    /// (when not set, the song follows the session).
     public struct SongTrack: Codable, Sendable, Equatable {
         public var gainDB: Float = 0        // added to the track's level in this song
         public var start: Double?           // the track comes in here (cut what's before)
         public var end: Double?             // and goes out here (cut late noodling)
+        public var pan: Float?
+        public var lowDB: Float?
+        public var midDB: Float?
+        public var highDB: Float?
+        public var compression: Float?
+        public var ambience: Float?
+        public var reverb: Float?
+        public var mute: Bool?
         public init() {}
+
+        /// The track's mix in this song, given its session mix.
+        public func mix(over base: TrackMix) -> TrackMix {
+            var m = base
+            m.gainDB += gainDB
+            for (k, o) in Self.overrides { if let v = self[keyPath: o] { m[keyPath: k] = v } }
+            if let mute { m.mute = mute }
+            return m
+        }
+
+        /// Each song setting that replaces a session setting.
+        nonisolated(unsafe) public static let overrides: [(WritableKeyPath<TrackMix, Float>, WritableKeyPath<SongTrack, Float?>)] = [
+            (\.pan, \.pan), (\.lowDB, \.lowDB), (\.midDB, \.midDB), (\.highDB, \.highDB),
+            (\.compression, \.compression), (\.ambience, \.ambience), (\.reverb, \.reverb),
+        ]
+
+        public static func override(for key: WritableKeyPath<TrackMix, Float>) -> WritableKeyPath<SongTrack, Float?>? {
+            overrides.first { $0.0 == key }?.1
+        }
     }
 
     /// Where a song was last exported to.
@@ -126,13 +176,14 @@ extension Session {
 }
 
 extension Session.Track {
-    enum CodingKeys: String, CodingKey { case id, name, channel, clips, mix }
+    enum CodingKeys: String, CodingKey { case id, name, channel, instrument, clips, mix }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
         name = try c.decode(String.self, forKey: .name)
         channel = try c.decodeIfPresent(Int.self, forKey: .channel)
+        instrument = try? c.decodeIfPresent(Session.Instrument.self, forKey: .instrument)   // unknown: guess
         clips = try c.decodeIfPresent([Session.Clip].self, forKey: .clips) ?? []
         mix = try c.decodeIfPresent(TrackMix.self, forKey: .mix) ?? TrackMix()
     }
@@ -158,13 +209,24 @@ extension Session.Song {
 }
 
 extension Session.SongTrack {
-    enum CodingKeys: String, CodingKey { case gainDB = "gain_db", start, end }
+    enum CodingKeys: String, CodingKey {
+        case gainDB = "gain_db", start, end, pan, lowDB = "low_db", midDB = "mid_db", highDB = "high_db"
+        case compression, ambience, reverb, mute
+    }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         gainDB = try c.decodeIfPresent(Float.self, forKey: .gainDB) ?? 0
         start = try c.decodeIfPresent(Double.self, forKey: .start)
         end = try c.decodeIfPresent(Double.self, forKey: .end)
+        pan = try c.decodeIfPresent(Float.self, forKey: .pan)
+        lowDB = try c.decodeIfPresent(Float.self, forKey: .lowDB)
+        midDB = try c.decodeIfPresent(Float.self, forKey: .midDB)
+        highDB = try c.decodeIfPresent(Float.self, forKey: .highDB)
+        compression = try c.decodeIfPresent(Float.self, forKey: .compression)
+        ambience = try c.decodeIfPresent(Float.self, forKey: .ambience)
+        reverb = try c.decodeIfPresent(Float.self, forKey: .reverb)
+        mute = try c.decodeIfPresent(Bool.self, forKey: .mute)
     }
 }
 

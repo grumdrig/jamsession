@@ -1,0 +1,194 @@
+import AVFoundation
+import JamSessionCore
+import SwiftUI
+
+let reverbRooms: [(String, Int)] = [
+    ("Small room", AVAudioUnitReverbPreset.smallRoom), ("Medium room", .mediumRoom),
+    ("Large room", .largeRoom), ("Medium hall", .mediumHall), ("Large hall", .largeHall),
+    ("Plate", .plate), ("Medium chamber", .mediumChamber), ("Large chamber", .largeChamber),
+    ("Cathedral", .cathedral),
+].map { ($0.0, $0.1.rawValue) }
+
+/// A slider whose whole drag is one undo step. Double-click the value to reset it.
+/// In song view, `marker` marks the session's value, and when the song has its
+/// own value (`overridden`), the label is highlighted and ↺ goes back to the session's.
+struct LabeledSlider: View {
+    let controller: SessionController
+    let label: String
+    let unit: String
+    let range: ClosedRange<Float>
+    @Binding var value: Float
+    var actionName: String?
+    var marker: Float?
+    var overridden = false
+    var reset: (() -> Void)?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 4) {
+                Text(label).font(.caption)
+                    .foregroundStyle(overridden ? Color.accentColor : .primary)
+                    .fontWeight(overridden ? .semibold : .regular)
+                Spacer()
+                if overridden, let reset, let marker {
+                    Button(action: reset) { Image(systemName: "arrow.uturn.backward") }
+                        .buttonStyle(.borderless).controlSize(.mini)
+                        .help("Back to the session's setting (\(format(marker)))")
+                }
+                Text(format(value))
+                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    .onTapGesture(count: 2) {
+                        if let reset { reset(); return }
+                        controller.beginContinuousEdit()
+                        value = range.contains(0) ? 0 : range.lowerBound
+                        controller.endContinuousEdit("Reset \(label)")
+                    }
+            }
+            Slider(value: $value, in: range) { editing in
+                if editing { controller.beginContinuousEdit() }
+                else { controller.endContinuousEdit(actionName ?? "Change \(label)") }
+            }
+            .controlSize(.small)
+            .overlay(alignment: .bottomLeading) {
+                if let marker {
+                    GeometryReader { g in
+                        let inset: CGFloat = 7
+                        let f = CGFloat((max(range.lowerBound, min(range.upperBound, marker)) - range.lowerBound)
+                                        / (range.upperBound - range.lowerBound))
+                        Image(systemName: "triangle.fill").resizable().frame(width: 7, height: 5)
+                            .foregroundStyle(.secondary)
+                            .position(x: inset + f * (g.size.width - 2 * inset), y: g.size.height + 2)
+                    }
+                    .allowsHitTesting(false)
+                    .help("The session's setting")
+                }
+            }
+        }
+    }
+
+    func format(_ v: Float) -> String {
+        unit.isEmpty ? String(format: "%.2f", v) : String(format: "%+.1f %@", v, unit)
+    }
+}
+
+/// A small toggle button with an icon and a light that's lit when it's on.
+struct LightToggle: View {
+    let symbol: String
+    let isOn: Bool
+    var color: Color = .green
+    let help: String
+    let toggle: () -> Void
+
+    var body: some View {
+        Button(action: toggle) {
+            HStack(spacing: 3) {
+                Circle().fill(isOn ? color : Color.secondary.opacity(0.25)).frame(width: 6, height: 6)
+                    .shadow(color: isOn ? color.opacity(0.8) : .clear, radius: 2)
+                Image(systemName: symbol).font(.system(size: 12))
+                    .foregroundStyle(isOn ? .primary : .tertiary)
+            }
+            .padding(.horizontal, 3).padding(.vertical, 2)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .help(help + (isOn ? " (on)" : " (off)"))
+    }
+}
+
+/// An instrument's icon, as a template image (so menus can show it too): SF
+/// Symbols where there's one, a bass clef for bass, and a drawn drum for drums.
+struct InstrumentIcon: View {
+    let instrument: Session.Instrument
+    var size: CGFloat = 16
+
+    var body: some View {
+        Image(nsImage: instrumentImage(instrument, size: size))
+            .frame(width: size + 4, height: size + 2)
+    }
+}
+
+@MainActor private var instrumentImages: [String: NSImage] = [:]
+
+@MainActor func instrumentImage(_ inst: Session.Instrument, size: CGFloat) -> NSImage {
+    let key = "\(inst.rawValue)-\(size)"
+    if let img = instrumentImages[key] { return img }
+    let symbol: String? = switch inst {
+    case .guitar: "guitars"
+    case .vocals: "music.mic"
+    case .keys: "pianokeys"
+    case .other: "music.note"
+    case .bass, .drums: nil
+    }
+    var img: NSImage
+    if let symbol, let s = NSImage(systemSymbolName: symbol, accessibilityDescription: inst.title)?
+        .withSymbolConfiguration(.init(pointSize: size * 0.9, weight: .regular)) {
+        img = s
+    } else {
+        img = NSImage(size: NSSize(width: size, height: size), flipped: true) { r in
+            let w = r.width, h = r.height
+            NSColor.black.set()
+            if inst == .bass {
+                let str = NSAttributedString(string: "𝄢", attributes: [.font: NSFont.systemFont(ofSize: h * 1.1)])
+                let sz = str.size()
+                str.draw(at: NSPoint(x: (w - sz.width) / 2, y: (h - sz.height) / 2 - h * 0.05))
+            } else {
+                let lw = max(1, w / 12)
+                let top = NSRect(x: w * 0.1, y: h * 0.38, width: w * 0.8, height: h * 0.24)
+                let body = NSBezierPath(ovalIn: top)
+                body.move(to: NSPoint(x: top.minX, y: top.midY))
+                body.line(to: NSPoint(x: top.minX, y: h * 0.8))
+                body.curve(to: NSPoint(x: top.maxX, y: h * 0.8), controlPoint1: NSPoint(x: w * 0.3, y: h * 0.98),
+                           controlPoint2: NSPoint(x: w * 0.7, y: h * 0.98))
+                body.line(to: NSPoint(x: top.maxX, y: top.midY))
+                body.lineWidth = lw
+                body.stroke()
+                let sticks = NSBezierPath()
+                sticks.move(to: NSPoint(x: w * 0.18, y: h * 0.05)); sticks.line(to: NSPoint(x: w * 0.6, y: h * 0.45))
+                sticks.move(to: NSPoint(x: w * 0.82, y: h * 0.05)); sticks.line(to: NSPoint(x: w * 0.4, y: h * 0.45))
+                sticks.lineWidth = lw
+                sticks.lineCapStyle = .round
+                sticks.stroke()
+            }
+            return true
+        }
+    }
+    img.isTemplate = true
+    instrumentImages[key] = img
+    return img
+}
+
+extension Session.Instrument {
+    var title: String {
+        switch self {
+        case .guitar: "Guitar"
+        case .bass: "Bass"
+        case .drums: "Drums"
+        case .vocals: "Vocals"
+        case .keys: "Keys"
+        case .other: "Other"
+        }
+    }
+}
+
+/// A horizontal peak meter, -60…0 dBFS.
+struct MeterBar: View {
+    @ObservedObject var controller: SessionController
+    let track: Int
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: !controller.isPlaying)) { _ in
+            let peak = controller.meterLevel(track)
+            let db = 20 * log10(max(peak, 1e-6))
+            let f = CGFloat(max(0, min(1, (db + 60) / 60)))
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.secondary.opacity(0.15))
+                    Capsule().fill(db > -3 ? Color.red : db > -12 ? Color.yellow : Color.green)
+                        .frame(width: g.size.width * f)
+                }
+            }
+            .frame(height: 4)
+        }
+        .help("Level while playing")
+    }
+}

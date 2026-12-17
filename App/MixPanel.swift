@@ -1,0 +1,139 @@
+import JamSessionCore
+import SwiftUI
+
+/// The selected track's effects, large, along the bottom. In session view they
+/// set the track for the whole session (and the master); in song view, for
+/// the selected song: a song follows the session's setting until it's changed
+/// there, the session's setting shows as a mark (▲) under each slider, and ↺
+/// goes back to it.
+struct MixPanel: View {
+    @ObservedObject var controller: SessionController
+    @ObservedObject var document: SessionDocument
+
+    var body: some View {
+        if let ti = document.session.tracks.firstIndex(where: { $0.id == controller.selectedTrackID }) {
+            VStack(alignment: .leading, spacing: 8) {
+                header(ti)
+                ScrollView(.horizontal) {
+                    HStack(alignment: .top, spacing: 14) {
+                        group("Level") {
+                            slider(ti, "Level", \.gainDB, -36...12, "dB")
+                            slider(ti, "Pan", \.pan, -1...1, "")
+                        }
+                        group("EQ") {
+                            slider(ti, "Low (120 Hz)", \.lowDB, -12...12, "dB")
+                            slider(ti, "Mid (1 kHz)", \.midDB, -12...12, "dB")
+                            slider(ti, "High (6 kHz)", \.highDB, -12...12, "dB")
+                        }
+                        group("Dynamics") {
+                            slider(ti, "Compression", \.compression, 0...1, "")
+                        }
+                        group("Space") {
+                            slider(ti, "Ambience", \.ambience, 0...1, "")
+                            slider(ti, "Reverb", \.reverb, 0...1, "")
+                        }
+                        if let si = controller.editingSongIndex {
+                            songGroup(si, ti)
+                        } else {
+                            masterGroup
+                        }
+                    }
+                    .padding(.bottom, 4)
+                }
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        } else {
+            Text("Click a track's name to see its effects.").foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    func header(_ ti: Int) -> some View {
+        let track = document.session.tracks[ti]
+        return HStack(alignment: .firstTextBaseline, spacing: 8) {
+            InstrumentIcon(instrument: track.shownInstrument).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 3 }
+            Text(track.name).font(.headline)
+            if let si = controller.editingSongIndex {
+                Text("in “\(document.session.songs[si].name)”").font(.headline).foregroundStyle(.secondary)
+                Text("Changes here are for this song only; ▲ marks the session's setting.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                Text("for the whole session").font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+        }
+    }
+
+    func group<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
+        GroupBox(title) {
+            VStack(alignment: .leading, spacing: 8, content: content).padding(4)
+        }
+        .frame(width: 220)
+    }
+
+    func slider(_ ti: Int, _ label: String, _ key: WritableKeyPath<TrackMix, Float>,
+                _ range: ClosedRange<Float>, _ unit: String) -> some View {
+        let inSong = controller.editingSongIndex != nil
+        return LabeledSlider(
+            controller: controller, label: label, unit: unit, range: range,
+            value: Binding(get: { controller.mix(track: ti)[keyPath: key] },
+                           set: { controller.setValue(track: ti, key, $0) }),
+            actionName: "Change \(document.session.tracks[ti].name) \(label)",
+            marker: inSong ? document.session.tracks[ti].mix[keyPath: key] : nil,
+            overridden: controller.overrides(track: ti, key),
+            reset: inSong ? { controller.resetValue(track: ti, key) } : nil)
+    }
+
+    /// Song view: where the track plays in the song, and the song's levels.
+    func songGroup(_ si: Int, _ ti: Int) -> some View {
+        let s = document.session, song = s.songs[si], track = s.tracks[ti]
+        let trim = s.trim(song: si, track: track.id)
+        let trimmed = trim.lowerBound > song.start || trim.upperBound < song.end
+        return group("This Song") {
+            HStack(spacing: 4) {
+                Text(trimmed ? "Plays \(clock(trim.lowerBound))–\(clock(trim.upperBound))" : "Plays the whole song")
+                    .font(.caption.monospacedDigit())
+                Spacer()
+                if trimmed {
+                    Button { controller.modify("Reset Trims") { $0.resetTrims(song: song.id, track: track.id) } }
+                    label: { Image(systemName: "arrow.uturn.backward") }
+                    .buttonStyle(.borderless).controlSize(.mini).help("Play the whole song")
+                }
+            }
+            .help("Drag the handles at the song's edges in the track's lane to cut its start or end")
+            HStack {
+                Button("Suggest Levels") { controller.suggestLevels() }
+                    .disabled(controller.suggesting)
+                    .help("Measure every track in every song, and set each song's track levels to bring it "
+                          + "back to the session's usual balance (one undo step)")
+                if controller.suggesting { ProgressView().controlSize(.small) }
+            }
+            Button("Reset Song") {
+                controller.modify("Reset Song") { s in
+                    if let i = s.songIndex(song.id) { s.songs[i].tracks = [:] }
+                }
+            }
+            .disabled(song.tracks.isEmpty)
+            .help("Every track back to the session's settings, playing the whole song")
+        }
+    }
+
+    var masterGroup: some View {
+        group("Master") {
+            Picker("Ambience", selection: Binding(get: { document.session.master.ambienceRoom },
+                                                  set: { v in controller.modify("Change Ambience Room") { $0.master.ambienceRoom = v } })) {
+                ForEach(reverbRooms, id: \.1) { Text($0.0).tag($0.1) }
+            }
+            Picker("Reverb", selection: Binding(get: { document.session.master.reverbRoom },
+                                                set: { v in controller.modify("Change Reverb Room") { $0.master.reverbRoom = v } })) {
+                ForEach(reverbRooms, id: \.1) { Text($0.0).tag($0.1) }
+            }
+            LabeledSlider(controller: controller, label: "Master level", unit: "dB", range: -24...0,
+                          value: Binding(get: { document.session.master.gainDB },
+                                         set: { v in controller.update { $0.master.gainDB = v } }))
+        }
+        .font(.caption)
+        .controlSize(.small)
+    }
+}

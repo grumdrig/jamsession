@@ -7,11 +7,10 @@ import SwiftUI
 /// Click in the ruler or tracks to move the playhead. Pinch or ⌘= / ⌘- to zoom.
 final class TimelineNSView: NSView {
     weak var controller: SessionController?
-    weak var labels: TrackLabelsView?
 
     static let rulerHeight: CGFloat = 22
     static let songHeight: CGFloat = 34
-    static let trackHeight: CGFloat = 56
+    static let trackHeight: CGFloat = 64
     static let edgeSlop: CGFloat = 5
 
     /// Zoom, in points per second of audio. 0 until the first layout fits the session.
@@ -53,8 +52,6 @@ final class TimelineNSView: NSView {
         if frame.size != CGSize(width: width, height: height) {
             setFrameSize(CGSize(width: width, height: height))
         }
-        labels?.frame = NSRect(x: 0, y: 0, width: 240, height: height)
-        labels?.needsDisplay = true
     }
 
     var fitZoom: Double {
@@ -120,6 +117,10 @@ final class TimelineNSView: NSView {
         guard window != nil else { return }
         controller?.window = window
         updateSize()
+        // Start with the timeline focused, not a track name field (so Space plays).
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated { if let self { self.window?.makeFirstResponder(self) } }
+        }
         timer = Timer.scheduledTimer(withTimeInterval: 1 / 30, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
         }
@@ -173,7 +174,7 @@ final class TimelineNSView: NSView {
             let top = tracksTop + CGFloat(ti) * Self.trackHeight
             let lane = NSRect(x: dirty.minX, y: top, width: dirty.width, height: Self.trackHeight)
             guard lane.intersects(dirty) else { continue }
-            if c.songView && track.id == c.selectedTrackID {
+            if track.id == c.selectedTrackID {
                 NSColor.controlAccentColor.withAlphaComponent(0.08).setFill()
                 lane.fill()
             }
@@ -276,6 +277,26 @@ final class TimelineNSView: NSView {
         }
     }
 
+    private func songTitle(_ s: Session.Song) -> NSAttributedString {
+        var name = s.name
+        if s.nameGuessed { name += " ?" }
+        if !s.fingerprint { name += "  ⊘" }
+        let font = NSFont.systemFont(ofSize: 12, weight: .semibold)
+        return NSAttributedString(string: name, attributes: [
+            .font: s.nameGuessed ? NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask) : font])
+    }
+
+    private func songRect(_ s: Session.Song) -> NSRect {
+        NSRect(x: x(s.start), y: songTop + 3, width: max(2, x(s.end) - x(s.start)), height: Self.songHeight - 6)
+    }
+
+    /// The play button to the right of a song's name, if there's room for it.
+    private func playButton(_ s: Session.Song) -> NSRect? {
+        let r = songRect(s)
+        let b = NSRect(x: r.minX + 6 + songTitle(s).size().width + 6, y: r.midY - 9, width: 18, height: 18)
+        return b.maxX <= r.maxX - 4 ? b : nil
+    }
+
     private func drawSongs(_ session: Session, _ selected: String?, _ dirty: NSRect) {
         let lane = NSRect(x: dirty.minX, y: songTop, width: dirty.width, height: Self.songHeight)
         guard lane.intersects(dirty) else { return }
@@ -283,7 +304,7 @@ final class TimelineNSView: NSView {
         lane.fill()
         let t0 = time(dirty.minX), t1 = time(dirty.maxX)
         for (i, s) in session.songs.enumerated() where s.end >= t0 && s.start <= t1 {
-            let r = NSRect(x: x(s.start), y: songTop + 3, width: max(2, x(s.end) - x(s.start)), height: Self.songHeight - 6)
+            let r = songRect(s)
             let path = NSBezierPath(roundedRect: r, xRadius: 4, yRadius: 4)
             songColor(i, s).setFill()
             path.fill()
@@ -292,16 +313,23 @@ final class TimelineNSView: NSView {
                 path.lineWidth = 2.5
                 path.stroke()
             }
-            var name = s.name
-            if s.nameGuessed { name += " ?" }
-            if !s.fingerprint { name += "  ⊘" }
-            let attrs: [NSAttributedString.Key: Any] = [
-                .font: s.nameGuessed ? NSFontManager.shared.convert(NSFont.systemFont(ofSize: 12, weight: .semibold), toHaveTrait: .italicFontMask)
-                                     : NSFont.systemFont(ofSize: 12, weight: .semibold),
-                .foregroundColor: NSColor.black.withAlphaComponent(s.share ? 0.85 : 0.6)]
+            let title = NSMutableAttributedString(attributedString: songTitle(s))
+            title.addAttribute(.foregroundColor, value: NSColor.black.withAlphaComponent(s.share ? 0.85 : 0.6),
+                               range: NSRange(location: 0, length: title.length))
             NSGraphicsContext.saveGraphicsState()
             path.addClip()
-            NSAttributedString(string: name, attributes: attrs).draw(at: NSPoint(x: r.minX + 6, y: r.minY + 6))
+            title.draw(at: NSPoint(x: r.minX + 6, y: r.minY + 6))
+            if let b = playButton(s) {
+                NSColor.black.withAlphaComponent(0.12).setFill()
+                NSBezierPath(ovalIn: b).fill()
+                let tri = NSBezierPath()
+                tri.move(to: NSPoint(x: b.minX + 5.5, y: b.minY + 4))
+                tri.line(to: NSPoint(x: b.maxX - 4, y: b.midY))
+                tri.line(to: NSPoint(x: b.minX + 5.5, y: b.maxY - 4))
+                tri.close()
+                NSColor.black.withAlphaComponent(0.7).setFill()
+                tri.fill()
+            }
             NSGraphicsContext.restoreGraphicsState()
         }
         if case .create(let a, let b) = drag {
@@ -366,9 +394,15 @@ final class TimelineNSView: NSView {
                 c.beginContinuousEdit()
                 drag = .edge(id: id, isStart: isStart)
             } else if let i = c.session.songIndex(at: t) {
-                let id = c.session.songs[i].id
-                c.select(id)
-                if event.clickCount == 2 { c.playSong(id) }
+                let song = c.session.songs[i]
+                if let b = playButton(song), b.insetBy(dx: -2, dy: -2).contains(p) {
+                    c.select(song.id)
+                    c.playSong(song.id)
+                } else if event.clickCount == 2 {
+                    c.toggleSongView(song.id)        // double-click the title: song view and back
+                } else if !(c.songView && c.selectedSongID == song.id) {
+                    c.select(song.id, seek: c.songView)
+                }
                 drag = .none
             } else {
                 c.select(nil)
@@ -384,6 +418,7 @@ final class TimelineNSView: NSView {
                 drag = .scrub(t)
             }
         } else {
+            if let tid = track(at: p) { c.selectTrack(tid) }
             c.select(c.session.songIndex(at: t).map { c.session.songs[$0].id })
             drag = .scrub(t)
         }
@@ -430,32 +465,6 @@ final class TimelineNSView: NSView {
     }
 }
 
-/// The track names, floating over the left edge of the timeline: it scrolls
-/// vertically with the tracks but stays put horizontally. (Drawing them in the
-/// timeline itself, pinned to the visible edge, leaves copies behind when
-/// AppKit reuses already-drawn content on scrolling.)
-final class TrackLabelsView: NSView {
-    weak var controller: SessionController?
-    override var isFlipped: Bool { true }
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }   // clicks go to the timeline
-
-    override func draw(_ dirty: NSRect) {
-        guard let c = controller else { return }
-        let attrs: [NSAttributedString.Key: Any] = [
-            .font: NSFont.systemFont(ofSize: 11, weight: .medium), .foregroundColor: NSColor.labelColor]
-        for (ti, track) in c.session.tracks.enumerated() {
-            let top = TimelineNSView.rulerHeight + TimelineNSView.songHeight + CGFloat(ti) * TimelineNSView.trackHeight
-            let note = track.mix.mute ? " (muted)" : c.soloed.contains(track.id) ? " (solo)" : ""
-            let str = NSAttributedString(string: track.name + note, attributes: attrs)
-            let size = str.size()
-            let r = NSRect(x: 6, y: top + 4, width: size.width + 10, height: size.height + 2)
-            NSColor.windowBackgroundColor.withAlphaComponent(0.85).setFill()
-            NSBezierPath(roundedRect: r, xRadius: 4, yRadius: 4).fill()
-            str.draw(at: NSPoint(x: r.minX + 5, y: r.minY + 1))
-        }
-    }
-}
-
 /// The timeline in a scroll view, for SwiftUI.
 struct TimelineRepresentable: NSViewRepresentable {
     let controller: SessionController
@@ -470,10 +479,14 @@ struct TimelineRepresentable: NSViewRepresentable {
         view.controller = controller
         scroll.documentView = view
         controller.timeline = view
-        let labels = TrackLabelsView()
-        labels.controller = controller
-        view.labels = labels
-        scroll.addFloatingSubview(labels, for: .horizontal)
+        // The track headers follow the vertical scroll.
+        scroll.contentView.postsBoundsChangedNotifications = true
+        NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: scroll.contentView,
+                                               queue: .main) { [weak controller, weak scroll] _ in
+            MainActor.assumeIsolated {
+                if let y = scroll?.contentView.bounds.minY { controller?.setScrollY(y) }
+            }
+        }
         NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: scroll,
                                                queue: .main) { [weak view] _ in
             MainActor.assumeIsolated { view?.updateSize() }
@@ -488,6 +501,5 @@ struct TimelineRepresentable: NSViewRepresentable {
         controller.timeline = view
         view.updateSize()
         view.needsDisplay = true
-        view.labels?.needsDisplay = true
     }
 }

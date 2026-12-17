@@ -97,12 +97,13 @@ Not verified yet
 - Whether Apple's effects are good enough: the user said the controls
   "seem to work fine" but it's hard to judge without a friendlier mixer
   (song view's effects panel is that friendlier mixer; ask again).
-- Song view (phase 3) by ear and by hand: it was built while the screen
-  was locked, so it's been checked only through snapshots and tests, not
-  by playing, clicking or dragging. In particular: per-song levels
-  switching while playing (a 20 ms timer, in the gap between songs), trim
-  fades (15 ms) for clicks, dragging trim handles, double-click in the
-  song list opening song view, and Suggest Levels in the app.
+- The user checked phase 3's first version (song levels switching, trim
+  fades, trim handles, double-click, Suggest Levels): all fine. The
+  effects' quality hasn't had a real test yet.
+- The redesign after that (track headers, per-song effects, one-line song
+  list) has been checked only by snapshots and tests: the song list rows
+  (the sidebar doesn't draw in snapshots), meters while playing, the
+  instrument menu, renaming tracks, mute/level in song view.
 
 The user confirmed (2026-12-16) that closing the last session brings back
 the welcome window and that a complete import through the dialog works.
@@ -156,8 +157,11 @@ Code map
   (per window: player, peaks, selection, undoable edits via `modify`,
   `begin/endContinuousEdit`, key handling), `TimelineView` (AppKit
   timeline + floating track labels), `SongList`, `MixerPanel`,
-  `DocumentWindow` (layout, transport bar), `SongPanel` (song view's
-  track strips and effects panel), `ImportView` (dialog + model).
+  `DocumentWindow` (layout, transport bar), `TrackHeaders` (instrument,
+  name, mute, solo, level, meter per track, left of the timeline),
+  `MixPanel` (the selected track's effects; the master in session view),
+  `Controls` (sliders, light toggles, instrument icons, meters),
+  `ImportView` (dialog + model).
 - `python/`: the musicbiz code; `musicbiz/helper.py` is the JSON interface
   (`bands`, `describe`, `analyze` (prints `progress x` lines on stderr),
   `learn`). Venv in `python/.venv`.
@@ -177,7 +181,11 @@ Working notes
   the compiler.
 - Checking the UI while the screen is locked (screencapture fails then):
   launch with `-testSnapshot <file.png>` and the window draws itself into
-  the PNG after 4 s (the sidebar comes out blank). `-testSongView YES`
+  the PNG after 4 s (the sidebar comes out blank), writing whether the
+  document is edited to `<file.png>.txt`. **The user's own copy (from
+  `./run`) is the same Debug build: never `pkill` by name** (that quit the
+  user's app once); quit only the pid you launched, and snapshot a fresh
+  copy of a session, never one the user has open. `-testSongView YES`
   opens song view on the `-testSelect` song. Test launches change the
   UserDefaults `lastSession` and `recentSessions`; put them back after.
 - Checking the UI: launch a separate copy with `open -n -a
@@ -432,3 +440,34 @@ Phase 3 results (2026-12-16)
   result; compression does a little (it would suggest slightly too much
   for heavily compressed tracks). It sets every song's offsets at once
   (one undo step). Songs neither shared nor fingerprinted are left alone.
+
+Phase 3 follow-ups (2026-12-16)
+-------------------------------
+
+From the user's review of song view:
+
+- **Song list**: one line per song: number, name (truncated with "…"),
+  length, and Share (disc icon) and Fingerprint (Touch ID icon) as toggle
+  buttons with a light that's lit when on. A guessed name has a ✓ button.
+- **Track headers** to the left of the timeline (they follow vertical
+  scrolling, not horizontal): instrument icon (a menu: guitar, bass (𝄢),
+  drums (drawn), vocals, keys, other; guessed from the name until set;
+  `Track.instrument`), the name (edit in place), M, S, a level slider, and
+  a peak meter (taps on each track in the player, `Player.meters`).
+  Click a header (or a lane) to select the track.
+- **Effects in both views**: the panel along the bottom (⌥⌘M in session
+  view, always in song view) shows the selected track's effects. In session
+  view they're the session's; in song view, the song's: every setting
+  (`SongTrack` pan, EQ, compression, ambience, reverb, mute) follows the
+  session until it's changed in the song. A ▲ under each slider marks the
+  session's setting, the label turns accent-coloured when the song has its
+  own, and ↺ (or double-clicking the value) goes back to the session's.
+  The level is the exception: a song's level is an offset on the session
+  level (Suggest Levels sets offsets), so turning a track up for the
+  session turns it up in every song, keeping each song's balance. Mute
+  and the level slider in the headers are the song's in song view.
+- **Timeline**: double-click a song's title to go into song view for it,
+  and again to come back; a ▶ button after the title plays from the
+  song's start.
+- The MixerPanel (strips for all tracks) and the song strips are gone:
+  the headers and the effects panel replace them.

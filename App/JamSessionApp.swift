@@ -96,7 +96,7 @@ struct SessionCommands: Commands {
                 .keyboardShortcut("0")
             Button("Welcome to Jam Session") { openWindow(id: "welcome") }
                 .keyboardShortcut("1", modifiers: [.command, .shift])
-            Button(controller?.showMixer == true ? "Hide Mixer" : "Show Mixer") {
+            Button(controller?.showMixer == true ? "Hide Effects" : "Show Effects") {
                 controller?.closeSongView(); controller?.showMixer.toggle()
             }
                 .keyboardShortcut("m", modifiers: [.command, .option])
