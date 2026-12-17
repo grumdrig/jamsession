@@ -41,13 +41,13 @@ public struct MasterMix: Codable, Sendable, Equatable {
     public var gainDB: Float = 0
     /// Publishing turns each song up or down to this loudness (then a limiter
     /// keeps its peaks under −1 dBFS), so the songs play at the same volume.
-    public var matchLoudness = true
+    public var normalizeLoudness = true
     public var loudnessLUFS: Float = -14
     public init() {}
 
     enum CodingKeys: String, CodingKey {
         case ambienceRoom = "ambience_room", reverbRoom = "reverb_room", gainDB = "gain_db"
-        case matchLoudness = "match_loudness", loudnessLUFS = "loudness_lufs"
+        case normalizeLoudness = "normalize_loudness", loudnessLUFS = "loudness_lufs"
     }
 
     public init(from decoder: Decoder) throws {
@@ -56,7 +56,7 @@ public struct MasterMix: Codable, Sendable, Equatable {
         ambienceRoom = try c.decodeIfPresent(Int.self, forKey: .ambienceRoom) ?? d.ambienceRoom
         reverbRoom = try c.decodeIfPresent(Int.self, forKey: .reverbRoom) ?? d.reverbRoom
         gainDB = try c.decodeIfPresent(Float.self, forKey: .gainDB) ?? 0
-        matchLoudness = try c.decodeIfPresent(Bool.self, forKey: .matchLoudness) ?? d.matchLoudness
+        normalizeLoudness = try c.decodeIfPresent(Bool.self, forKey: .normalizeLoudness) ?? d.normalizeLoudness
         loudnessLUFS = try c.decodeIfPresent(Float.self, forKey: .loudnessLUFS) ?? d.loudnessLUFS
     }
 }

@@ -70,7 +70,9 @@ struct SessionCommands: Commands {
             .disabled(controller?.selectedSongID == nil)
             Button("Confirm Name") { controller?.selectedSongID.map { controller?.confirmName($0) } }
                 .keyboardShortcut("k")
-            Button("Suggest Levels") { controller?.suggestLevels() }
+            Button(controller?.selectedSongID == nil ? "Suggest Levels for Every Song" : "Suggest Levels for This Song") {
+                controller?.suggestLevels(song: controller?.selectedSongID)
+            }
                 .disabled(controller == nil || controller?.suggesting == true)
             Divider()
             Button("Toggle Share") {
@@ -84,8 +86,8 @@ struct SessionCommands: Commands {
             }
             .keyboardShortcut("f", modifiers: [.command, .shift])
             Divider()
-            Button("Previous Song") { controller?.selectNeighbour(-1) }
-            Button("Next Song") { controller?.selectNeighbour(1) }
+            Button("Previous Song (⇧Tab)") { controller?.selectNeighbour(-1) }
+            Button("Next Song (Tab)") { controller?.selectNeighbour(1) }
         }
         CommandMenu("Transport") {
             Button("Play / Pause (Space)") { controller?.togglePlay() }

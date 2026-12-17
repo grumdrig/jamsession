@@ -144,7 +144,7 @@ func makePackage(_ dir: URL, songs: [(String, Double, Double)], seconds: Double 
     s.tracks[0].mix.gainDB = -18
     let folder = d.appending(path: "out")
     for match in [true, false] {
-        s.master.matchLoudness = match
+        s.master.normalizeLoudness = match
         let plan = try Publisher.plan(s, artist: "B", target: .folder(folder))
         let out = try Publisher.run(plan, session: s, package: pkg, trash: { try FileManager.default.removeItem(at: $0) }) { _ in }
         let wav = d.appending(path: "decoded-\(match).wav")

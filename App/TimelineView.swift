@@ -108,6 +108,13 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
         }
     }
 
+    /// Scrolls sideways by `dx` points (positive: later).
+    func pan(by dx: Double) {
+        let vis = visibleRect
+        let x = max(0, min(bounds.width - vis.width, vis.minX + dx))
+        scroll(CGPoint(x: x, y: vis.minY))
+    }
+
     /// Whether start…end about fills the view (as `focus` leaves it).
     func isFocused(on start: Double, _ end: Double) -> Bool {
         let vis = visibleRect

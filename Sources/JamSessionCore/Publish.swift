@@ -172,7 +172,7 @@ public enum Publisher {
                     if let disc { tags.append(("disc", String(disc))) }
                     if date.count == 10 { tags.append(("date", date)) }
                     var gain: Double?
-                    if master.matchLoudness {
+                    if master.normalizeLoudness {
                         let lufs = try LUFS.integrated(wav)
                         if lufs.isFinite { gain = Double(master.loudnessLUFS) - lufs }
                     }

@@ -399,9 +399,11 @@ final class SessionController: ObservableObject {
         }
     }
 
-    /// Measures every track's level in every song and sets each song's track
-    /// levels to bring it back to the session's usual balance (one undo step).
-    func suggestLevels() {
+    /// Measures every track's level in every song and sets the song's track
+    /// levels (or with no song given, every song's) to bring it back to the
+    /// session's usual balance (one undo step). The balance comes from every
+    /// song either way.
+    func suggestLevels(song only: String? = nil) {
         guard let packageURL, !suggesting, !session.songs.isEmpty else { return }
         suggesting = true
         status = "Measuring levels…"
@@ -427,7 +429,7 @@ final class SessionController: ObservableObject {
                 let levels = session.suggestedLevels(envelopes: envelopes)
                 var changes = 0
                 modify("Suggest Levels") { s in
-                    for song in s.songs {
+                    for song in s.songs where only == nil || song.id == only {
                         for t in s.tracks {
                             let db = levels[song.id]?[t.id] ?? 0
                             if db != 0 { changes += 1 }
@@ -435,7 +437,9 @@ final class SessionController: ObservableObject {
                         }
                     }
                 }
-                status = changes == 0 ? "Every song is already close to the session's balance."
+                status = changes == 0
+                    ? (only == nil ? "Every song is already close to the session's balance."
+                                   : "The song is already close to the session's balance.")
                     : "Suggested \(changes) level change\(changes == 1 ? "" : "s") (undo to go back)."
             }
         }
@@ -475,6 +479,34 @@ final class SessionController: ObservableObject {
         guard let path = UserDefaults.standard.string(forKey: "testSnapshot") else { return }
         if UserDefaults.standard.bool(forKey: "testPublish") { showPublish = true }   // -testPublish YES
         if UserDefaults.standard.bool(forKey: "testAlbumInfo") { showAlbumInfo = true }   // -testAlbumInfo YES
+        // -testKeys YES: hold → for half a second, then ↑, then Tab twice, and note what moved.
+        if UserDefaults.standard.bool(forKey: "testKeys") {
+            Task {
+                try? await Task.sleep(for: .seconds(2.5))
+                @MainActor func key(_ code: UInt16, _ down: Bool, _ flags: NSEvent.ModifierFlags = []) {
+                    guard let w = window, let e = NSEvent.keyEvent(
+                        with: down ? .keyDown : .keyUp, location: .zero, modifierFlags: flags, timestamp: 0,
+                        windowNumber: w.windowNumber, context: nil, characters: "", charactersIgnoringModifiers: "",
+                        isARepeat: false, keyCode: code) else { return }
+                    NSApp.postEvent(e, atStart: false)
+                }
+                @MainActor func state() -> String {
+                    guard let tl = timeline else { return "-" }
+                    return String(format: "x %.0f width %.0f pps %.3f song %@", tl.visibleRect.minX, tl.visibleRect.width,
+                                  tl.pointsPerSecond, selectedSong?.name ?? "none")
+                }
+                var log = ["start: " + state()]
+                key(124, true); try? await Task.sleep(for: .seconds(0.5)); key(124, false)
+                try? await Task.sleep(for: .seconds(0.2)); log.append("after → 0.5 s: " + state())
+                key(126, true); try? await Task.sleep(for: .seconds(0.5)); key(126, false)
+                try? await Task.sleep(for: .seconds(0.2)); log.append("after ↑ 0.5 s: " + state())
+                key(48, true); key(48, false); key(48, true); key(48, false)
+                try? await Task.sleep(for: .seconds(0.2)); log.append("after Tab Tab: " + state())
+                key(48, true, .shift); key(48, false, .shift)
+                try? await Task.sleep(for: .seconds(0.2)); log.append("after ⇧Tab: " + state())
+                try? log.joined(separator: "\n").write(to: URL(filePath: path + ".keys.txt"), atomically: true, encoding: .utf8)
+            }
+        }
         // -testIdentify YES: identify the selected song, and note what it heard.
         if UserDefaults.standard.bool(forKey: "testIdentify") {
             Task {
@@ -527,26 +559,71 @@ final class SessionController: ObservableObject {
     /// you're typing in a text field.
     private func installKeyMonitor() {
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { [weak self] event in
             let code = event.keyCode, flags = event.modifierFlags, eventWindow = event.window
-            let handled = MainActor.assumeIsolated { self?.handleKey(code, flags, eventWindow) ?? false }
+            let down = event.type == .keyDown, isRepeat = down && event.isARepeat
+            let handled = MainActor.assumeIsolated {
+                self?.handleKey(code, flags, eventWindow, down: down, isRepeat: isRepeat) ?? false
+            }
             return handled ? nil : event
         }
     }
 
-    private func handleKey(_ code: UInt16, _ flags: NSEvent.ModifierFlags, _ eventWindow: NSWindow?) -> Bool {
-        guard let window, eventWindow === window, !(window.firstResponder is NSText),
+    /// Arrow keys held down: ← → pan, ↑ ↓ zoom, smoothly until released.
+    private var heldArrows: Set<UInt16> = []
+    private var arrowTimer: Timer?
+    private var arrowTick = Date()
+
+    private func handleKey(_ code: UInt16, _ flags: NSEvent.ModifierFlags, _ eventWindow: NSWindow?,
+                           down: Bool, isRepeat: Bool) -> Bool {
+        if (123...126).contains(code) && !down {   // let go of an arrow, wherever focus went
+            heldArrows.remove(code)
+            return false
+        }
+        guard down, let window, eventWindow === window, !(window.firstResponder is NSText),
               flags.intersection([.command, .control, .option]).isEmpty else { return false }
         switch code {
         case 49: togglePlay()                                   // space
         case 51, 117: deleteSelected()                          // delete, forward delete
-        case 123: selectNeighbour(-1)                           // left arrow
-        case 124: selectNeighbour(1)                            // right arrow
+        case 48: selectNeighbour(flags.contains(.shift) ? -1 : 1)   // tab, shift-tab
+        case 123...126:                                         // arrows
+            if !isRepeat { holdArrow(code) }
         case 36: if let id = selectedSongID { playSong(id) }    // return
         case 53 where songSelected: deselect()                 // escape
         default: return false
         }
         return true
+    }
+
+    private func holdArrow(_ code: UInt16) {
+        heldArrows.insert(code)
+        guard arrowTimer == nil else { return }
+        arrowTick = Date()
+        moveForArrows(0.03)   // a tap still moves a little
+        arrowTimer = Timer.scheduledTimer(withTimeInterval: 1 / 60, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                let now = Date(), dt = now.timeIntervalSince(self.arrowTick)
+                self.arrowTick = now
+                // A key let go while the window wasn't listening: stop.
+                if self.window?.isKeyWindow != true { self.heldArrows = [] }
+                if self.heldArrows.isEmpty {
+                    self.arrowTimer?.invalidate()
+                    self.arrowTimer = nil
+                } else {
+                    self.moveForArrows(dt)
+                }
+            }
+        }
+    }
+
+    /// Pans at most of a view's width a second, and zooms by 2.5× a second.
+    private func moveForArrows(_ dt: Double) {
+        guard let tl = timeline else { return }
+        let pan = (heldArrows.contains(124) ? 1.0 : 0) - (heldArrows.contains(123) ? 1.0 : 0)
+        let zoom = (heldArrows.contains(126) ? 1.0 : 0) - (heldArrows.contains(125) ? 1.0 : 0)
+        if pan != 0 { tl.pan(by: pan * dt * 0.8 * tl.visibleRect.width) }
+        if zoom != 0 { tl.zoom(by: pow(2.5, zoom * dt)) }
     }
 }
 

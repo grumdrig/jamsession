@@ -133,10 +133,10 @@ struct MixPanel: View {
             }
             .help("Drag the handles at the song's edges in the track's lane to cut its start or end")
             HStack(spacing: 6) {
-                Button("Suggest Levels") { controller.suggestLevels() }
+                Button("Suggest Levels") { controller.suggestLevels(song: song.id) }
                     .disabled(controller.suggesting)
-                    .help("Measure every track in every song, and set each song's track levels to bring it "
-                          + "back to the session's usual balance (one undo step)")
+                    .help("Set this song's track levels to bring it back to the session's usual balance "
+                          + "(measured over every song). Song > Suggest Levels with no song selected does every song.")
                 if controller.suggesting { ProgressView().controlSize(.small) }
             }
             HStack(spacing: 6) {

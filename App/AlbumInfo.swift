@@ -56,14 +56,14 @@ struct LoudnessSetting: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Toggle("Match loudness:", isOn: Binding(get: { master.matchLoudness },
-                                                    set: { v in controller.modify(v ? "Match Loudness" : "Don't Match Loudness") { $0.master.matchLoudness = v } }))
+            Toggle("Normalize loudness:", isOn: Binding(get: { master.normalizeLoudness },
+                                                    set: { v in controller.modify(v ? "Normalize Loudness" : "Don't Normalize Loudness") { $0.master.normalizeLoudness = v } }))
             Stepper(value: Binding(get: { Double(master.loudnessLUFS) },
                                    set: { v in controller.modify("Change Loudness") { $0.master.loudnessLUFS = Float(v) } }),
                     in: -30...(-6), step: 1) {
                 Text("\(Int(master.loudnessLUFS)) LUFS").monospacedDigit()
             }
-            .disabled(!master.matchLoudness)
+            .disabled(!master.normalizeLoudness)
         }
         .help("When publishing, turn each song up or down to this loudness (a limiter keeps the peaks under −1 dBFS), "
               + "so the songs play at the same volume. −14 LUFS is what most streaming services play at.")

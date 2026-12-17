@@ -591,7 +591,7 @@ Round 4: song selection instead of modes (2026-12-17)
   place is back, so closing/quitting never asks; `DocumentSettings` turns
   off Versions (each version of a package might keep a copy of the audio).
   Checked with `-testClose YES`: closed without asking, the edit on disk.
-- **Match loudness at publish** (`master.match_loudness`, default on;
+- **Normalize loudness at publish** (named "match" at first) (`master.normalize_loudness`, default on;
   `master.loudness_lufs`, default −14): each rendered song is measured
   (`LUFS.integrated`, BS.1770-4, matches ffmpeg's ebur128 to 0.05 LU) and
   ffmpeg applies the gain then `alimiter` (−1 dBFS ceiling, latency
