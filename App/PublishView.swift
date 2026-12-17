@@ -85,7 +85,7 @@ final class PublishModel: ObservableObject {
         running = true
         failure = nil
         let session = self.session
-        Task {
+        Task { [weak self] in
             let outcome = await Task.detached(priority: .userInitiated) { () -> Result<[String: URL], Error> in
                 Result {
                     // Testing with a stand-in publish folder: delete rather than fill the Trash.
@@ -94,10 +94,11 @@ final class PublishModel: ObservableObject {
                         if testing { try FileManager.default.removeItem(at: url) }
                         else { try FileManager.default.trashItem(at: url, resultingItemURL: nil) }
                     }) { p in
-                        Task { @MainActor [weak self] in self?.progress = p }
+                        Task { @MainActor in self?.progress = p }
                     }
                 }
             }.value
+            guard let self else { return }
             switch outcome {
             case .failure(let e):
                 failure = e.localizedDescription

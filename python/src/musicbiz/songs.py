@@ -212,18 +212,19 @@ class SongLibrary:
     def _song_of(self, e: Entry) -> str | None:
         return None if e.song.strip() == "-" else self.rules.canonical(e.song)
 
-    def _load(self) -> list[tuple[str, np.ndarray]]:
+    def _load(self) -> list[tuple[str, np.ndarray, str]]:
+        """(song, prepared soundprint, group) for every usable performance."""
         if self._loaded is None:
             self._loaded = []
             for e in self.entries():
                 song = self._song_of(e)
                 if song:
                     with np.load(e.path) as z:
-                        self._loaded.append((song, soundprint.prepare(z["chroma"])))
+                        self._loaded.append((song, soundprint.prepare(z["chroma"]), e.group))
         return self._loaded
 
     def songs(self) -> Counter:
-        return Counter(name for name, _ in self._load())
+        return Counter(name for name, _, _ in self._load())
 
     def review(self, dup_cost: float = 0.02, min_gap: float = 0.012,
                close: float = 0.07) -> list[tuple[Entry, str, str]]:
@@ -269,17 +270,25 @@ class SongLibrary:
         return flagged
 
     # matching
-    def guess(self, C: np.ndarray) -> Guess:
+    def ranked(self, C: np.ndarray, exclude_group: str = "") -> list[tuple[str, float]]:
+        """Every known song with its closest performance's cost, best first.
+        exclude_group: leave out performances learned from it (e.g. the
+        session the song is from, which would match itself)."""
         lib = self._load()
         if not lib or C.shape[1] < 20:
-            return Guess(None, float("inf"), 0.0, "none")
+            return []
         Q = soundprint.prepare(C)
         best: dict[str, float] = {}
-        for song, L in lib:
+        for song, L, group in lib:
+            if exclude_group and group == exclude_group:
+                continue
             cost = soundprint.dtw_cost(Q, L)
             if cost < best.get(song, float("inf")):
                 best[song] = cost
-        ranked = sorted(best.items(), key=lambda kv: kv[1])
+        return sorted(best.items(), key=lambda kv: kv[1])
+
+    def guess(self, C: np.ndarray, exclude_group: str = "") -> Guess:
+        ranked = self.ranked(C, exclude_group)
         if not ranked or not np.isfinite(ranked[0][1]):
             return Guess(None, float("inf"), 0.0, "none")
         name, cost = ranked[0]

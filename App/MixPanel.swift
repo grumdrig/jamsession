@@ -28,6 +28,9 @@ struct MixPanel: View {
                 header(ti)
                 ScrollView(.horizontal) {
                     HStack(alignment: .top, spacing: 14) {
+                        if let si = controller.editingSongIndex {
+                            songGroup(si, ti)   // first, so it's never scrolled out of view
+                        }
                         if !controller.hasAudio(track: ti) {
                             Text("No audio in this song: nothing to set.")
                                 .foregroundStyle(.secondary).frame(width: 220, alignment: .leading).padding(.top, 20)
@@ -48,9 +51,6 @@ struct MixPanel: View {
                             slider(ti, "Ambience", \.ambience, 0...1, "")
                             slider(ti, "Reverb", \.reverb, 0...1, "")
                         }
-                        }
-                        if let si = controller.editingSongIndex {
-                            songGroup(si, ti)
                         }
                     }
                     .padding(.bottom, 4)
@@ -117,12 +117,28 @@ struct MixPanel: View {
                 }
             }
             .help("Drag the handles at the song's edges in the track's lane to cut its start or end")
-            HStack {
+            HStack(spacing: 6) {
                 Button("Suggest Levels") { controller.suggestLevels() }
                     .disabled(controller.suggesting)
                     .help("Measure every track in every song, and set each song's track levels to bring it "
                           + "back to the session's usual balance (one undo step)")
                 if controller.suggesting { ProgressView().controlSize(.small) }
+            }
+            HStack(spacing: 6) {
+                Button("Identify Song") { controller.identifySong(song.id) }
+                    .disabled(controller.identifying != nil)
+                    .help("Compare the song with the fingerprints of the band's known songs")
+                    .popover(isPresented: Binding(get: { controller.identified?.song == song.id },
+                                                  set: { if !$0 { controller.identified = nil } }),
+                             arrowEdge: .bottom) {
+                        if let r = controller.identified?.result {
+                            IdentifyMatches(result: r, current: song.name) { name in
+                                controller.rename(song.id, to: name)
+                                controller.identified = nil
+                            }
+                        }
+                    }
+                if controller.identifying == song.id { ProgressView().controlSize(.small) }
             }
             Button("Reset Song") {
                 controller.modify("Reset Song") { s in
@@ -150,5 +166,43 @@ struct MixPanel: View {
         }
         .font(.caption)
         .controlSize(.small)
+    }
+}
+
+/// What a song sounded like, best first; clicking one names the song.
+struct IdentifyMatches: View {
+    let result: IdentifyResult
+    let current: String
+    let choose: (String) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(headline).font(.headline)
+            ForEach(Array(result.matches.enumerated()), id: \.offset) { i, m in
+                Button { choose(m.name) } label: {
+                    HStack {
+                        Text(m.name).fontWeight(i == 0 && result.guess != nil ? .semibold : .regular)
+                        Spacer(minLength: 16)
+                        Text(String(format: "%.3f", m.cost)).font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .disabled(m.name == current)
+                .help(m.name == current ? "That's its name already" : "Name the song \u{201C}\(m.name)\u{201D}")
+            }
+            Text("Lower is closer. Click a name to use it.").font(.caption).foregroundStyle(.secondary)
+        }
+        .padding(12)
+        .frame(minWidth: 240)
+    }
+
+    var headline: String {
+        switch result.level {
+        case "confident": "Sounds like \(result.guess ?? result.matches[0].name)"
+        case "maybe": "Might be \(result.guess ?? result.matches[0].name)"
+        default: "No clear match"
+        }
     }
 }

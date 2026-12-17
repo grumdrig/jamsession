@@ -26,6 +26,8 @@ import json
 import sys
 from pathlib import Path
 
+import numpy as np
+
 from . import cli, songs as songlib
 from .audio import open_audio
 from .config import HOME, Settings, _read_yaml, list_bands, list_setups, load_settings
@@ -190,7 +192,31 @@ def cmd_learn(req: dict) -> dict:
     return {"learned": learned, "skipped": skipped}
 
 
-COMMANDS = {"bands": cmd_bands, "describe": cmd_describe, "analyze": cmd_analyze, "learn": cmd_learn}
+def cmd_identify(req: dict) -> dict:
+    """Which known songs a stretch of a session sounds like: the band's
+    library's best matches (leaving out what was learned from this session,
+    `exclude_group`), with the guess musicbiz would make."""
+    settings = load_settings(req["band"], setup=req.get("setup"))
+    files = []
+    for pieces in req.get("tracks") or []:
+        ps = [(p["position"], p["length"], p.get("offset", 0.0), open_audio(Path(p["path"])))
+              for p in pieces]
+        if ps:
+            files.append(TimelineAudio(ps))
+    if not files:
+        raise HelperError("no audio")
+    lib = cli.song_library(settings)
+    exclude = req.get("exclude_group", "")
+    C = songlib.region_chroma(files, req["start"], req["end"])
+    ranked = lib.ranked(C, exclude)
+    g = lib.guess(C, exclude)
+    return {"matches": [{"name": n, "cost": round(c, 4)} for n, c in ranked[:int(req.get("count", 5))]],
+            "guess": g.name if g.level != "none" else None, "level": g.level,
+            "margin": round(g.margin, 4) if np.isfinite(g.margin) else None}
+
+
+COMMANDS = {"bands": cmd_bands, "describe": cmd_describe, "analyze": cmd_analyze, "learn": cmd_learn,
+            "identify": cmd_identify}
 
 
 def main(argv: list[str] | None = None) -> int:

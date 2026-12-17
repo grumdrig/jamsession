@@ -88,7 +88,14 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
     }
 
     func zoom(by factor: Double, anchor: Double? = nil) { zoom(to: pointsPerSecond * factor, anchor: anchor) }
-    func zoomToFit() { zoom(to: fitZoom, anchor: 0) }
+    /// Fits the whole session in view; if it already is, zooms back in to
+    /// about ten minutes around the playhead.
+    func zoomToFit() {
+        if pointsPerSecond > fitZoom * 1.001 || duration <= 600 { zoom(to: fitZoom, anchor: 0); return }
+        let t = controller?.position ?? 0, width = visibleRect.width
+        zoom(to: Double(width) / 600, anchor: t)
+        scroll(CGPoint(x: max(0, x(t) - width / 2), y: visibleRect.minY))
+    }
 
     /// Scrolls so that start…end is in view, zooming out if needed.
     func reveal(_ start: Double, _ end: Double) {
@@ -140,8 +147,8 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
         if case .scrub(let s) = drag { t = s } else { t = c.position }
         let nx = x(t)
         guard abs(nx - playheadX) >= 0.5 else { return }
-        setNeedsDisplay(NSRect(x: playheadX - 2, y: 0, width: 4, height: bounds.height))
-        setNeedsDisplay(NSRect(x: nx - 2, y: 0, width: 4, height: bounds.height))
+        setNeedsDisplay(NSRect(x: playheadX - 6, y: 0, width: 12, height: bounds.height))
+        setNeedsDisplay(NSRect(x: nx - 6, y: 0, width: 12, height: bounds.height))
         playheadX = nx
         // Turn the page when the playhead runs off the right.
         if c.isPlaying && c.follow, case .none = drag {
@@ -177,6 +184,9 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
 
         // Track lanes and waveforms.
         let wave = NSColor.systemTeal.withAlphaComponent(0.85)
+        let selectedWave = NSColor(name: nil) { a in
+            a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? .systemYellow : .systemOrange
+        }
         for (ti, track) in session.tracks.enumerated() {
             let top = tracksTop + CGFloat(ti) * Self.trackHeight
             let lane = NSRect(x: dirty.minX, y: top, width: dirty.width, height: Self.trackHeight)
@@ -208,7 +218,7 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
                 }
                 px += 1
             }
-            ctx.setFillColor(wave.cgColor)
+            ctx.setFillColor((track.id == c.selectedTrackID ? selectedWave : wave).cgColor)
             ctx.fill(rects)
             drawSongTrack(session, c, ti, track, top, dirty)
         }
@@ -228,7 +238,14 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
         if case .scrub(let s) = drag { t = s } else { t = c.position }
         playheadX = x(t)
         NSColor.systemRed.setFill()
-        NSRect(x: playheadX - 0.75, y: 0, width: 1.5, height: bounds.height).fill()
+        // Below the song titles: through the tracks, with a marker on the ruler.
+        NSRect(x: playheadX - 0.75, y: tracksTop, width: 1.5, height: bounds.height - tracksTop).fill()
+        let mark = NSBezierPath()
+        mark.move(to: CGPoint(x: playheadX - 5, y: rulerTop))
+        mark.line(to: CGPoint(x: playheadX + 5, y: rulerTop))
+        mark.line(to: CGPoint(x: playheadX, y: rulerTop + 7))
+        mark.close()
+        mark.fill()
     }
 
     /// Over a track's lane: where it's trimmed out of songs (washed out), its

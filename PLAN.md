@@ -80,7 +80,10 @@ Done
 Next
 ----
 
-1. The user said "we have more to do" on song view (phase 3); ask what.
+1. Song view, third round (done, see "Song view, round 3" at the end).
+   Open: the user proposed replacing the Session/Song modes with "a song
+   is selected" vs "none is"; the recommendation is in that section,
+   waiting on their answer before restructuring.
 2. Phase 4 follow-ups: publish for real (to the band's snowmound.com
    folder) once the user is happy with a session; see "Not verified yet".
    Possibly faster renders (one engine per lane for several songs, rather
@@ -549,3 +552,21 @@ Phase 4 results (2026-12-16)
   `-testPublish YES` opens the sheet, `-testPublishGo YES` publishes,
   `-testSnapshotDelay <s>`. `jamprobe publish <session> --into <folder>
   [--go]` and `jamprobe learn <session> --library <copy>`.
+
+Song view, round 3 (2026-12-16)
+-------------------------------
+
+- Identify Song (in "This Song", which now comes first in the effects panel
+  so it's never scrolled out of view): helper `identify` command (song
+  library DTW over the song's span, excluding the session's own learned
+  songs, top 5 with costs plus musicbiz's guess/level); a popover lists
+  them and clicking one renames the song. `jamprobe identify <s> <n>`;
+  `-testIdentify YES` writes `<snapshot>.identify.txt`. On the test
+  session: "Red" and "Waste Your Love" confidently right (cost ~0.07 vs
+  next ~0.12); an untitled jam got "none" (best 0.17).
+- The selected track's waveform is drawn yellow (orange in light mode).
+- The playhead runs from below the song titles, with a marker on the ruler.
+- Zoom to fit, when already fitted, zooms to ~10 minutes around the playhead.
+- Merge is menu-only (⌘J); Split is enabled only with the playhead in a
+  song, Add only outside one (refreshed 5×/s in the transport bar).
+

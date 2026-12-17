@@ -179,3 +179,21 @@ public struct LearnResult: Decodable, Sendable {
     public var learned: [String]
     public var skipped: [String]
 }
+
+public struct IdentifyRequest: Encodable, Sendable {
+    public var band: String
+    public var setup: String?
+    public var tracks: [[LearnRequest.Piece]]
+    public var start: Double
+    public var end: Double
+    public var excludeGroup: String     // the session's own learned songs, which would match themselves
+    public var count = 5
+}
+
+public struct IdentifyResult: Decodable, Sendable {
+    public struct Match: Decodable, Sendable { public var name: String; public var cost: Double }
+    public var matches: [Match]         // best first
+    public var guess: String?           // what import would have named it, if sure enough
+    public var level: String            // "confident", "maybe" or "none"
+    public var margin: Double?
+}

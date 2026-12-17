@@ -225,7 +225,18 @@ extension Session {
     /// library (replacing what it learned from this session before).
     public func learnRequest(package: URL) throws -> LearnRequest? {
         guard let band, !songsToLearn.isEmpty else { return nil }
-        let tracks = try tracks.map { t in
+        return LearnRequest(band: band, setup: setup, group: libraryGroup, tracks: try audioPieces(package: package),
+                            songs: songsToLearn.map { LearnRequest.Song(name: $0.name, start: $0.start, end: $0.end) })
+    }
+}
+
+extension Session {
+    /// What the song library files this session's songs under.
+    public var libraryGroup: String { "session:\(band ?? "none")/\(name)" }
+
+    /// Each track's audio files and where they sit, for the helper.
+    public func audioPieces(package: URL) throws -> [[LearnRequest.Piece]] {
+        try tracks.map { t in
             try t.clips.map { c -> LearnRequest.Piece in
                 let url = package.appending(path: c.file)
                 let f = try AVAudioFile(forReading: url)
@@ -233,7 +244,12 @@ extension Session {
                 return LearnRequest.Piece(path: url.path, position: c.position, length: length, offset: c.offset)
             }
         }
-        return LearnRequest(band: band, setup: setup, group: "session:\(band)/\(name)", tracks: tracks,
-                            songs: songsToLearn.map { LearnRequest.Song(name: $0.name, start: $0.start, end: $0.end) })
+    }
+
+    /// The helper's request to find which known songs song i sounds like.
+    public func identifyRequest(song i: Int, package: URL) throws -> IdentifyRequest? {
+        guard let band else { return nil }
+        return IdentifyRequest(band: band, setup: setup, tracks: try audioPieces(package: package),
+                               start: songs[i].start, end: songs[i].end, excludeGroup: libraryGroup)
     }
 }

@@ -25,6 +25,10 @@ final class SessionController: ObservableObject {
     /// Soloed tracks (playback only; not saved).
     @Published var soloed: Set<String> = [] { didSet { applyMix() } }
     @Published private(set) var suggesting = false
+    /// The song being identified, while the helper works.
+    @Published private(set) var identifying: String?
+    /// The last identification: which song, and what it sounded like.
+    @Published var identified: (song: String, result: IdentifyResult)?
 
     /// Waveforms, per track id, per clip (nil until loaded).
     private(set) var peaks: [String: [Peaks?]] = [:]
@@ -433,6 +437,29 @@ final class SessionController: ObservableObject {
         }
     }
 
+    /// Compares the song with every song the band's library knows
+    /// (except this session's own), for the panel to offer as names.
+    func identifySong(_ id: String) {
+        guard let packageURL, identifying == nil, let i = session.songIndex(id) else { return }
+        let req: IdentifyRequest?
+        do { req = try session.identifyRequest(song: i, package: packageURL) } catch {
+            status = "Couldn't read the audio: \(error.localizedDescription)"; return
+        }
+        guard let req else { status = "Pick the session's band to compare with its songs."; return }
+        identifying = id
+        identified = nil
+        Task {
+            defer { identifying = nil }
+            do {
+                let r = try await Helper.standard.run("identify", req, as: IdentifyResult.self)
+                if r.matches.isEmpty { status = "The band's library has no songs to compare with yet." }
+                else { identified = (id, r) }
+            } catch {
+                status = "Couldn't identify the song: \(error.localizedDescription)"
+            }
+        }
+    }
+
     /// The song's number: its place in the session, shared or not (so it
     /// keeps its number if it's shared later).
     func songNumber(_ id: String) -> Int? { session.songIndex(id).map { $0 + 1 } }
@@ -443,6 +470,16 @@ final class SessionController: ObservableObject {
     private func snapshotForTesting() {
         guard let path = UserDefaults.standard.string(forKey: "testSnapshot") else { return }
         if UserDefaults.standard.bool(forKey: "testPublish") { showPublish = true }   // -testPublish YES
+        // -testIdentify YES: identify the selected song, and note what it heard.
+        if UserDefaults.standard.bool(forKey: "testIdentify") {
+            Task {
+                try? await Task.sleep(for: .seconds(2))
+                if let id = selectedSongID { identifySong(id) }
+                while identifying != nil { try? await Task.sleep(for: .milliseconds(100)) }
+                let r = identified.map { "\($0.result.level): " + $0.result.matches.map(\.name).joined(separator: ", ") }
+                try? "\(r ?? "nothing") / \(status)\n".write(to: URL(filePath: path + ".identify.txt"), atomically: true, encoding: .utf8)
+            }
+        }
         Task {
             let delay = UserDefaults.standard.double(forKey: "testSnapshotDelay")
             try? await Task.sleep(for: .seconds(delay > 0 ? delay : 4))

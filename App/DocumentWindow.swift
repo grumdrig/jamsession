@@ -87,10 +87,15 @@ struct TransportBar: View {
             Button { controller.goToStart() } label: { Image(systemName: "backward.end.fill") }
                 .help("Go to the start")
             Divider().frame(height: 18)
-            Button("Split") { controller.splitAtPlayhead() }.help("Split the song at the playhead (⌘T)")
-            Button("Merge") { controller.mergeSelected() }.help("Merge the selected song with the next (⌘J)")
-                .disabled(controller.selectedSongID == nil)
-            Button("Add") { controller.addSongAtPlayhead() }.help("Add a song at the playhead (⇧⌘A)")
+            TimelineView(.periodic(from: .now, by: 0.2)) { _ in
+                let inSong = controller.session.songIndex(at: controller.position) != nil
+                HStack(spacing: 10) {
+                    Button("Split") { controller.splitAtPlayhead() }.disabled(!inSong)
+                        .help(inSong ? "Split the song at the playhead (⌘T)" : "Move the playhead into a song to split it")
+                    Button("Add") { controller.addSongAtPlayhead() }.disabled(inSong)
+                        .help(inSong ? "The playhead is already in a song" : "Add a song at the playhead (⇧⌘A)")
+                }
+            }
             Divider().frame(height: 18)
             Button { controller.timeline?.zoom(by: 1 / 1.5) } label: { Image(systemName: "minus.magnifyingglass") }
                 .help("Zoom out (⌘-)")
