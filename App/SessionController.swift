@@ -46,7 +46,7 @@ final class SessionController: ObservableObject {
         self.packageURL = packageURL
         selectedTrackID = document.session.tracks.first?.id
         document.$session
-            .receive(on: RunLoop.main)
+            .receive(on: DispatchQueue.main)   // (RunLoop.main waits until a drag ends)
             .sink { [weak self] _ in self?.sessionChanged() }
             .store(in: &cancellables)
         load()
@@ -271,8 +271,13 @@ final class SessionController: ObservableObject {
         timeline?.focus(s.start, s.end)
     }
 
+    /// Back to session view, zoomed out to show the song with about a minute on either side.
     func closeSongView() {
+        let wasSongView = songView
         songView = false
+        if wasSongView, let s = selectedSong {
+            timeline?.focus(max(0, s.start - 60), min(duration, s.end + 60))
+        }
         timeline?.needsDisplay = true
     }
 
@@ -325,6 +330,16 @@ final class SessionController: ObservableObject {
     }
 
     var masterSelected: Bool { selectedTrackID == Self.masterID }
+
+    /// In song view, whether a track has any audio in the song (a track that
+    /// peaks under -60 dB, like an unplugged mic, is shown disabled).
+    func hasAudio(track ti: Int) -> Bool {
+        guard let si = editingSongIndex, session.tracks.indices.contains(ti),
+              let p = peaks[session.tracks[ti].id], !p.contains(where: { $0 == nil }) else { return true }
+        return session.peakLevel(song: si, track: ti, peaks: p) > 0.001
+    }
+    /// The song whose name is being edited in the song list (from Rename).
+    @Published var renamingSongID: String?
     /// The track whose header is being dragged to a new place.
     var draggingTrackID: String?
 

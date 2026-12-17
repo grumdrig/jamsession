@@ -11,9 +11,13 @@ struct SongList: View {
         List(selection: Binding(get: { controller.selectedSongID },
                                 set: { controller.select($0, seek: true) })) {
             ForEach(document.session.songs) { song in
-                SongRow(controller: controller, song: song, number: controller.songNumber(song.id))
+                SongRow(controller: controller, song: song, number: controller.songNumber(song.id),
+                        renaming: controller.renamingSongID == song.id)
                     .tag(song.id)
             }
+        }
+        .contextMenu(forSelectionType: String.self, menu: { _ in }) { ids in
+            if let id = ids.first { controller.openSongView(id) }   // double-click: song view
         }
         .overlay {
             if document.session.songs.isEmpty {
@@ -28,6 +32,7 @@ struct SongRow: View {
     let controller: SessionController
     let song: Session.Song
     let number: Int?
+    let renaming: Bool
 
     var body: some View {
         HStack(spacing: 6) {
@@ -35,8 +40,9 @@ struct SongRow: View {
                 .font(.callout.monospacedDigit()).foregroundStyle(song.share ? .secondary : .tertiary)
                 .frame(width: 22, alignment: .trailing)
             EditableName(name: song.name, italic: song.nameGuessed, color: song.nameGuessed ? .orange : .primary,
-                         help: "\(song.name)  \(clock(song.start))–\(clock(song.end))  (\(clock(song.length)))\n"
-                             + "Double-click to rename") { controller.rename(song.id, to: $0) }
+                         help: "\(song.name)  \(clock(song.start))–\(clock(song.end))  (\(clock(song.length)))",
+                         doubleClickEdits: false, editRequested: renaming,
+                         editEnded: { controller.renamingSongID = nil }) { controller.rename(song.id, to: $0) }
             if song.nameGuessed {
                 Button { controller.confirmName(song.id) } label: { Image(systemName: "checkmark.circle") }
                     .buttonStyle(.borderless).foregroundStyle(.orange)
@@ -55,6 +61,7 @@ struct SongRow: View {
         .contextMenu {
             Button("Play") { controller.playSong(song.id) }
             Button("Open in Song View") { controller.openSongView(song.id) }
+            Button("Rename") { controller.renamingSongID = song.id }
             Button("Merge with Next") { controller.select(song.id); controller.mergeSelected() }
             Divider()
             Button("Delete") { controller.select(song.id); controller.deleteSelected() }

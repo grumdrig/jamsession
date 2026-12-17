@@ -11,6 +11,7 @@ func usage() -> Never {
            jamprobe import <R16 dir>... --into <folder> [--band B] [--name N]
            jamprobe session <package.jamsession>
            jamprobe peaks <recording dir>
+           jamprobe quiet <package.jamsession>      (each track's peak level per song)
            jamprobe levels <package.jamsession>     (what Suggest Levels would set; uncached)
     """)
     exit(2)
@@ -108,6 +109,20 @@ do {
             try await Importer.importRecording(dirs, into: into, options: opts)
         }
         print(String(format: "import took %.1f s", t))
+
+    case "quiet":
+        guard args.count == 2 else { usage() }
+        let pkg = URL(filePath: args[1])
+        let s = try SessionPackage.read(pkg)
+        let peaks = try s.tracks.map { try $0.clips.map { try Peaks.load(pkg.appending(path: $0.file)) } }
+        print(s.tracks.map { String($0.name.prefix(8)).padding(toLength: 9, withPad: " ", startingAt: 0) }.joined())
+        for (i, song) in s.songs.enumerated() {
+            let row = s.tracks.indices.map { ti -> String in
+                let a = s.peakLevel(song: i, track: ti, peaks: peaks[ti])
+                return String(format: "%-9.0f", 20 * log10(max(a, 1e-6)))
+            }
+            print(row.joined(), song.name)
+        }
 
     case "peaks":
         guard args.count == 2 else { usage() }

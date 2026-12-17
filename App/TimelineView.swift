@@ -5,7 +5,7 @@ import SwiftUI
 /// The session's timeline: a ruler, the song lane (songs as blocks whose edges
 /// you drag; drag in empty space to add one), and each track's waveform.
 /// Click in the ruler or tracks to move the playhead. Pinch or ⌘= / ⌘- to zoom.
-final class TimelineNSView: NSView {
+final class TimelineNSView: NSView, NSTextFieldDelegate {
     weak var controller: SessionController?
 
     static let rulerHeight: CGFloat = 22
@@ -305,6 +305,52 @@ final class TimelineNSView: NSView {
         NSRect(x: x(s.start), y: songTop + 3, width: max(2, x(s.end) - x(s.start)), height: Self.songHeight - 6)
     }
 
+    /// Where a song's name is drawn in its title.
+    private func nameRect(_ s: Session.Song) -> NSRect {
+        let r = songRect(s), size = songTitle(s).size()
+        return NSRect(x: r.minX + 2, y: r.minY, width: min(r.width - 4, size.width + 8), height: r.height)
+    }
+
+    // MARK: renaming a song in place
+
+    private var nameEditor: NSTextField?
+    private var renamingID: String?
+
+    /// Edits a song's name in a field over its title; Return or clicking away
+    /// renames it, Escape cancels.
+    func beginRename(_ id: String) {
+        guard let c = controller, let i = c.session.songIndex(id) else { return }
+        endRename(save: false)
+        let s = c.session.songs[i], r = songRect(s)
+        let f = NSTextField(string: s.name)
+        f.font = .systemFont(ofSize: 12, weight: .semibold)
+        f.frame = NSRect(x: r.minX + 2, y: r.midY - 11, width: max(180, min(r.width - 4, 420)), height: 22)
+        f.delegate = self
+        addSubview(f)
+        window?.makeFirstResponder(f)
+        f.currentEditor()?.selectAll(nil)
+        nameEditor = f
+        renamingID = id
+    }
+
+    private func endRename(save: Bool) {
+        guard let f = nameEditor, let id = renamingID else { return }
+        nameEditor = nil
+        renamingID = nil
+        let name = f.stringValue
+        f.removeFromSuperview()
+        window?.makeFirstResponder(self)
+        if save { controller?.rename(id, to: name) }
+        needsDisplay = true
+    }
+
+    func controlTextDidEndEditing(_ obj: Notification) { endRename(save: true) }
+
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy sel: Selector) -> Bool {
+        if sel == #selector(NSResponder.cancelOperation(_:)) { endRename(save: false); return true }
+        return false
+    }
+
     /// The play button to the right of a song's name, if there's room for it.
     private func playButton(_ s: Session.Song) -> NSRect? {
         let r = songRect(s)
@@ -418,6 +464,9 @@ final class TimelineNSView: NSView {
                     if playingSong == song.id { c.togglePlay() }   // stop
                     else { c.select(song.id); c.playSong(song.id) }
                     setNeedsDisplay(NSRect(x: 0, y: songTop, width: bounds.width, height: Self.songHeight))
+                } else if event.clickCount == 2 && c.songView && c.selectedSongID == song.id
+                            && nameRect(song).contains(p) {
+                    beginRename(song.id)             // song view: double-click the name to rename
                 } else if event.clickCount == 2 {
                     c.toggleSongView(song.id)        // double-click the title: song view and back
                 } else if !(c.songView && c.selectedSongID == song.id) {

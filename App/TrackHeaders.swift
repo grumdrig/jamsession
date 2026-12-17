@@ -83,6 +83,11 @@ struct TrackHeader: View {
                 EditableName(name: track.name, font: .callout.weight(.medium),
                              help: "Double-click to rename") { controller.renameTrack(index, to: $0) }
             }
+            if !controller.hasAudio(track: index) {
+                Text("No audio in this song").font(.caption).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .help("This track is silent in this song (an unplugged mic?), so it has nothing to mix here")
+            } else {
             HStack(spacing: 4) {
                 Toggle("M", isOn: Binding(get: { mix.mute }, set: { controller.setMute(track: index, $0) }))
                     .toggleStyle(.button).controlSize(.mini)
@@ -114,6 +119,7 @@ struct TrackHeader: View {
                 }
             }
             MeterBar(controller: controller, track: index)
+            }
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
@@ -125,7 +131,7 @@ struct TrackHeader: View {
         }
         .contentShape(Rectangle())
         .simultaneousGesture(TapGesture().onEnded { controller.selectTrack(track.id) })
-        .opacity(mix.mute ? 0.6 : 1)
+        .opacity(mix.mute || !controller.hasAudio(track: index) ? 0.55 : 1)
         .onDrag {
             controller.draggingTrackID = track.id
             return NSItemProvider(object: track.id as NSString)
@@ -155,6 +161,10 @@ struct EditableName: View {
     var italic = false
     var color: Color = .primary
     var help = "Double-click to rename"
+    var doubleClickEdits = true
+    /// Starts editing when it becomes true (e.g. from a Rename menu item).
+    var editRequested = false
+    var editEnded: () -> Void = {}
     let commit: (String) -> Void
     @State private var editing = false
     @State private var draft = ""
@@ -176,18 +186,21 @@ struct EditableName: View {
                     .truncationMode(.tail)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
-                    .simultaneousGesture(TapGesture(count: 2).onEnded { editing = true })
+                    .simultaneousGesture(TapGesture(count: 2).onEnded { if doubleClickEdits { editing = true } })
                     .help(help)
             }
         }
         .font(font)
         .italic(italic)
         .foregroundStyle(color)
+        .onChange(of: editRequested) { if editRequested { editing = true } }
+        .onAppear { if editRequested { editing = true } }
     }
 
     private func finish(save: Bool) {
         guard editing else { return }
         editing = false
+        editEnded()
         let new = draft.trimmingCharacters(in: .whitespaces)
         if save && !new.isEmpty && new != name { commit(new) }
     }

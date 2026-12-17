@@ -28,6 +28,10 @@ struct MixPanel: View {
                 header(ti)
                 ScrollView(.horizontal) {
                     HStack(alignment: .top, spacing: 14) {
+                        if !controller.hasAudio(track: ti) {
+                            Text("No audio in this song: nothing to set.")
+                                .foregroundStyle(.secondary).frame(width: 220, alignment: .leading).padding(.top, 20)
+                        } else {
                         group("Level") {
                             slider(ti, "Level", \.gainDB, -36...12, "dB")
                             slider(ti, "Pan", \.pan, -1...1, "")
@@ -43,6 +47,7 @@ struct MixPanel: View {
                         group("Space") {
                             slider(ti, "Ambience", \.ambience, 0...1, "")
                             slider(ti, "Reverb", \.reverb, 0...1, "")
+                        }
                         }
                         if let si = controller.editingSongIndex {
                             songGroup(si, ti)

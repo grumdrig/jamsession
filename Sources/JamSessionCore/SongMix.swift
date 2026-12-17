@@ -189,3 +189,17 @@ extension Session.Song {
         tracks[id] = t == Session.SongTrack() ? nil : t
     }
 }
+
+extension Session {
+    /// A track's highest level (0…1) in song i, from its clips' waveforms.
+    public func peakLevel(song i: Int, track ti: Int, peaks: [Peaks?]) -> Float {
+        let s = songs[i]
+        var m: Float = 0
+        for (k, clip) in tracks[ti].clips.enumerated() where k < peaks.count {
+            guard let p = peaks[k] else { continue }
+            let lo = max(s.start, clip.position), hi = min(s.end, clip.position + (clip.length ?? p.duration - clip.offset))
+            if hi > lo { m = max(m, p.maxAmplitude(from: lo - clip.position + clip.offset, to: hi - clip.position + clip.offset)) }
+        }
+        return m
+    }
+}

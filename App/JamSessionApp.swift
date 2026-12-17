@@ -56,6 +56,11 @@ struct SessionCommands: Commands {
             Button("Delete Song") { controller?.deleteSelected() }
                 .disabled(controller?.selectedSongID == nil)
             Divider()
+            Button("Rename Song") {
+                guard let c = controller, let id = c.selectedSongID else { return }
+                if c.songView { c.timeline?.beginRename(id) } else { c.renamingSongID = id }
+            }
+            .disabled(controller?.selectedSongID == nil)
             Button("Confirm Name") { controller?.selectedSongID.map { controller?.confirmName($0) } }
                 .keyboardShortcut("k")
             Button("Suggest Levels") { controller?.suggestLevels() }
