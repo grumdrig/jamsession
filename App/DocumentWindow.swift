@@ -6,9 +6,13 @@ struct DocumentWindow: View {
     @ObservedObject var document: SessionDocument
     @StateObject private var controller: SessionController
     @Environment(\.undoManager) private var undoManager
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.dismissWindow) private var dismissWindow
+    private let url: URL?
 
     init(document: SessionDocument, url: URL?) {
         self.document = document
+        self.url = url
         _controller = StateObject(wrappedValue: SessionController(document: document, packageURL: url))
     }
 
@@ -31,7 +35,21 @@ struct DocumentWindow: View {
         }
         .frame(minWidth: 900, minHeight: 560)
         .focusedSceneObject(controller)
-        .onAppear { controller.undoManager = undoManager }
+        .onAppear {
+            controller.undoManager = undoManager
+            AppState.shared.didOpen(url)
+            dismissWindow(id: "welcome")
+        }
+        .onDisappear {
+            AppState.shared.didClose(url)
+            Task {   // the last session closed: back to the welcome window
+                try? await Task.sleep(for: .milliseconds(300))
+                if NSDocumentController.shared.documents.isEmpty && !ImportModel.shared.isOpen
+                    && !AppState.shared.terminating {
+                    openWindow(id: "welcome")
+                }
+            }
+        }
         .onChange(of: undoManager) { controller.undoManager = undoManager }
     }
 }

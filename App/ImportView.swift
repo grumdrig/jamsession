@@ -9,6 +9,7 @@ import SwiftUI
 struct ImportView: View {
     @ObservedObject var model: ImportModel
     @Environment(\.dismissWindow) private var dismissWindow
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -60,7 +61,7 @@ struct ImportView: View {
                 Text("There's already a session called \(model.sessionName) there. Give this one a name.")
                     .font(.caption).foregroundStyle(.red)
             } else {
-                Text("Saved as \(model.sessionName).jamsession")
+                Text("Will be saved as \(model.sessionName).jamsession")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
@@ -71,7 +72,15 @@ struct ImportView: View {
             try? await Task.sleep(for: .milliseconds(300))
             if model.folders.isEmpty { dismissWindow(id: "import") }
         }
-        .onDisappear { model.cancel() }
+        .onAppear { model.isOpen = true }
+        .onDisappear {
+            model.isOpen = false
+            let imported = model.finished
+            model.cancel()
+            if !imported && NSDocumentController.shared.documents.isEmpty && !AppState.shared.terminating {
+                openWindow(id: "welcome")
+            }
+        }
     }
 }
 
@@ -155,6 +164,7 @@ final class ImportModel: ObservableObject {
     @Published var failed = false
     @Published var importing = false
     @Published var finished = false
+    var isOpen = false
     @Published private(set) var player: Player?
     @Published private(set) var overview: [Float] = []
     @Published private(set) var songs: [Analysis.Song] = []

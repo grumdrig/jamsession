@@ -3,7 +3,17 @@ import SwiftUI
 
 @main
 struct JamSessionApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+
     var body: some Scene {
+        Window("Welcome to Jam Session", id: "welcome") {
+            WelcomeView()
+        }
+        .defaultLaunchBehavior(.presented)
+        .restorationBehavior(.disabled)
+        .windowResizability(.contentSize)
+        .windowStyle(.hiddenTitleBar)
+
         DocumentGroup(newDocument: { SessionDocument() }) { file in
             DocumentWindow(document: file.document, url: file.fileURL)
         }
@@ -27,11 +37,14 @@ struct JamSessionApp: App {
 struct SessionCommands: Commands {
     @FocusedObject var controller: SessionController?
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.dismissWindow) private var dismissWindow
 
     var body: some Commands {
         CommandGroup(after: .newItem) {
-            Button("Import Recording…") { ImportModel.shared.chooseAndBegin { openWindow(id: "import") } }
-                .keyboardShortcut("i")
+            Button("Import Recording…") {
+                ImportModel.shared.chooseAndBegin { openWindow(id: "import"); dismissWindow(id: "welcome") }
+            }
+            .keyboardShortcut("i")
         }
         CommandMenu("Song") {
             Button("Split at Playhead") { controller?.splitAtPlayhead() }
@@ -72,6 +85,8 @@ struct SessionCommands: Commands {
                 .keyboardShortcut("-")
             Button("Zoom to Fit") { controller?.timeline?.zoomToFit() }
                 .keyboardShortcut("0")
+            Button("Welcome to Jam Session") { openWindow(id: "welcome") }
+                .keyboardShortcut("1", modifiers: [.command, .shift])
             Button(controller?.showMixer == true ? "Hide Mixer" : "Show Mixer") { controller?.showMixer.toggle() }
                 .keyboardShortcut("m", modifiers: [.command, .option])
             Divider()

@@ -2,7 +2,7 @@
 # Build the app and open it (with any .jamsession given).
 set -e
 cd "$(dirname "$0")"
-[ -d JamSession.xcodeproj ] && [ JamSession.xcodeproj -nt project.yml ] || xcodegen -q
+xcodegen -q   # quick; picks up new source files
 xcodebuild -project JamSession.xcodeproj -scheme JamSession -configuration Debug \
   -derivedDataPath .build/xcode -quiet build
 open -a "$PWD/.build/xcode/Build/Products/Debug/Jam Session.app" "$@"
