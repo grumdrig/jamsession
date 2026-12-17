@@ -46,6 +46,11 @@ struct SessionCommands: Commands {
             }
             .keyboardShortcut("i")
             Divider()
+            Button("Use Band Default Mix") { controller?.useBandMix() }
+                .disabled(controller?.session.band == nil && controller?.session.setup == nil)
+            Button("Save Mix as Band Default…") { controller?.saveBandMix() }
+                .disabled(controller?.session.band == nil && controller?.session.setup == nil)
+            Divider()
             Button("Album Info…") { controller?.showAlbumInfo = true }
                 .keyboardShortcut("i", modifiers: [.command, .option])
                 .disabled(controller == nil)

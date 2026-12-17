@@ -345,6 +345,8 @@ final class ImportModel: ObservableObject {
                     recognizedBand = band
                     recognition = "Recognized as \(name)"
                     if !bandChosenByUser { bandChoice = band }
+                    // -testImportGo YES: import as soon as the band's recognized.
+                    if UserDefaults.standard.bool(forKey: "testImportGo") { startImport() }
                 } else {
                     recognition = "Not recognized"
                 }
@@ -384,6 +386,17 @@ final class ImportModel: ObservableObject {
             do {
                 status = "Finishing the copy…"
                 let copies = try await copyTask.value
+                // Waveforms from the source WAVs while the songs are found, so
+                // the new session opens with them drawn.
+                let sources = Array(copies.keys)
+                let peaksTask = Task.detached(priority: .utility) { () -> [String: Peaks] in
+                    await withTaskGroup(of: (String, Peaks?).self) { g in
+                        for src in sources { g.addTask { (src, try? Peaks.compute(URL(filePath: src))) } }
+                        var out: [String: Peaks] = [:]
+                        for await (src, p) in g { if let p { out[src] = p } }
+                        return out
+                    }
+                }
                 status = "Finding the songs…"
                 let a: Analysis
                 if choice == recognized, let done = try? await auto?.value {
@@ -392,9 +405,18 @@ final class ImportModel: ObservableObject {
                     a = try await Importer.analyze(urls, band: choice)
                 }
                 guard gen == generation, let staging else { return }
-                let session = Importer.makeSession(a, copies: copies, name: name, date: date)
+                var session = Importer.makeSession(a, copies: copies, name: name, date: date)
+                // The band's default mix, if one's been saved from Jam Session
+                // (not one read from a REAPER template: its plugins' gains are missing).
+                if let found = try? BandMix.load(band: session.band, setup: session.setup), found.1.isSaved {
+                    session.apply(found.0)
+                }
                 let package = try Importer.finish(staging: staging, session: session, into: dest)
                 self.staging = nil
+                status = "Drawing the waveforms…"
+                for (src, p) in await peaksTask.value {
+                    if let rel = copies[src] { try? Peaks.store(p, for: package.appending(path: rel)) }
+                }
                 if trash {
                     for u in urls { try? FileManager.default.trashItem(at: u, resultingItemURL: nil) }
                 }

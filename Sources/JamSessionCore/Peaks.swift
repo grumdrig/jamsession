@@ -60,6 +60,13 @@ public struct Peaks: Sendable {
         return p
     }
 
+    /// Caches peaks worked out elsewhere (from the WAV a FLAC was made from) for `url`.
+    public static func store(_ p: Peaks, for url: URL) throws {
+        let cache = try cacheURL(for: url)
+        try FileManager.default.createDirectory(at: cache.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try p.data().write(to: cache, options: .atomic)
+    }
+
     public static func compute(_ url: URL) throws -> Peaks {
         let file = try AVAudioFile(forReading: url, commonFormat: .pcmFormatFloat32, interleaved: false)
         let sr = file.fileFormat.sampleRate

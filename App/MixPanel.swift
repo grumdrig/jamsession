@@ -21,6 +21,7 @@ struct MixPanel: View {
                 }
                 HStack(alignment: .top, spacing: 14) {
                     masterGroup
+                    bandGroup
                     publishingGroup
                 }
             }
@@ -163,6 +164,42 @@ struct MixPanel: View {
             .disabled(song.tracks.isEmpty)
             .help("Every track back to the session's settings, playing the whole song")
         }
+    }
+
+    /// The band's default mix: what new sessions start with.
+    var bandGroup: some View {
+        let found = controller.bandMix
+        return GroupBox("Band Default Mix") {
+            VStack(alignment: .leading, spacing: 8) {
+                if let owner = controller.bandMixOwner {
+                    switch found?.1 {
+                    case .saved?:
+                        let date = found?.0.saved.map { $0.formatted(date: .abbreviated, time: .omitted) }
+                        Text("\(owner)'s, saved \(date ?? "before")").foregroundStyle(.secondary)
+                        Button("Use Band Default") { controller.useBandMix() }
+                            .help("Give the tracks the band's default levels, pans, effects, instruments and order, "
+                                  + "and its master (one undo step)")
+                    case .reaper?:
+                        Text("\(owner) has none saved yet; its REAPER template has levels, pans and sends")
+                            .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        Button("Use REAPER Template Mix") { controller.useBandMix() }
+                            .help("Levels, pans, mutes and ambience/reverb sends from the band's template.RPP. "
+                                  + "Its plugins (ReaComp, ReaEQ…) can't be read, so levels may need adjusting.")
+                    case nil:
+                        Text("\(owner) has none saved yet").foregroundStyle(.secondary)
+                    }
+                    Button("Save as Band Default…") { controller.saveBandMix() }
+                        .help("New sessions of the band will start with this mix")
+                } else {
+                    Text("This session has no band").foregroundStyle(.secondary)
+                }
+            }
+            .padding(4)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .frame(width: 220)
+        .font(.caption)
+        .controlSize(.small)
     }
 
     /// The session's album details and loudness, used when publishing.

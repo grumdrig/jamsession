@@ -15,6 +15,7 @@ func usage() -> Never {
            jamprobe learn <package.jamsession> --library <folder>   (a copy of the library, for testing)
            jamprobe identify <package.jamsession> <song number> [<how many matches>]
            jamprobe lufs <audio file>...
+           jamprobe bandmix <band>   (the band's default mix: mix.json, else from template.RPP)
            jamprobe quiet <package.jamsession>      (each track's peak level per song)
            jamprobe levels <package.jamsession>     (what Suggest Levels would set; uncached)
     """)
@@ -155,6 +156,15 @@ do {
         let (r, t) = try await timeAsync { try await Helper.standard.run("identify", req, as: IdentifyResult.self) }
         print("\(s.songs[n - 1].name): guess \(r.guess ?? "-") (\(r.level)), \(String(format: "%.1f s", t))")
         for m in r.matches { print(String(format: "  %.4f  %@", m.cost, m.name)) }
+
+    case "bandmix":
+        guard args.count == 2 else { usage() }
+        guard let (m, src) = try BandMix.load(band: args[1], setup: nil) else { print("no mix for \(args[1])"); break }
+        print("from \(src.url.path)")
+        for t in m.tracks {
+            print(String(format: "  %-18@ %6.1f dB  pan %+.2f  amb %.2f  rev %.2f%@", t.name as NSString, t.mix.gainDB,
+                         t.mix.pan, t.mix.ambience, t.mix.reverb, t.mix.mute ? "  muted" : ""))
+        }
 
     case "lufs":
         for path in args.dropFirst() {

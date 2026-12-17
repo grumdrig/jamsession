@@ -84,6 +84,16 @@ public enum Library {
         if let p = ProcessInfo.processInfo.environment["JAMSESSION_LIBRARY"] { return URL(filePath: p) }
         return FileManager.default.homeDirectoryForCurrentUser.appending(path: "Music/Jam Session")
     }
+
+    /// A band's name from its band.yaml ("name: Jacks and Aces"), else its id.
+    public static func bandName(_ id: String, library: URL = standardURL) -> String {
+        let yaml = (try? String(contentsOf: library.appending(path: "bands/\(id)/band.yaml"), encoding: .utf8)) ?? ""
+        for line in yaml.split(separator: "\n") where line.hasPrefix("name:") {
+            let name = line.dropFirst(5).trimmingCharacters(in: .whitespaces.union(CharacterSet(charactersIn: "\"'")))
+            if !name.isEmpty { return name }
+        }
+        return id
+    }
 }
 
 // MARK: - Helper requests and responses

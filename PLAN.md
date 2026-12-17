@@ -86,11 +86,11 @@ Next
    folder) once the user is happy with a session; see "Not verified yet".
    Possibly faster renders (one engine per lane for several songs, rather
    than one per song: each new engine re-indexes the FLACs).
-3. Rest of **phase 5**: apply the band's template mix to tracks on import
-   (phase 6 decides where band mixes live); compute waveform peaks during
-   import so the first open is instant.
-4. Phase 6 (band templates, move the library) and phase 7 (port Python;
-   `balance` is already ported, as `Balance` in Swift).
+3. Phases 5 and 6 are done except **moving the library**: bands/ and
+   setups/ in `~/Music/Jam Session` are still symlinks into
+   `~/src/musicbiz`. Ask the user before moving live band data.
+4. Phase 7 (port Python; `balance` is already ported, as `Balance` in
+   Swift, and loudness as `LUFS`).
 
 Not verified yet
 ----------------
@@ -160,7 +160,9 @@ Code map
   cached in `~/Library/Caches/JamSession/loudness`), `Peaks`
   (waveforms, cached), `Helper` (runs the Python helper; request/response
   types), `Importer` (describe, analyze, copy, makeSession, finish;
-  `RecordingCopy`).
+  `RecordingCopy`), `LUFS` (BS.1770 integrated loudness), `BandMix`
+  (band default mixes: mix.json, or read from a REAPER template.RPP),
+  `Publish`, `Album`, `MP3`.
 - `Sources/jamprobe/`: CLI for measurements and headless import
   (`swift run -c release jamprobe` for usage; `levels <session>` prints
   what Suggest Levels would set).
@@ -174,7 +176,8 @@ Code map
   name, mute, solo, level, meter per track, left of the timeline),
   `MixPanel` (the selected track's effects; the master in session view),
   `Controls` (sliders, light toggles, instrument icons, meters),
-  `ImportView` (dialog + model).
+  `ImportView` (dialog + model), `AlbumInfo` (album fields, loudness
+  setting, File > Album Info… sheet), `PublishView`.
 - `python/`: the musicbiz code; `musicbiz/helper.py` is the JSON interface
   (`bands`, `describe`, `analyze` (prints `progress x` lines on stderr),
   `learn`). Venv in `python/.venv`.
@@ -608,4 +611,33 @@ Round 4: song selection instead of modes (2026-12-17)
   `-testSongView YES` now means zoom to the `-testSelect`ed song.
 - Not verified by hand: deselecting by clicks, the zoom toggle, the
   Identify popover's look, the stepper.
+
+Round 5 and phases 5–6 (2026-12-17)
+-----------------------------------
+
+- Keys: Tab / ⇧Tab pick the next / previous song; ← → pan and ↑ ↓ zoom,
+  smoothly while held (a 60 Hz timer between keyDown and keyUp: 0.8 view
+  widths a second, 2.5× zoom a second). `-testKeys YES` posts the keys and
+  writes `<snapshot>.keys.txt`.
+- Suggest Levels in the song's box does only that song (the balance is
+  still measured over every song); Song > Suggest Levels does every song
+  when none is selected.
+- "Match loudness" is now "Normalize loudness" (`normalize_loudness`).
+- **Band default mixes (phase 6)**: `bands/<band>/mix.json` (else
+  `setups/<setup>/mix.json`): each track's channel, name, instrument and
+  TrackMix, in order, plus the master. Master panel's Band Default Mix box
+  and the File menu: Use Band Default Mix (one undo step; matched by
+  channel, then name; reorders tracks; names kept) and Save Mix as Band
+  Default… (asks first; writes into the band's folder, i.e. musicbiz's live
+  data through the symlink, so nothing has been saved there by testing).
+  With no mix.json, "Use REAPER Template Mix" reads template.RPP's VOLPAN,
+  mutes and AUXRECV sends into ambiance/reverb; its plugins can't be read,
+  so levels are rough (Jacks and Aces' bass comes out at −26 dB because of
+  a fuzz plugin's gain). `jamprobe bandmix <band>` shows it.
+- **Import applies the band's saved mix.json** (not the REAPER one), and
+  **computes waveforms from the source WAVs** while songs are detected,
+  caching them under the new package's FLAC paths (the peaks cache is
+  keyed by path, size and mtime, which the move keeps): the new session
+  opens with waveforms drawn. `-testImportGo YES` (with `-testImport`)
+  imports as soon as the band's recognized; PROJ000 took 34 s end to end.
 

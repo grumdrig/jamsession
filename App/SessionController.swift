@@ -445,6 +445,57 @@ final class SessionController: ObservableObject {
         }
     }
 
+    // MARK: - Band default mix
+
+    /// The band's (or setup's) default mix and where it came from, if any.
+    var bandMix: (BandMix, BandMix.Source)? {
+        try? BandMix.load(band: session.band, setup: session.setup)
+    }
+
+    /// Who the default mix is for: the band's name (from its id) or the setup.
+    var bandMixOwner: String? {
+        session.band.map { Library.bandName($0) }
+            ?? session.setup.map { "the \($0) setup" }
+    }
+
+    /// Gives the session the band's default mix (one undo step).
+    func useBandMix() {
+        guard let (mix, source) = bandMix else { status = "There's no default mix for this session's band."; return }
+        var matched = 0
+        modify(source.isSaved ? "Use Band Mix" : "Use REAPER Template Mix") { matched = $0.apply(mix) }
+        status = "Gave \(matched) of \(session.tracks.count) tracks the "
+            + (source.isSaved ? "band's default mix" : "REAPER template's levels, pans and sends") + "."
+    }
+
+    /// Saves the session's mix as its band's default, after asking.
+    func saveBandMix() {
+        guard let owner = bandMixOwner, let folder = BandMix.folder(band: session.band, setup: session.setup) else {
+            status = "This session has no band to save a default mix for."
+            return
+        }
+        let alert = NSAlert()
+        alert.messageText = "Save this mix as the default for \(owner)?"
+        alert.informativeText = "New sessions of \(owner) will start with these tracks' levels, pans, effects, "
+            + "instruments and order, and this master. Sessions already made aren't changed."
+        alert.addButton(withTitle: "Save")
+        alert.addButton(withTitle: "Cancel")
+        let save = { [weak self] in
+            guard let self else { return }
+            do {
+                let url = try self.session.bandMix.save(in: folder)
+                self.status = "Saved as the default mix for \(owner) (\(url.lastPathComponent))."
+                self.objectWillChange.send()
+            } catch {
+                self.status = "Couldn't save the band's mix: \(error.localizedDescription)"
+            }
+        }
+        if let window {
+            alert.beginSheetModal(for: window) { r in if r == .alertFirstButtonReturn { MainActor.assumeIsolated { save() } } }
+        } else if alert.runModal() == .alertFirstButtonReturn {
+            save()
+        }
+    }
+
     /// Compares the song with every song the band's library knows
     /// (except this session's own), for the panel to offer as names.
     func identifySong(_ id: String) {
