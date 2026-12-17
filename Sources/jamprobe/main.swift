@@ -11,6 +11,8 @@ func usage() -> Never {
            jamprobe import <R16 dir>... --into <folder> [--band B] [--name N]
            jamprobe session <package.jamsession>
            jamprobe peaks <recording dir>
+           jamprobe publish <package.jamsession> --into <album folder> [--go]   (dry run unless --go; trashes nothing: deletes)
+           jamprobe learn <package.jamsession> --library <folder>   (a copy of the library, for testing)
            jamprobe quiet <package.jamsession>      (each track's peak level per song)
            jamprobe levels <package.jamsession>     (what Suggest Levels would set; uncached)
     """)
@@ -109,6 +111,38 @@ do {
             try await Importer.importRecording(dirs, into: into, options: opts)
         }
         print(String(format: "import took %.1f s", t))
+
+    case "publish":
+        guard args.count >= 4, args[2] == "--into" else { usage() }
+        let pkg = URL(filePath: args[1])
+        let s = try SessionPackage.read(pkg)
+        let folder = URL(filePath: args[3])
+        let plan = try Publisher.plan(s, artist: "Test", target: .album(folder))
+        for i in plan.items {
+            print("  \(i.filename)  id \(i.siteID)\(i.siteID != i.songID ? " (taken over)" : "")"
+                  + (i.replaces.map { "  replaces \($0)" } ?? ""))
+        }
+        print("trash: \(plan.trash.map(\.lastPathComponent).sorted().joined(separator: ", "))")
+        print("others: \(plan.others.keys.sorted().joined(separator: ", "))")
+        for w in plan.warnings { print("warning: \(w)") }
+        if args.contains("--go") {
+            let (_, t) = try time {
+                try Publisher.run(plan, session: s, package: pkg, trash: { try FileManager.default.removeItem(at: $0) }) {
+                    print("  \($0.message)")
+                }
+            }
+            print(String(format: "published in %.1f s", t))
+        }
+
+    case "learn":
+        guard args.count == 4, args[2] == "--library" else { usage() }
+        let pkg = URL(filePath: args[1])
+        let s = try SessionPackage.read(pkg)
+        guard let req = try s.learnRequest(package: pkg) else { print("nothing to learn"); break }
+        let helper = Helper(pythonDir: Helper.standard.pythonDir, library: URL(filePath: args[3]))
+        let r = try await helper.run("learn", req, as: LearnResult.self)
+        print("learned \(r.learned.count): \(r.learned.joined(separator: ", "))")
+        if !r.skipped.isEmpty { print("skipped: \(r.skipped.joined(separator: ", "))") }
 
     case "quiet":
         guard args.count == 2 else { usage() }

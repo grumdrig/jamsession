@@ -45,6 +45,10 @@ struct SessionCommands: Commands {
                 ImportModel.shared.chooseAndBegin { openWindow(id: "import"); dismissWindow(id: "welcome") }
             }
             .keyboardShortcut("i")
+            Divider()
+            Button("Publish…") { controller?.showPublish = true }
+                .keyboardShortcut("p", modifiers: [.command, .shift])
+                .disabled(controller == nil)
         }
         CommandMenu("Song") {
             Button("Split at Playhead") { controller?.splitAtPlayhead() }

@@ -37,6 +37,9 @@ struct DocumentWindow: View {
             }
         }
         .frame(minWidth: 900, minHeight: 560)
+        .sheet(isPresented: $controller.showPublish) {
+            PublishSheet(controller: controller, document: document)
+        }
         .focusedSceneObject(controller)
         .onAppear {
             controller.undoManager = undoManager

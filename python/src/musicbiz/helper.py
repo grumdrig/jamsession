@@ -40,7 +40,9 @@ def cmd_bands(req: dict) -> dict:
     bands = []
     for b in list_bands():
         s = load_settings(b)
+        publish = s.raw.get("publish_dir")
         bands.append({"id": b, "name": s.display_name,
+                      "publish_dir": str(Path(publish).expanduser()) if publish else None,
                       "channels": [{"channel": c.channel, "name": c.name, "roles": list(c.roles)}
                                    for c in s.channels]})
     return {"bands": bands, "setups": list_setups()}

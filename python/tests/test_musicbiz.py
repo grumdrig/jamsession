@@ -879,7 +879,7 @@ def test_helper_usage_and_bands(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr("sys.stdin", io.StringIO("{}"))
     assert helper.main(["bands"]) == 0
     out = json.loads(capsys.readouterr().out)
-    assert out == {"bands": [{"id": "test-band", "name": "Test Band",
+    assert out == {"bands": [{"id": "test-band", "name": "Test Band", "publish_dir": None,
                               "channels": [{"channel": 0, "name": "bass", "roles": ["bass"]}]}],
                    "setups": []}
 

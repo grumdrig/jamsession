@@ -142,10 +142,17 @@ final class SendBus {
     let reverb = AVAudioUnitReverb()
 }
 
-/// The mixing graph for a recording, built into an engine (realtime or offline).
+/// The mixing graph for a recording, built into an engine (realtime or offline):
+/// each track's chain and the two shared effects feed the master bus, then a
+/// peak limiter (so the mix never clips, in playback or export), then the
+/// engine's main mixer, which carries the master level.
 public final class MixGraph {
     public let engine: AVAudioEngine
     let tracks: [TrackChain]
+    let masterBus = AVAudioMixerNode()
+    let limiter = AVAudioUnitEffect(audioComponentDescription: AudioComponentDescription(
+        componentType: kAudioUnitType_Effect, componentSubType: kAudioUnitSubType_PeakLimiter,
+        componentManufacturer: kAudioUnitManufacturer_Apple, componentFlags: 0, componentFlagsMask: 0))
     let ambience = SendBus()
     let reverb = SendBus()
     public let sampleRate: Double
@@ -157,8 +164,12 @@ public final class MixGraph {
         sampleRate = recording.sampleRate
         frames = recording.frames
         Self.warm(tracks.flatMap { $0.clips.map(\.file) })
-        let main = engine.mainMixerNode
         let stereo = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2)!
+        engine.attach(masterBus)
+        engine.attach(limiter)
+        engine.connect(masterBus, to: limiter, format: stereo)
+        engine.connect(limiter, to: engine.mainMixerNode, format: stereo)
+        let main = masterBus
 
         for (k, send) in [ambience, reverb].enumerated() {
             engine.attach(send.bus)
@@ -218,7 +229,7 @@ public final class MixGraph {
         t.setCompParam(6 /* master/overall gain */, 10 * a)
 
         let on: Float = mix.mute ? 0 : 1
-        for (node, level) in [(engine.mainMixerNode, Float(1)), (ambience.bus, mix.ambience), (reverb.bus, mix.reverb)] {
+        for (node, level) in [(masterBus, Float(1)), (ambience.bus, mix.ambience), (reverb.bus, mix.reverb)] {
             if let d = t.fader.destination(forMixer: node, bus: i) {
                 d.volume = on * max(0, min(1, level)); d.pan = mix.pan
             }

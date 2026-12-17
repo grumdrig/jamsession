@@ -57,8 +57,9 @@ plan, and what each phase found.
 Done
 ----
 
-- Phases 0, 1, 2 and 3 (engine, session format, helper, session window,
-  song view), and most of phase 5 (the import dialog), plus a welcome window. Details in the
+- Phases 0 to 4 (engine, session format, helper, session window, song
+  view, export and publish), and most of phase 5 (the import dialog),
+  plus a welcome window. Details in the
   "Phase N results" sections at the end.
 - Launch: reopens the session that was open when the app quit; otherwise a
   welcome window (Import Recording…, Open Session…, recent sessions).
@@ -79,17 +80,26 @@ Done
 Next
 ----
 
-1. **Phase 4, export and publish** (not started). `OfflineRenderer.render`
-   already takes the session's `MixPlan` (song levels switched exactly at
-   span boundaries, trims), so exporting a song is render → MP3 → tags.
-2. Rest of **phase 5**: apply the band's template mix to tracks on import
+1. The user said "we have more to do" on song view (phase 3); ask what.
+2. Phase 4 follow-ups: publish for real (to the band's snowmound.com
+   folder) once the user is happy with a session; see "Not verified yet".
+   Possibly faster renders (one engine per lane for several songs, rather
+   than one per song: each new engine re-indexes the FLACs).
+3. Rest of **phase 5**: apply the band's template mix to tracks on import
    (phase 6 decides where band mixes live); compute waveform peaks during
    import so the first open is instant.
-3. Phase 6 (band templates, move the library) and phase 7 (port Python;
+4. Phase 6 (band templates, move the library) and phase 7 (port Python;
    `balance` is already ported, as `Balance` in Swift).
 
 Not verified yet
 ----------------
+
+- Publishing to the real snowmound.com folder, and Add to the song
+  library from the app: tested only into a scratch copy of the published
+  2026-12-12 folder (app and jamprobe) and against a copy of the library
+  (jamprobe learn). The first real publish of 2026-12-12 replaces the 13
+  MP3s musicbiz published there (9 keep their IDs, so their plays).
+- Whether the master limiter (new in phase 4) colours the sound.
 
 - The sessions drive (/Volumes/Showbiz) format: saving relies on hard links
   to avoid copying the audio; exFAT may not support them. Check when it's
@@ -503,3 +513,39 @@ Second round of follow-ups (2026-12-16)
 - A track's instrument is stored when it's imported or renamed, so
   renaming "guitar eric" to "eric" keeps the guitar. The guitar icon is a
   single drawn guitar.
+
+Phase 4 results (2026-12-16)
+----------------------------
+
+- **File > Publish… (⇧⌘P)**: a sheet with the destination (the band's
+  `publish_dir`/album folder, from band.yaml through the helper's `bands`,
+  or any folder), the album folder name, title, disc and notes (session
+  settings, undoable), the songs it will write (new / update / replaces /
+  "keeps the plays of"), warnings for guessed or untitled names, and
+  "Add fingerprinted songs to the band's song library" (the helper's
+  `learn`, as musicbiz did after rendering).
+- **Files**: "NN Title.mp3" (NN: the song's place in the session; "D-NN"
+  with a disc), repeats numbered "(take N)" among the shared songs, LAME
+  VBR q2 via ffmpeg (`MP3.ffmpeg` finds Homebrew's). Tags: title, artist
+  (the band's name), album (title, else folder), track n/total, disc,
+  date, `soundmound_id` (the song's ID) and `jamsession_session`
+  ("band/session").
+- **Replacing**: this session's MP3s in the folder (tagged with the
+  session, with `musicbiz_session` for it, or with one of its songs' IDs)
+  go to the Trash and the new ones move in; other sessions' MP3s stay (a
+  clashing name gets " (session)"). An album folder with untagged MP3s is
+  refused, as musicbiz did. album.json is updated as musicbiz's album.py
+  did (ported to Swift as `Album`).
+- **Keeping plays**: a song that hasn't been published by Jam Session
+  takes over the site ID of the MP3 musicbiz published for it (matched by
+  title), so it keeps its plays and votes; the song's ID in the session
+  becomes that ID.
+- **Master limiter**: an Apple peak limiter after the master bus, in
+  playback and export alike, so the mix doesn't clip.
+- Speed: 27 songs (2 h) in 50 s, rendering and encoding 6 at a time.
+- `Session.Song.published` records where each song went.
+- For testing: `-publishRoot <folder>` stands in for the band's folder
+  (and then replaced MP3s are deleted, not trashed, and learning is off);
+  `-testPublish YES` opens the sheet, `-testPublishGo YES` publishes,
+  `-testSnapshotDelay <s>`. `jamprobe publish <session> --into <folder>
+  [--go]` and `jamprobe learn <session> --library <copy>`.

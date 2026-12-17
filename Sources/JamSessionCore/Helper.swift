@@ -92,6 +92,7 @@ public struct Band: Decodable, Sendable, Identifiable {
     public struct Channel: Decodable, Sendable { public var channel: Int; public var name: String; public var roles: [String] }
     public var id: String
     public var name: String
+    public var publishDir: String?          // where its albums are published (snowmound.com's band folder)
     public var channels: [Channel]
 }
 

@@ -14,6 +14,7 @@ final class SessionController: ObservableObject {
     @Published private(set) var player: Player?
     @Published private(set) var status = ""
     @Published var selectedSongID: String?
+    @Published var showPublish = false
     @Published var showMixer = true         // the effects panel, in session view
     /// The timeline's vertical scroll, for the track headers to follow.
     @Published private(set) var scrollY: CGFloat = 0
@@ -441,9 +442,12 @@ final class SessionController: ObservableObject {
     /// the screen is locked, unlike screencapture).
     private func snapshotForTesting() {
         guard let path = UserDefaults.standard.string(forKey: "testSnapshot") else { return }
+        if UserDefaults.standard.bool(forKey: "testPublish") { showPublish = true }   // -testPublish YES
         Task {
-            try? await Task.sleep(for: .seconds(4))
-            guard let view = window?.contentView?.superview ?? window?.contentView,
+            let delay = UserDefaults.standard.double(forKey: "testSnapshotDelay")
+            try? await Task.sleep(for: .seconds(delay > 0 ? delay : 4))
+            let shown = window?.attachedSheet ?? window
+            guard let view = shown?.contentView?.superview ?? shown?.contentView,
                   let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
             view.cacheDisplay(in: view.bounds, to: rep)
             // Layer-backed content (like the sidebar) only shows up when the layers draw.
