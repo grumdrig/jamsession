@@ -225,3 +225,20 @@ func peak(_ url: URL, from a: Double, to b: Double) throws -> Float {
     let loud = try render(amp: 0.2, gate: 0), loudGated = try render(amp: 0.2, gate: 1)
     #expect(abs(loudGated / loud - 1) < 0.1, "loud: \(loud) → \(loudGated)")
 }
+
+@Test func songsFadeInAndOut() throws {
+    let d = try tempDir()
+    try makeWAV(d.appending(path: "t.wav"), seconds: 4, amp: 0.2)
+    let out = d.appending(path: "r.wav")
+    _ = try OfflineRenderer.render(try Recording(folder: d), mixes: [TrackMix()], master: MasterMix(),
+                                   from: 0, to: 4, fadeIn: 1, fadeOut: 2, output: out)
+    let full = try peak(out, from: 1.2, to: 1.8)
+    #expect(try peak(out, from: 0, to: 0.1) < full * 0.15, "starts silent")
+    #expect(abs(try peak(out, from: 0.45, to: 0.5) / full - 0.5) < 0.1, "halfway up at 0.5 s")
+    #expect(abs(try peak(out, from: 3, to: 3.05) / full - 0.5) < 0.1, "halfway down 1 s from the end")
+    #expect(try peak(out, from: 3.95, to: 4) < full * 0.05, "ends silent")
+    // Old sessions get 1 s fades.
+    let json = #"{"id": "x", "name": "n", "start": 0, "end": 10}"#
+    let song = try JSONDecoder().decode(Session.Song.self, from: Data(json.utf8))
+    #expect(song.fadeIn == 1 && song.fadeOut == 1)
+}

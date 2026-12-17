@@ -165,7 +165,8 @@ public enum Publisher {
                 let wav = work.appending(path: "\(k).wav"), mp3 = work.appending(path: "\(k).mp3")
                 do {
                     _ = try OfflineRenderer.render(recording, mixes: tracks, master: master, plan: mixPlan,
-                                                   from: song.start, to: song.end, output: wav)
+                                                   from: song.start, to: song.end,
+                                                   fadeIn: song.fadeIn, fadeOut: song.fadeOut, output: wav)
                     var tags = [("title", item.title), ("artist", plan.artist), ("album", plan.album),
                                 ("track", "\(item.songIndex + 1)/\(total)"),
                                 ("soundmound_id", item.siteID), (sessionTag, plan.sessionKey)]

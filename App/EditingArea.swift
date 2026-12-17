@@ -190,6 +190,13 @@ struct EditingArea: View {
                         .monospacedDigit().foregroundStyle(.secondary)
                 }
                 GridRow {
+                    Text("Fades:")
+                    HStack(spacing: 14) {
+                        fadeStepper(song, out: false)
+                        fadeStepper(song, out: true)
+                    }
+                }
+                GridRow {
                     Text("")
                     Toggle("Share (export and publish)", isOn: Binding(
                         get: { song.share }, set: { controller.setShare(song.id, $0) }))
@@ -205,6 +212,18 @@ struct EditingArea: View {
         .frame(width: 380)
         .controlSize(.small)
         .font(.callout)
+    }
+
+    /// How long the song fades in or out over, when published (and when
+    /// it's played while selected).
+    func fadeStepper(_ song: Session.Song, out: Bool) -> some View {
+        let v = out ? song.fadeOut : song.fadeIn
+        return Stepper(value: Binding(get: { v }, set: { controller.setFade(song.id, out: out, $0) }),
+                       in: 0...30, step: 0.5) {
+            Text((out ? "Out " : "In ") + String(format: "%.1f s", v)).monospacedDigit()
+        }
+        .help(out ? "Seconds the published song fades out over at its end (0: no fade)"
+                  : "Seconds the published song fades in over at its start (0: no fade)")
     }
 
     /// The song's levels: suggest them, identify the song, or start over.

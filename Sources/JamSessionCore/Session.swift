@@ -81,6 +81,9 @@ public struct Session: Codable, Sendable, Equatable {
         public var nameGuessed = false      // a guess from the song library, to confirm
         public var fingerprint = true       // add to the band's song library
         public var share = true             // export and publish
+        /// Seconds the published song fades in over at its start, and out at its end.
+        public var fadeIn = 1.0
+        public var fadeOut = 1.0
         /// Per-track changes for this song, by track id.
         public var tracks: [String: SongTrack] = [:]
         public var published: Published?
@@ -193,6 +196,7 @@ extension Session.Track {
 extension Session.Song {
     enum CodingKeys: String, CodingKey {
         case id, name, start, end, nameGuessed = "name_guessed", fingerprint, share, tracks, published
+        case fadeIn = "fade_in", fadeOut = "fade_out"
     }
 
     public init(from decoder: Decoder) throws {
@@ -203,6 +207,8 @@ extension Session.Song {
         end = try c.decode(Double.self, forKey: .end)
         nameGuessed = try c.decodeIfPresent(Bool.self, forKey: .nameGuessed) ?? false
         fingerprint = try c.decodeIfPresent(Bool.self, forKey: .fingerprint) ?? true
+        fadeIn = try c.decodeIfPresent(Double.self, forKey: .fadeIn) ?? 1
+        fadeOut = try c.decodeIfPresent(Double.self, forKey: .fadeOut) ?? 1
         share = try c.decodeIfPresent(Bool.self, forKey: .share) ?? true
         tracks = try c.decodeIfPresent([String: Session.SongTrack].self, forKey: .tracks) ?? [:]
         published = try c.decodeIfPresent(Session.Published.self, forKey: .published)

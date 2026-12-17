@@ -13,7 +13,7 @@ final class SessionController: ObservableObject {
 
     @Published private(set) var player: Player?
     @Published private(set) var status = ""
-    @Published var selectedSongID: String?
+    @Published var selectedSongID: String? { didSet { updateFocus() } }
     @Published var showPublish = false
     @Published var showAlbumInfo = false
     /// The timeline's vertical scroll, for the track headers to follow.
@@ -74,6 +74,10 @@ final class SessionController: ObservableObject {
             duration = rec.duration
             playerTrackIDs = session.tracks.map(\.id)
             player = try Player(recording: rec)
+            player?.onStop = { [weak self] in
+                self?.objectWillChange.send()
+                self?.timeline?.needsDisplay = true
+            }
             applyMix()
         } catch {
             status = "Can't play this session: \(error.localizedDescription)"
@@ -119,6 +123,13 @@ final class SessionController: ObservableObject {
         }
         player?.setMix(mixes, master: s.master, plan: s.mixPlan(duration: duration),
                        rescheduleNow: continuousStart == nil)
+        updateFocus()
+    }
+
+    /// Tells the player the selected song: playing stops at its end, with its fades.
+    private func updateFocus() {
+        let f = selectedSong.map { Player.Focus(start: $0.start, end: $0.end, fadeIn: $0.fadeIn, fadeOut: $0.fadeOut) }
+        if player?.focus != f { player?.focus = f }
     }
 
     // MARK: - Undoable edits
@@ -256,6 +267,14 @@ final class SessionController: ObservableObject {
     func setShare(_ id: String, _ on: Bool) {
         guard let i = session.songIndex(id) else { return }
         modify(on ? "Share Song" : "Don't Share Song") { $0.songs[i].share = on }
+    }
+
+    func setFade(_ id: String, out: Bool, _ seconds: Double) {
+        guard let i = session.songIndex(id) else { return }
+        let v = max(0, min(30, seconds))
+        modify(out ? "Change Fade Out" : "Change Fade In") { s in
+            if out { s.songs[i].fadeOut = v } else { s.songs[i].fadeIn = v }
+        }
     }
 
     func setFingerprint(_ id: String, _ on: Bool) {
@@ -527,7 +546,7 @@ final class SessionController: ObservableObject {
         guard let path = UserDefaults.standard.string(forKey: "testSnapshot") else { return }
         if UserDefaults.standard.bool(forKey: "testPublish") { showPublish = true }   // -testPublish YES
         if UserDefaults.standard.bool(forKey: "testAlbumInfo") { showAlbumInfo = true }   // -testAlbumInfo YES
-        // -testKeys YES: hold → for half a second, then ↑, then Tab twice, and note what moved.
+        // -testKeys YES: hold → for half a second, then =, then Tab twice, and note what moved.
         if UserDefaults.standard.bool(forKey: "testKeys") {
             Task {
                 try? await Task.sleep(for: .seconds(2.5))
@@ -546,13 +565,25 @@ final class SessionController: ObservableObject {
                 var log = ["start: " + state()]
                 key(124, true); try? await Task.sleep(for: .seconds(0.5)); key(124, false)
                 try? await Task.sleep(for: .seconds(0.2)); log.append("after → 0.5 s: " + state())
-                key(126, true); try? await Task.sleep(for: .seconds(0.5)); key(126, false)
-                try? await Task.sleep(for: .seconds(0.2)); log.append("after ↑ 0.5 s: " + state())
+                key(24, true); key(24, false)
+                try? await Task.sleep(for: .seconds(0.2)); log.append("after =: " + state())
                 key(48, true); key(48, false); key(48, true); key(48, false)
                 try? await Task.sleep(for: .seconds(0.2)); log.append("after Tab Tab: " + state())
                 key(48, true, .shift); key(48, false, .shift)
                 try? await Task.sleep(for: .seconds(0.2)); log.append("after ⇧Tab: " + state())
                 try? log.joined(separator: "\n").write(to: URL(filePath: path + ".keys.txt"), atomically: true, encoding: .utf8)
+            }
+        }
+        // -testStopAtEnd YES: play the selected song's last 1.5 s, and note where it stopped.
+        if UserDefaults.standard.bool(forKey: "testStopAtEnd") {
+            Task {
+                try? await Task.sleep(for: .seconds(1.5))
+                guard let s = selectedSong else { return }
+                seek(to: s.end - 1.5)
+                togglePlay()
+                try? await Task.sleep(for: .seconds(3))
+                let line = String(format: "end %.2f, playing %@, position %.2f\n", s.end, isPlaying ? "yes" : "no", position)
+                try? line.write(to: URL(filePath: path + ".stop.txt"), atomically: true, encoding: .utf8)
             }
         }
         // -testIdentify YES: identify the selected song, and note what it heard.
@@ -617,14 +648,14 @@ final class SessionController: ObservableObject {
         }
     }
 
-    /// Arrow keys held down: ← → pan, ↑ ↓ zoom, smoothly until released.
+    /// Arrow keys held down: ← → pan, smoothly until released.
     private var heldArrows: Set<UInt16> = []
     private var arrowTimer: Timer?
     private var arrowTick = Date()
 
     private func handleKey(_ code: UInt16, _ flags: NSEvent.ModifierFlags, _ eventWindow: NSWindow?,
                            down: Bool, isRepeat: Bool) -> Bool {
-        if (123...126).contains(code) && !down {   // let go of an arrow, wherever focus went
+        if (123...124).contains(code) && !down {   // let go of an arrow, wherever focus went
             heldArrows.remove(code)
             return false
         }
@@ -634,8 +665,10 @@ final class SessionController: ObservableObject {
         case 49: togglePlay()                                   // space
         case 51, 117: deleteSelected()                          // delete, forward delete
         case 48: selectNeighbour(flags.contains(.shift) ? -1 : 1)   // tab, shift-tab
-        case 123...126:                                         // arrows
+        case 123, 124:                                          // ← →
             if !isRepeat { holdArrow(code) }
+        case 24, 69: timeline?.zoom(by: 1.5)                    // = or + (and the keypad's +)
+        case 27, 78: timeline?.zoom(by: 1 / 1.5)                // - (and the keypad's)
         case 36: if let id = selectedSongID { playSong(id) }    // return
         case 53 where songSelected: deselect()                 // escape
         default: return false
@@ -665,13 +698,11 @@ final class SessionController: ObservableObject {
         }
     }
 
-    /// Pans at most of a view's width a second, and zooms by 2.5× a second.
+    /// Pans at most of a view's width a second.
     private func moveForArrows(_ dt: Double) {
         guard let tl = timeline else { return }
         let pan = (heldArrows.contains(124) ? 1.0 : 0) - (heldArrows.contains(123) ? 1.0 : 0)
-        let zoom = (heldArrows.contains(126) ? 1.0 : 0) - (heldArrows.contains(125) ? 1.0 : 0)
         if pan != 0 { tl.pan(by: pan * dt * 0.8 * tl.visibleRect.width) }
-        if zoom != 0 { tl.zoom(by: pow(2.5, zoom * dt)) }
     }
 }
 

@@ -10,10 +10,12 @@ public struct RenderStats: Sendable {
 /// Renders part of a recording through its mix, faster than realtime, with the
 /// same graph as playback, to a 24-bit stereo WAV. With a plan, the songs'
 /// level offsets change exactly at their span boundaries, and trims apply.
+/// The render fades in over `fadeIn` seconds and out over `fadeOut`.
 public enum OfflineRenderer {
     public static func render(_ recording: Recording, mixes: [TrackMix], master: MasterMix,
                               plan: MixPlan = MixPlan(),
-                              from start: Double, to end: Double, output: URL) throws -> RenderStats {
+                              from start: Double, to end: Double, fadeIn: Double = 0, fadeOut: Double = 0,
+                              output: URL) throws -> RenderStats {
         let t0 = Date()
         let engine = AVAudioEngine()
         let sr = recording.sampleRate
@@ -55,9 +57,16 @@ public enum OfflineRenderer {
             let n = AVAudioFrameCount(min(AVAudioFramePosition(buffer.frameCapacity), limit - done))
             switch try engine.renderOffline(n, to: buffer) {
             case .success:
+                let fin = fadeIn * sr, fout = fadeOut * sr
                 for c in 0..<Int(buffer.format.channelCount) {
                     let p = buffer.floatChannelData![c]
-                    for i in 0..<Int(buffer.frameLength) { peak = max(peak, abs(p[i])) }
+                    for i in 0..<Int(buffer.frameLength) {
+                        let f = Double(done + AVAudioFramePosition(i))
+                        if f < fin || Double(total) - f < fout {
+                            p[i] *= Float(SongFade.gain(at: f, length: Double(total), fadeIn: fin, fadeOut: fout))
+                        }
+                        peak = max(peak, abs(p[i]))
+                    }
                 }
                 try out.write(from: buffer)
                 done += AVAudioFramePosition(buffer.frameLength)
@@ -70,5 +79,15 @@ public enum OfflineRenderer {
             }
         }
         return RenderStats(seconds: Double(total) / sr, elapsed: Date().timeIntervalSince(t0), peak: peak)
+    }
+}
+
+/// A song's fades: the gain at a time t (0…length) into it. Linear in level.
+public enum SongFade {
+    public static func gain(at t: Double, length: Double, fadeIn: Double, fadeOut: Double) -> Double {
+        var g = 1.0
+        if fadeIn > 0 { g = min(g, t / fadeIn) }
+        if fadeOut > 0 { g = min(g, (length - t) / fadeOut) }
+        return max(0, min(1, g))
     }
 }

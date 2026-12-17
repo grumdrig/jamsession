@@ -729,3 +729,17 @@ Round 6: the editing area (2026-12-17)
   playhead (or trim), and the header's mute, solo, level and instrument
   controls don't change the selection (plain `onTapGesture`, which yields
   to them, instead of a simultaneous gesture).
+- **Stops at the selected song's end**: `Player.focus` (the selected
+  song) sets a stop point when playing starts before its end; the player's
+  20 ms timer stops there and calls `onStop`. `-testStopAtEnd YES` plays
+  the last 1.5 s and writes `<snapshot>.stop.txt` (stopped at 585.50 of
+  585.50).
+- Keys: ↑ ↓ no longer zoom; = or + zooms in and - zooms out (with or
+  without ⌘; the keypad's too). `-testKeys` now presses = instead of ↑.
+- **Song fades** (`fade_in`, `fade_out` seconds per song, default 1; old
+  sessions get 1): steppers in the song's box (0–30 s by 0.5). Publishing
+  renders them exactly (linear in level, `SongFade`, applied in
+  `OfflineRenderer` before measuring loudness). Playing a selected song
+  plays its fades too (the master bus's volume, stepped every 20 ms);
+  starting before the song, it plays at full level until the song's
+  start, where the fade in begins from silence. Not drawn on the timeline.

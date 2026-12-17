@@ -17,6 +17,21 @@ public final class Player {
     private var appliedSpan: Int?
     private var timer: Timer?
 
+    /// The selected song, if any: playback stops at its end (if it started
+    /// before the end), and plays its fades as they'll be published.
+    public struct Focus: Equatable, Sendable {
+        public var start, end, fadeIn, fadeOut: Double
+        public init(start: Double, end: Double, fadeIn: Double, fadeOut: Double) {
+            self.start = start; self.end = end; self.fadeIn = fadeIn; self.fadeOut = fadeOut
+        }
+    }
+    public var focus: Focus? {
+        didSet { if isPlaying { stopAt = focus.flatMap { position < $0.end ? $0.end : nil }; applyFade() } }
+    }
+    private var stopAt: Double?
+    /// Called when playback stops by itself (at the end of the selected song).
+    public var onStop: (() -> Void)?
+
     /// Each track's latest peak level (0…1, after its effects and level), and
     /// the master's last, for meters.
     public let meters: Meters
@@ -76,6 +91,8 @@ public final class Player {
         if !engine.isRunning { try? engine.start() }
         appliedSpan = nil
         applySongLevels()
+        stopAt = focus.flatMap { Double(startFrame) / recording.sampleRate < $0.end - 0.05 ? $0.end : nil }
+        applyFade(at: Double(startFrame) / recording.sampleRate)
         graph.setSilences(plan)
         scheduledSilences = plan.silences
         graph.schedule(from: startFrame)
@@ -85,12 +102,31 @@ public final class Player {
         isPlaying = true
         // Song levels change in the gaps between songs, so checking often is
         // close enough for listening (export applies them exactly).
+        // The same timer stops at the selected song's end and steps its fades.
         timer?.invalidate()
-        if plan.spans.count > 1 {
-            timer = Timer.scheduledTimer(withTimeInterval: 0.02, repeats: true) { [weak self] _ in
-                MainActor.assumeIsolated { self?.applySongLevels() }
-            }
+        timer = Timer.scheduledTimer(withTimeInterval: 0.02, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.tick() }
         }
+    }
+
+    private func tick() {
+        applySongLevels()
+        applyFade()
+        if let stopAt, position >= stopAt {
+            stopPlayers()
+            startFrame = frame(stopAt)
+            onStop?()
+        }
+    }
+
+    /// The selected song's fade at the playhead (full level outside it).
+    private func applyFade(at t: Double? = nil) {
+        let t = t ?? position
+        var g = 1.0
+        if let f = focus, t >= f.start, t <= f.end {
+            g = SongFade.gain(at: t - f.start, length: f.end - f.start, fadeIn: f.fadeIn, fadeOut: f.fadeOut)
+        }
+        graph.masterBus.outputVolume = Float(g)
     }
 
     public func pause() {
@@ -107,6 +143,8 @@ public final class Player {
 
     private func stopPlayers() {
         for t in graph.tracks { t.player.stop() }
+        graph.masterBus.outputVolume = 1
+        stopAt = nil
         isPlaying = false
         timer?.invalidate()
         timer = nil
