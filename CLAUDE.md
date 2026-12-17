@@ -5,11 +5,12 @@ multitrack band practice recordings into mixed, published songs. It replaces
 REAPER and the musicbiz CLI (whose Python code, now fully ported to Swift,
 stays in `python/` for reference and for `jamprobe compare`).
 
-**Read PLAN.md first**: its "Where things stand" section has the current state,
-what's next, what's unverified, open questions, where everything is, a code map
-and working notes.
+**Read NOTES.md first**: the current state, what's unverified, where everything
+is, the format, a code map and working notes (including the test launch
+options). MANUAL.md describes the app as the user sees it: keep it up to date
+when behaviour changes, and note new open items or test hooks in NOTES.md.
 
-Key rules (details in PLAN.md):
+Key rules (details in NOTES.md):
 
 - Build/run with `./run [session.jamsession]`; test with `swift test` and
   `cd python && .venv/bin/pytest`.

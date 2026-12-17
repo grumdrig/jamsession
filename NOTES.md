@@ -1,0 +1,146 @@
+# Developer notes
+
+How the app is put together, what's still open, and how to work on it.
+[MANUAL.md](MANUAL.md) describes what it does. The original plan (PLAN.md,
+with each phase's results) was carried out in full and removed on
+2026-12-17; it's in git history (`git show 322390b:PLAN.md`).
+
+## State (2026-12-17)
+
+Everything planned is done: audio engine, session format, session window,
+per-song mixing, export and publish, import, band default mixes, and the
+musicbiz Python ported to Swift (the app no longer runs Python). Since then
+the work has been the user's hand-testing feedback, round by round.
+
+### Not verified yet
+
+- **Publishing for real** to the band's snowmound.com folder, and adding
+  to the real song library from the app: tested only into scratch copies.
+  The first real publish of 2026-12-12 replaces the 13 MP3s musicbiz
+  published there (9 keep their site IDs, so their plays).
+- **Effects quality** (Apple's EQ, dynamics processor, reverbs, the
+  noise gate on real tracks, the master limiter's colour): the controls
+  work; nobody has judged the sound in earnest.
+- **The sessions drive** (/Volumes/Showbiz): saving hard-links the
+  unchanged FLACs into the saved package; exFAT may not allow that (then
+  it copies). Check with `diskutil info /Volumes/Showbiz`.
+- Only checked by snapshots and test hooks, not by hand: dragging out a
+  timeline selection, the song-lane drag, title clicks, the rename-width
+  rule, click-away ending a name edit, the centred sliders, ⌘R.
+
+### Ideas not done
+
+- Faster publish: one engine per lane for several songs (each new engine
+  re-indexes the FLACs).
+- Drawing song fades on the timeline.
+- `python/` could go once `jamprobe compare` (Swift vs Python) isn't needed.
+
+## Where things are
+
+- Repo `~/src/jamsession`, public at github.com/grumdrig/jamsession. The
+  `musicbiz` remote is the local clone it came from.
+- Library `~/Music/Jam Session/` (or `$JAMSESSION_LIBRARY`): `bands/`
+  (band.yaml, `songs/` libraries, template.RPP, mix.json) and `setups/`,
+  over `config.yaml`'s defaults. **Live data**, copied from
+  `~/src/musicbiz/bands` and `setups` on 2026-12-17; musicbiz keeps its
+  own copy, and the two drift apart.
+- Sessions: default import destination `~/Music/Jam Session/Sessions`.
+- Test recording `~/src/musicbiz/PROJ000` (R16, 7 tracks, 2 h 14 min,
+  Jacks and Aces): read only, never trash it.
+- `/tmp/jamprobe`: throwaway test sessions and scripts (`bin/snap.sh`
+  snapshots a copy of `songview.jamsession`; `bin/imp.sh` imports PROJ000).
+- App: bundle id `com.grumdrig.jamsession`; UserDefaults `lastSession`,
+  `recentSessions`, `importDestination`. Caches in
+  `~/Library/Caches/JamSession` (peaks, loudness).
+
+## Format
+
+A session is a document package: `session.json` (date, name, band, setup,
+album title/notes/folder/disc, tracks with clips and `TrackMix`, master,
+songs) and `recording/` (each R16 WAV as a verified FLAC plus the R16's own
+files; `recording/1/`, `2/`… for a recording in parts). Missing keys decode
+to defaults, so old sessions load.
+
+Songs have an ID in snowmound.com's style (10 URL-safe base64 chars),
+written to the MP3 as `TXXX:soundmound_id`; the site keys plays and votes
+by it, so republishing keeps them. A song's per-track `SongTrack`: a level
+offset on the session level, optional replacements for the other settings,
+a mute, and start/end trims. Song `fade_in`/`fade_out` (seconds, default 1).
+
+## Code map
+
+`Sources/JamSessionCore` (Swift package, `swift test`; built with `-O` even
+in Debug, since the number crunching is ~50× slower without):
+
+- Audio: `Recording` (tracks of clips), `MixGraph` (per track player → EQ
+  (carries the level) → AUDynamicsProcessor (compression; its expander is
+  the noise gate) → fader, into the master bus and ambience/reverb send
+  buses; master bus → peak limiter → main mixer; `TrackMix`, `MasterMix`),
+  `Player` (realtime; song levels and fades follow the playhead on a 20 ms
+  timer; `region` and `loop` stop or loop playback; `fades` are the selected
+  song's), `OfflineRender` (same graph, exact level changes; song fades;
+  `SongFade`).
+- Model: `Session` + `SessionPackage`, `SongEdits` (add/split/merge/delete/
+  edges, no overlaps; `freePart`), `SongMix` (`MixPlan`: song spans,
+  offsets, trims as silences).
+- Analysis: `Balance` (Suggest Levels; `Loudness` envelopes, cached),
+  `Peaks` (waveforms, cached), `LUFS` (BS.1770), `Detect` (song detection),
+  `Soundprint` (chroma via vDSP, DTW), `SongLibrary` (index.tsv, learn,
+  rank, guess), `NPZ` (numpy .npz), `Analyzer` (bands, describe, analyze,
+  learn, identify: what the Python helper did).
+- Import and bands: `R16` (project files, parts, `TimelineReader`),
+  `Importer`, `FLAC`, `BandSettings` (YAML via Yams), `BandMix` (mix.json,
+  or read from a REAPER template).
+- Publishing: `Publish`, `Album` (album.json), `MP3` (ffmpeg; loudness gain
+  and limiter).
+- `Helper`: runs the Python helper; only `jamprobe` uses it now.
+
+`Sources/jamprobe`: CLI for measurements, headless import/publish/learn,
+and Swift-vs-Python comparisons (`swift run -c release jamprobe`).
+
+`App/` (XcodeGen project, generated by `./run`; the .xcodeproj and
+Info.plist aren't checked in):
+
+- `JamSessionApp` (scenes, menus), `Welcome` (welcome window, AppDelegate,
+  installs `DocumentSettings`), `SessionDocument` (ReferenceFileDocument,
+  autosaves in place, Versions off), `SessionController` (per window:
+  player, peaks, selection (song, track, timeline selection), undoable
+  edits via `modify` and `begin/endContinuousEdit`, keys, click-away, test
+  hooks), `TimelineView` (AppKit: song lane, lanes, ruler, mouse),
+  `DocumentWindow` (layout, transport bar, `StatusToast`), `TrackHeaders`
+  (headers, `MasterHeader`, `EditableName`), `EditingArea` (the four
+  states), `Controls` (`LabeledSlider`, `CenteredSlider`, meters with
+  `PeakHold`, light toggles, instrument icons), `SongList`, `AlbumInfo`,
+  `ImportView`, `PublishView`.
+
+`python/`: musicbiz's code, kept as the reference for the port
+(`cd python && .venv/bin/pytest`).
+
+## Working notes
+
+- Build and run `./run [session]`; tests `swift test` and
+  `cd python && .venv/bin/pytest`. Commit and push freely (public repo: no
+  secrets or private data).
+- The user's copy of the app is the same Debug build. Kill it by pid when
+  starting work (`pgrep -f "Debug/Jam Session.app/Contents/MacOS"`; quitting
+  through AppleScript leaves a sheet), relaunch it when done, and stop test
+  copies only by their own pid; never `pkill` by name.
+- Checking the UI: launch a separate copy on a **copy** of a session (never
+  one the user has open) with `-testSnapshot <file.png>`; the window draws
+  itself into the PNG after `-testSnapshotDelay` seconds (default 4; the
+  sidebar comes out blank). Also pass `-ApplePersistenceIgnoreState YES`.
+  Never take a full-screen screenshot.
+- Test options: `-testSelect <song number>`, `-testSongView YES` (zoom to
+  it), `-testZoom <pts/s>`, `-testTime <s>`, `-testTrack <track id>`,
+  `-testSolo <track id>`, `-testAlbumInfo YES`, `-testPublish YES`,
+  `-testPublishGo YES` with `-publishRoot <folder>`, `-testIdentify YES`,
+  `-testKeys YES`, `-testStopAtEnd YES`, `-testSelection YES`,
+  `-testAdd YES`, `-testClose YES`, `-testImport <R16> -importDestination
+  <dir> [-testImportGo YES]`. Most write `<snapshot>.<name>.txt`.
+- Swift 6 strict concurrency: AppKit callbacks use `MainActor.assumeIsolated`;
+  SourceKit shows spurious errors, trust the compiler.
+- macOS's FLAC decoder indexes a file on its first seek (reading it all):
+  `MixGraph.warm` reads each file's end up front, and `TimelineReader`
+  reads tracks in parallel.
+- Porting musicbiz: it worked in float32, where detection scores that tie
+  the threshold come out a hair over, so ties count as active.

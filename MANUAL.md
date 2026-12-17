@@ -1,0 +1,208 @@
+# Jam Session manual
+
+Jam Session turns a band practice recorded on a Zoom R16 into mixed songs
+published as an album. A recording becomes a **session**: one document
+(`name.jamsession`) holding the recording, losslessly compressed, and
+everything you do to it. There's no saving: every change is kept as you go,
+and Edit > Undo goes back through them.
+
+## Importing a recording
+
+File > Import Recording… (⌘I), or Import on the welcome window. Choose the
+R16 project folder (or several, for a practice recorded in parts). The
+import window then shows:
+
+- a player with the recording's waveform and the songs it found, so you can
+  listen and tell who's playing;
+- **Session Date** and **Session Name**;
+- **Band**: the band is recognised from its known songs ("Recognizing…",
+  then "Recognized as …"), or pick one, or "No band". Import waits until
+  there's a choice;
+- **Save in**: where the session goes (default `~/Music/Jam Session/Sessions`);
+- **Move source recordings to trash after import** (off by default; the
+  session keeps everything needed to rebuild the R16 folder).
+
+The audio is copied as FLAC in the background meanwhile. The new session
+has the band's default mix, the songs found, and names guessed from the
+band's song library (in italics with "?" until confirmed).
+
+## The session window
+
+From the top:
+
+- **Transport bar**: play/pause (Space), loop, the time, go to start, Split,
+  Add, zoom out, zoom in, zoom to fit, and follow the playhead.
+- **Song lane**: a coloured title bar per song.
+- **Tracks**: a header per track on the left (instrument, name, mute, solo,
+  level, meter) and its waveform, under the time ruler.
+- **Master**, below the track headers: the whole mix's meter and level, and
+  the rooms the tracks' ambience and reverb go to.
+- **Editing area**, beside the master: what it shows depends on what's
+  selected (see below).
+- The **song list** is a sidebar, hidden at first (the sidebar button, or
+  View > Show Sidebar, ⌃⌘S).
+
+### Moving around
+
+- Click in the tracks to move the playhead. ← → pan (smoothly while held);
+  = (or +) and - zoom; ⌘0 zooms to fit (again: ten minutes around the
+  playhead). Pinch and scroll work too.
+- Drag along the song lane to scroll.
+- Follow (the → button) keeps the playhead in view while playing.
+
+### Selecting
+
+Two things can be selected, a **song** and a **track**, which gives four
+states, each with its own editing area.
+
+- **Song**: click its title bar (this also moves the playhead to its start),
+  Tab / ⇧Tab for the next / previous song, or a row in the song list.
+  A selected song stands out: everything else is washed out, and the other
+  titles are dimmed. Deselect with Esc, a click in a gap of the song lane,
+  or a click in the tracks outside the song. Double-click a title to zoom to
+  the song, and again to zoom back out (also View > Zoom to Song, ⌘2).
+- **Track**: click its header; click it again to deselect it. Its waveform
+  is drawn yellow (orange in light mode), inside the selected song if
+  there is one. Mute, solo and the level slider don't change the selection.
+
+With a song selected, the track headers' mute and level, the trims and the
+effects are that song's; with none selected, they're the whole session's.
+
+### The editing area
+
+- **Nothing selected: the session.** Album details (date, title, album
+  folder, disc, notes), Normalize loudness, a summary, and the band's
+  default mix.
+- **A song: the song.** A header, "Song 13 [name] 🔍 3:45": double-click
+  the name (or Song > Rename Song, ⌘R) to rename it; 🔍 identifies it (below);
+  Confirm accepts a guessed name. Below: **Fade In** and **Fade Out** (0–5 s,
+  1 s by default), each with ▷ to hear the song's first or last 5 seconds;
+  **Include in album export**; **Fingerprint for future song
+  identification**; Suggest Levels; and where it was last published.
+- **A track: its settings for the whole session.** Level and pan; EQ (high,
+  mid, low); compression and noise gate; ambience and reverb sends.
+- **A song and a track: the track in that song.** The same controls, for
+  this song only. A song follows the session's setting until you change it
+  here; ▲ under a slider marks the session's setting, the label turns
+  highlighted when the song has its own, and ↺ goes back to the session's.
+  Double-click a value to reset it.
+
+Sliders change as you drag, and a whole drag is one undo step.
+
+### Effects
+
+- **Level** (−36 to +12 dB) and **pan**.
+- **EQ**: high shelf at 6 kHz, bell at 1 kHz, low shelf at 120 Hz, ±12 dB.
+- **Compression**: none to heavy, with make-up gain.
+- **Noise gate**: silences the track when it's quiet (hum, bleed); turned
+  up, it closes at louder levels, up to −30 dB.
+- **Ambience** and **reverb**: sends to two shared rooms, chosen in the
+  master (small room to cathedral).
+- **Master level**, and a peak limiter so the mix never clips.
+
+Mute and solo are in the track headers. Solo is for listening and isn't
+saved. Muted waveforms are grey (and soloing greys out the others); a muted
+selected track is a washed-out yellow.
+
+## Songs
+
+- **Edges**: drag a song's edge in the song lane.
+- **Add**: drag across the tracks to select a span of time, then Add (or
+  Song > Add Song from Selection, ⇧⌘A). Only the part not already in a song
+  is used; Add is disabled if there's none.
+- **Split** at the playhead (⌘T), **Merge with Next** (⌘J), **Delete** (the
+  Delete key).
+- **Names**: rename in the song header (⌘R), or with a double-click on the
+  selected song's title when it's wide enough to show its whole name.
+  Guessed names show in italics with "?"; Confirm (⌘K) accepts one.
+- **Identify Song** (🔍, or Song > Identify Song) compares the song with the
+  band's known songs and lists the closest, with how alike they are (green:
+  confident; yellow: maybe). Click one to name the song.
+- **Album export** and **fingerprint** switches (also ⇧⌘E and ⇧⌘F, and the
+  lights in the song list). Songs keep their numbers whether they're
+  exported or not.
+- **Trims**: with a song selected, drag the handles at the song's edges in a
+  track's lane to cut a late start or noodling at the end, for that track in
+  that song. The cut part is washed out.
+- **Suggest Levels** (Song menu, or the song's Levels box) sets a song's track
+  levels to bring it back to the session's usual balance; with no song
+  selected, the menu item does every song. Song > Reset All Track Edits puts
+  every track in the selected song back to the session's settings.
+
+## Playing
+
+- Space plays and pauses; Return plays the selected song from its start;
+  Home goes to the start.
+- **Timeline selection**: drag across the tracks to select a span (tinted,
+  with a bar along the bottom of the tracks). Playing starts at its start
+  and stops at its end. A click in the tracks, or Esc, clears it.
+- With a song selected (and no timeline selection), playing stops at the
+  song's end, and you hear its fades as they'll be published.
+- **Loop** (the ⟳ button, ⌘L) plays the timeline selection, or else the
+  selected song, over and over.
+
+Messages (and what went wrong) pop up over the timeline and fade away.
+
+## Publishing
+
+File > Album Info… (⌥⌘I) edits the album details, which are also in the
+session's editing area and the Publish sheet: date, title, album folder,
+disc (for an album of several sessions) and notes.
+
+File > Publish… (⇧⌘P) renders every song included in the album export and
+writes MP3s:
+
+- **Destination**: the band's album folder (from its settings) or any folder.
+- Files are named "NN Title.mp3" (NN: the song's number in the session),
+  tagged with title, artist (the band), album, track, disc, date, and the
+  song's ID, so publishing again replaces the same song (and snowmound.com
+  keeps its plays and votes). This session's earlier MP3s in the folder go
+  to the Trash; other sessions' stay. album.json is updated.
+- **Normalize loudness** (on by default, −14 LUFS) turns each song up or
+  down to the same loudness, with a limiter keeping peaks under −1 dBFS.
+- **Add fingerprinted songs to the band's song library**, so they're
+  recognised in future sessions.
+- Songs fade in and out by their fade settings.
+
+## The band's default mix
+
+File > Save Mix as Band Default… saves the session's mix (each track's name,
+instrument, settings and order, and the master) as what the band's new
+sessions start with. File > Use Band Default Mix applies it to this session
+(one undo step). With nothing saved yet, the band's old REAPER template
+gives rough levels, pans and sends.
+
+## Keys
+
+| Key | |
+|---|---|
+| Space | Play / pause |
+| Return | Play the selected song |
+| Home | Go to the start |
+| ⌘L | Loop on / off |
+| Tab, ⇧Tab | Next / previous song |
+| Esc | Clear the timeline selection, then deselect the song |
+| ← → | Pan (hold) |
+| = or +, - | Zoom in, out (also with ⌘) |
+| ⌘0 | Zoom to fit |
+| ⌘2 | Zoom to the selected song |
+| ⌘T | Split the song at the playhead |
+| ⌘J | Merge with the next song |
+| ⇧⌘A | Add a song from the timeline selection |
+| Delete | Delete the selected song |
+| ⌘R | Rename the selected song |
+| ⌘K | Confirm a guessed name |
+| ⇧⌘E | Include in album export on / off |
+| ⇧⌘F | Fingerprint on / off |
+| ⌃⌘S | Show / hide the song list |
+| ⌘I | Import a recording |
+| ⌥⌘I | Album info |
+| ⇧⌘P | Publish |
+
+## Files
+
+- Sessions: `~/Music/Jam Session/Sessions` by default.
+- Bands and setups (settings, song libraries, default mixes):
+  `~/Music/Jam Session/bands` and `setups` (or `$JAMSESSION_LIBRARY`).
+- Caches (waveforms, loudness): `~/Library/Caches/JamSession`; safe to delete.
+- MP3s need ffmpeg (`brew install ffmpeg`).

@@ -201,6 +201,11 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
         // Track lanes and waveforms.
         let wave = NSColor.systemTeal.withAlphaComponent(0.85)
         let mutedWave = NSColor.systemGray.withAlphaComponent(0.45)
+        // Muted but selected: the selected colour, washed out toward grey.
+        let mutedSelectedWave = NSColor(name: nil) { a in
+            (a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor.systemYellow : .systemOrange)
+                .blended(withFraction: 0.6, of: .systemGray)!.withAlphaComponent(0.6)
+        }
         let selectedWave = NSColor(name: nil) { a in
             a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? .systemYellow : .systemOrange
         }
@@ -240,12 +245,12 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
             let muted = mutedSpans(session, c, track)
             let bright: Range<CGFloat>? = track.id != c.selectedTrackID ? nil
                 : c.selectedSong.map { x($0.start)..<x($0.end) } ?? (-CGFloat.infinity..<CGFloat.infinity)
-            var groups: [Int: [CGRect]] = [:]   // 0 normal, 1 bright, 2 muted
+            var groups: [Int: [CGRect]] = [:]   // 0 normal, 1 bright, 2 muted, 3 muted and bright
             for r in rects {
-                let k = muted.contains { $0.contains(r.minX) } ? 2 : bright?.contains(r.minX) == true ? 1 : 0
+                let k = (muted.contains { $0.contains(r.minX) } ? 2 : 0) + (bright?.contains(r.minX) == true ? 1 : 0)
                 groups[k, default: []].append(r)
             }
-            for (k, color) in [(0, wave), (1, selectedWave), (2, mutedWave)] {
+            for (k, color) in [(0, wave), (1, selectedWave), (2, mutedWave), (3, mutedSelectedWave)] {
                 guard let g = groups[k] else { continue }
                 ctx.setFillColor(color.cgColor)
                 ctx.fill(g)
