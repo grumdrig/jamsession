@@ -87,7 +87,7 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
         if zoom > 0 { self.zoom(to: zoom, anchor: 0); scroll(CGPoint(x: x(t), y: 0)) }
         if let c = controller, song > 0, song <= c.session.songs.count { c.select(c.session.songs[song - 1].id) }
         if let c = controller, d.bool(forKey: "testSongView") { c.zoomToSong() }
-        if let c = controller, let t = d.string(forKey: "testTrack") { c.selectTrack(t) }   // a track id, or "master"
+        if let c = controller, let t = d.string(forKey: "testTrack") { c.selectTrack(t) }   // a track id
     }
 
     func zoom(by factor: Double, anchor: Double? = nil) { zoom(to: pointsPerSecond * factor, anchor: anchor) }

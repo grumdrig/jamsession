@@ -691,14 +691,15 @@ Round 6: the editing area (2026-12-17)
     Reset Song, and where/when it was published (Show in Finder);
   - neither: the session: the album form (date, title, folder, disc,
     notes), loudness, a summary (band, songs, tracks, length) and the band
-    default mix;
-  - the master: rooms and master level.
-- Tracks start unselected, and clicking a selected track's (or the
-  master's) header deselects it (`toggleTrack`). A selected header has a
+    default mix.
+- Tracks start unselected, and clicking a selected track's header
+  deselects it (`toggleTrack`). A selected header has a
   stronger accent wash and an accent bar at its leading edge.
 - **Master moved to the bottom row**, below the track headers, the full
-  height of the editing area, which is to its right (56 pt tall with the
-  editing area hidden). The corner beside the song lane says "Songs", or
+  height of the editing area, which is to its right (160 pt tall with the
+  editing area hidden). It isn't selectable (clicking it deselects the
+  track): its meter, level, and ambience and reverb rooms always show
+  there. The corner beside the song lane says "Songs", or
   the selected song's name; clicking it deselects the song.
 - The track headers had drifted out of line with the lanes whenever the
   tracks were taller than the view (the column overflowed and was

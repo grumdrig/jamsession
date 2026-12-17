@@ -37,8 +37,6 @@ final class SessionController: ObservableObject {
     /// The track ids in the order the player was built with (tracks can be
     /// reordered since; the player's tracks stay put, found by id).
     private var playerTrackIDs: [String] = []
-    /// Selecting the master (in the track headers) shows its settings.
-    static let masterID = "master"
     @Published private(set) var timelineHeight: CGFloat = 0
     private(set) var duration: Double = 0
     weak var timeline: TimelineNSView?
@@ -285,7 +283,7 @@ final class SessionController: ObservableObject {
         timeline?.needsDisplay = true
     }
 
-    /// Clicking a track's (or the master's) header: selects it, or deselects
+    /// Clicking a track's header: selects it, or deselects
     /// it if it's already selected.
     func toggleTrack(_ id: String) { selectTrack(selectedTrackID == id ? nil : id) }
 
@@ -339,8 +337,6 @@ final class SessionController: ObservableObject {
             s.tracks.insert(t, at: min(to, s.tracks.count))
         }
     }
-
-    var masterSelected: Bool { selectedTrackID == Self.masterID }
 
     /// In song view, whether a track has any audio in the song (a track that
     /// peaks under -60 dB, like an unplugged mic, is shown disabled).

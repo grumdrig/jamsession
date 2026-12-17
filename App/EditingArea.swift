@@ -10,16 +10,14 @@ import SwiftUI
 /// - a song: the song itself: its name, whether it's shared and
 ///   fingerprinted, where it was published, and its levels.
 /// - neither: the session: the album details, loudness and band mix.
-/// - the master: the rooms and the level of the whole mix.
+/// (The master's settings are always shown, to its left.)
 struct EditingArea: View {
     @ObservedObject var controller: SessionController
     @ObservedObject var document: SessionDocument
 
     var body: some View {
         Group {
-            if controller.masterSelected {
-                masterView
-            } else if let ti = document.session.tracks.firstIndex(where: { $0.id == controller.selectedTrackID }) {
+            if let ti = document.session.tracks.firstIndex(where: { $0.id == controller.selectedTrackID }) {
                 trackView(ti)
             } else if let si = controller.editingSongIndex {
                 songView(si)
@@ -32,21 +30,7 @@ struct EditingArea: View {
         .background(songTint)
     }
 
-    // MARK: the four (and a half) states
-
-    var masterView: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            heading {
-                Image(systemName: "slider.vertical.3")
-                Text("Master").font(.headline)
-                note("for the whole session: the rooms the tracks' ambience and reverb sends go to, "
-                     + "and the level of the whole mix")
-            }
-            HStack(alignment: .top, spacing: 14) {
-                masterGroup
-            }
-        }
-    }
+    // MARK: the four states
 
     func trackView(_ ti: Int) -> some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -390,24 +374,6 @@ struct EditingArea: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(width: 220)
-        .font(.caption)
-        .controlSize(.small)
-    }
-
-    var masterGroup: some View {
-        group("Rooms and Level") {
-            Picker("Ambience", selection: Binding(get: { document.session.master.ambienceRoom },
-                                                  set: { v in controller.modify("Change Ambience Room") { $0.master.ambienceRoom = v } })) {
-                ForEach(reverbRooms, id: \.1) { Text($0.0).tag($0.1) }
-            }
-            Picker("Reverb", selection: Binding(get: { document.session.master.reverbRoom },
-                                                set: { v in controller.modify("Change Reverb Room") { $0.master.reverbRoom = v } })) {
-                ForEach(reverbRooms, id: \.1) { Text($0.0).tag($0.1) }
-            }
-            LabeledSlider(controller: controller, label: "Master level", unit: "dB", range: -24...0,
-                          value: Binding(get: { document.session.master.gainDB },
-                                         set: { v in controller.update { $0.master.gainDB = v } }))
-        }
         .font(.caption)
         .controlSize(.small)
     }

@@ -71,28 +71,47 @@ struct SelectedHeaderStyle: ViewModifier {
     }
 }
 
-/// The master, below the track headers and left of the editing area:
-/// select it for the master settings; its meter is the whole mix.
+/// The master, below the track headers and left of the editing area: the
+/// whole mix's meter and level, and the rooms the tracks' ambience and
+/// reverb go to, always shown. It isn't selectable: clicking it deselects
+/// the track.
 struct MasterHeader: View {
     @ObservedObject var controller: SessionController
+    @ObservedObject var document: SessionDocument
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        let master = document.session.master
+        VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 Image(systemName: "slider.vertical.3").frame(width: 20)
                 Text("Master").font(.callout.weight(.semibold))
                 Spacer()
             }
             MeterBar(controller: controller, track: nil)
+            LabeledSlider(controller: controller, label: "Level", unit: "dB", range: -24...0,
+                          value: Binding(get: { master.gainDB },
+                                         set: { v in controller.update { $0.master.gainDB = v } }),
+                          actionName: "Change Master Level")
+                .help("The level of the whole mix")
+            Picker("Ambience", selection: Binding(get: { master.ambienceRoom },
+                                                  set: { v in controller.modify("Change Ambience Room") { $0.master.ambienceRoom = v } })) {
+                ForEach(reverbRooms, id: \.1) { Text($0.0).tag($0.1) }
+            }
+            .help("The room the tracks' ambience sends go to")
+            Picker("Reverb", selection: Binding(get: { master.reverbRoom },
+                                                set: { v in controller.modify("Change Reverb Room") { $0.master.reverbRoom = v } })) {
+                ForEach(reverbRooms, id: \.1) { Text($0.0).tag($0.1) }
+            }
+            .help("The room the tracks' reverb sends go to")
             Spacer(minLength: 0)
         }
+        .font(.caption)
+        .controlSize(.small)
         .padding(.horizontal, 8)
         .padding(.top, 8)
         .frame(maxHeight: .infinity)
-        .modifier(SelectedHeaderStyle(selected: controller.masterSelected))
         .contentShape(Rectangle())
-        .onTapGesture { controller.toggleTrack(SessionController.masterID) }
-        .help("The master: the shared ambience and reverb, and the level of the whole mix")
+        .onTapGesture { controller.selectTrack(nil) }
     }
 }
 
