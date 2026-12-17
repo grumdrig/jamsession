@@ -495,12 +495,6 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
         return (id, ds <= de)
     }
 
-    private func track(at p: NSPoint) -> String? {
-        guard let c = controller, p.y >= tracksTop else { return nil }
-        let ti = Int((p.y - tracksTop) / Self.trackHeight)
-        return c.session.tracks.indices.contains(ti) ? c.session.tracks[ti].id : nil
-    }
-
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         for a in trackingAreas { removeTrackingArea(a) }
@@ -552,8 +546,7 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
                             song: nil, moved: false)
             }
         } else if c.songSelected {
-            // The song stays selected (playing elsewhere doesn't change it); clicking a lane picks its track.
-            if let tid = track(at: p) { c.selectTrack(tid) }
+            // The song and track stay selected: clicking a lane only moves the playhead (or trims).
             if let (tid, isStart) = trimHandle(at: p), let song = c.selectedSongID {
                 c.beginContinuousEdit()
                 drag = .trim(song: song, track: tid, isStart: isStart)
@@ -561,7 +554,6 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
                 drag = .scrub(t)
             }
         } else {
-            if let tid = track(at: p) { c.selectTrack(tid) }
             drag = .scrub(t)
         }
         needsDisplay = true

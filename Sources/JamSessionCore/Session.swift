@@ -105,6 +105,7 @@ public struct Session: Codable, Sendable, Equatable {
         public var midDB: Float?
         public var highDB: Float?
         public var compression: Float?
+        public var gate: Float?
         public var ambience: Float?
         public var reverb: Float?
         public var mute: Bool?
@@ -122,7 +123,7 @@ public struct Session: Codable, Sendable, Equatable {
         /// Each song setting that replaces a session setting.
         nonisolated(unsafe) public static let overrides: [(WritableKeyPath<TrackMix, Float>, WritableKeyPath<SongTrack, Float?>)] = [
             (\.pan, \.pan), (\.lowDB, \.lowDB), (\.midDB, \.midDB), (\.highDB, \.highDB),
-            (\.compression, \.compression), (\.ambience, \.ambience), (\.reverb, \.reverb),
+            (\.compression, \.compression), (\.gate, \.gate), (\.ambience, \.ambience), (\.reverb, \.reverb),
         ]
 
         public static func override(for key: WritableKeyPath<TrackMix, Float>) -> WritableKeyPath<SongTrack, Float?>? {
@@ -211,7 +212,7 @@ extension Session.Song {
 extension Session.SongTrack {
     enum CodingKeys: String, CodingKey {
         case gainDB = "gain_db", start, end, pan, lowDB = "low_db", midDB = "mid_db", highDB = "high_db"
-        case compression, ambience, reverb, mute
+        case compression, gate, ambience, reverb, mute
     }
 
     public init(from decoder: Decoder) throws {
@@ -224,6 +225,7 @@ extension Session.SongTrack {
         midDB = try c.decodeIfPresent(Float.self, forKey: .midDB)
         highDB = try c.decodeIfPresent(Float.self, forKey: .highDB)
         compression = try c.decodeIfPresent(Float.self, forKey: .compression)
+        gate = try c.decodeIfPresent(Float.self, forKey: .gate)
         ambience = try c.decodeIfPresent(Float.self, forKey: .ambience)
         reverb = try c.decodeIfPresent(Float.self, forKey: .reverb)
         mute = try c.decodeIfPresent(Bool.self, forKey: .mute)

@@ -205,3 +205,23 @@ func peak(_ url: URL, from a: Double, to b: Double) throws -> Float {
     #expect(try peak(out, from: 0.2, to: 1.8) > 0.05)
     #expect(try peak(out, from: 2.05, to: 4) == 0, "muted in the second song")
 }
+
+@Test func noiseGateSilencesQuietTracks() throws {
+    let d = try tempDir()
+    func render(amp: Float, gate: Float) throws -> Float {
+        let dir = d.appending(path: "a\(amp)g\(gate)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try makeWAV(dir.appending(path: "t.wav"), seconds: 3, amp: amp)
+        var mix = TrackMix(); mix.gate = gate
+        let out = dir.appending(path: "r.wav")
+        _ = try OfflineRenderer.render(try Recording(folder: dir), mixes: [mix], master: MasterMix(),
+                                       from: 0, to: 3, output: out)
+        return try peak(out, from: 1, to: 2.9)
+    }
+    // -46 dBFS (hum, bleed): closed by a full gate.
+    let quiet = try render(amp: 0.005, gate: 0), gated = try render(amp: 0.005, gate: 1)
+    #expect(gated < quiet / 10, "quiet: \(quiet) → \(gated)")
+    // -14 dBFS (playing): passes.
+    let loud = try render(amp: 0.2, gate: 0), loudGated = try render(amp: 0.2, gate: 1)
+    #expect(abs(loudGated / loud - 1) < 0.1, "loud: \(loud) → \(loudGated)")
+}

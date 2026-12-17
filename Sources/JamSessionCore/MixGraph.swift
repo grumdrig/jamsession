@@ -9,6 +9,7 @@ public struct TrackMix: Codable, Sendable, Equatable {
     public var midDB: Float = 0           // bell, 1 kHz
     public var highDB: Float = 0          // high shelf, 6 kHz
     public var compression: Float = 0     // 0 (off) ... 1 (heavy)
+    public var gate: Float = 0            // noise gate: 0 (off) ... 1 (closes below -30 dB)
     public var ambience: Float = 0        // send to the shared ambience (room), 0...1
     public var reverb: Float = 0          // send to the shared reverb (hall), 0...1
     public var mute = false
@@ -16,7 +17,7 @@ public struct TrackMix: Codable, Sendable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case gainDB = "gain_db", pan, lowDB = "low_db", midDB = "mid_db", highDB = "high_db"
-        case compression, ambience, reverb, mute
+        case compression, gate, ambience, reverb, mute
     }
 
     // Missing keys get their defaults, so older session files still load.
@@ -28,6 +29,7 @@ public struct TrackMix: Codable, Sendable, Equatable {
         midDB = try c.decodeIfPresent(Float.self, forKey: .midDB) ?? 0
         highDB = try c.decodeIfPresent(Float.self, forKey: .highDB) ?? 0
         compression = try c.decodeIfPresent(Float.self, forKey: .compression) ?? 0
+        gate = try c.decodeIfPresent(Float.self, forKey: .gate) ?? 0
         ambience = try c.decodeIfPresent(Float.self, forKey: .ambience) ?? 0
         reverb = try c.decodeIfPresent(Float.self, forKey: .reverb) ?? 0
         mute = try c.decodeIfPresent(Bool.self, forKey: .mute) ?? false
@@ -226,13 +228,17 @@ public final class MixGraph {
         t.eq.bands[2].gain = mix.highDB
 
         // Compression amount → threshold down to -30 dB, with makeup gain.
-        let a = max(0, min(1, mix.compression))
-        t.comp.bypass = a == 0
+        // The noise gate is the same unit's downward expander: its threshold
+        // rises from -60 to -30 dB and its ratio from 1 to 20 (below the
+        // threshold, every dB quieter comes out 20 dB quieter: closed).
+        let a = max(0, min(1, mix.compression)), g = max(0, min(1, mix.gate))
+        t.comp.bypass = a == 0 && g == 0
         t.setCompParam(kDynamicsProcessorParam_Threshold, -30 * a)
         t.setCompParam(kDynamicsProcessorParam_HeadRoom, 6)
         t.setCompParam(kDynamicsProcessorParam_AttackTime, 0.01)
         t.setCompParam(kDynamicsProcessorParam_ReleaseTime, 0.15)
-        t.setCompParam(kDynamicsProcessorParam_ExpansionRatio, 1)
+        t.setCompParam(kDynamicsProcessorParam_ExpansionRatio, 1 + 19 * g)
+        t.setCompParam(kDynamicsProcessorParam_ExpansionThreshold, -60 + 30 * g)
         t.setCompParam(6 /* master/overall gain */, 10 * a)
 
         let on: Float = mix.mute ? 0 : 1

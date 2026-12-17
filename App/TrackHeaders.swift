@@ -189,7 +189,9 @@ struct TrackHeader: View {
             if dropTarget { Rectangle().fill(Color.accentColor).frame(height: 3) }
         }
         .contentShape(Rectangle())
-        .simultaneousGesture(TapGesture().onEnded { controller.toggleTrack(track.id) })
+        // Not simultaneous: the mute and solo buttons, the slider and the
+        // instrument menu take their own clicks without changing the selection.
+        .onTapGesture { controller.toggleTrack(track.id) }
         .opacity(mix.mute || !controller.hasAudio(track: index) ? 0.55 : 1)
         .onDrag {
             controller.draggingTrackID = track.id

@@ -37,9 +37,6 @@ struct EditingArea: View {
             header(ti)
             ScrollView(.horizontal) {
                 HStack(alignment: .top, spacing: 14) {
-                    if let si = controller.editingSongIndex {
-                        trimGroup(si, ti)   // first, so it's never scrolled out of view
-                    }
                     if !controller.hasAudio(track: ti) {
                         Text("No audio in this song: nothing to set.")
                             .foregroundStyle(.secondary).frame(width: 220, alignment: .leading).padding(.top, 20)
@@ -55,6 +52,9 @@ struct EditingArea: View {
                         }
                         group("Dynamics") {
                             slider(ti, "Compression", \.compression, 0...1, "")
+                            slider(ti, "Noise Gate", \.gate, 0...1, "")
+                                .help("Silences the track when it's quiet (hum, bleed from other instruments): "
+                                      + "more closes it at louder levels, up to -30 dB")
                         }
                         group("Space") {
                             slider(ti, "Ambience", \.ambience, 0...1, "")
@@ -312,45 +312,6 @@ struct EditingArea: View {
             marker: inSong ? document.session.tracks[ti].mix[keyPath: key] : nil,
             overridden: controller.overrides(track: ti, key),
             reset: inSong ? { controller.resetValue(track: ti, key) } : nil)
-    }
-
-    /// Where the track plays in the selected song.
-    func trimGroup(_ si: Int, _ ti: Int) -> some View {
-        let s = document.session, song = s.songs[si], track = s.tracks[ti]
-        let trim = s.trim(song: si, track: track.id)
-        let trimmed = trim.lowerBound > song.start || trim.upperBound < song.end
-        let cutStart = trim.lowerBound - song.start, cutEnd = song.end - trim.upperBound
-        return group("Start and End") {
-            HStack(spacing: 4) {
-                Group {
-                    if trimmed {
-                        Text("Comes in at \(clock(trim.lowerBound))" + (cutStart > 0 ? " (\(clock(cutStart)) cut)" : "")
-                             + "\nGoes out at \(clock(trim.upperBound))" + (cutEnd > 0 ? " (\(clock(cutEnd)) cut)" : ""))
-                    } else {
-                        Text("Not cut: plays from the song's start to its end. "
-                             + "Drag the handles at the song's edges in this track's lane to cut late starts or noodling.")
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .font(.caption.monospacedDigit())
-                .fixedSize(horizontal: false, vertical: true)
-                Spacer()
-                if trimmed {
-                    Button { controller.modify("Reset Trims") { $0.resetTrims(song: song.id, track: track.id) } }
-                    label: { Image(systemName: "arrow.uturn.backward") }
-                    .buttonStyle(.borderless).controlSize(.mini).help("Uncut: play the whole song")
-                }
-            }
-            .help("Drag the handles at the song's edges in the track's lane to cut its start or end")
-            Button("Reset Track in Song") {
-                controller.modify("Reset \(track.name) in Song") { s in
-                    if let i = s.songIndex(song.id) { s.songs[i].tracks[track.id] = nil }
-                }
-            }
-            .controlSize(.small)
-            .disabled(song.tracks[track.id] == nil)
-            .help("This track back to the session's settings in this song, playing the whole song")
-        }
     }
 
     /// The band's default mix: what new sessions start with.

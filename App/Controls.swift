@@ -228,7 +228,7 @@ struct MeterBar: View {
     static func color(_ db: Double) -> Color { db > -3 ? .red : db > -12 ? .yellow : .green }
 }
 
-/// The peak a meter holds: kept for 1.5 s, then falling at 20 dB a second.
+/// The peak a meter holds: kept for 1 s, then falling at 20 dB a second.
 /// A class, so the meter can update it as it draws.
 final class PeakHold {
     private var db = -100.0
@@ -236,7 +236,7 @@ final class PeakHold {
 
     func update(_ level: Double, at now: Date) -> Double {
         let age = now.timeIntervalSince(since)
-        let current = age < 1.5 ? db : db - (age - 1.5) * 20
+        let current = age < 1 ? db : db - (age - 1) * 20
         if level >= current {
             db = level; since = now
             return level

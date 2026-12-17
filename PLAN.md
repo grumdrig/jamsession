@@ -684,7 +684,7 @@ Round 6: the editing area (2026-12-17)
 - The panel below the timeline is the **editing area** (`EditingArea.swift`,
   was MixPanel; always shown). It shows:
   - a track and a song: that track's settings in the song (overrides, ▲
-    the session's value, ↺), its trims, and Reset Track in Song;
+    the session's value, ↺);
   - a track only: its settings for the whole session;
   - a song only: the song: name (editable; Confirm for a guess), number,
     times, Share and Fingerprint switches, Suggest Levels, Identify Song,
@@ -714,11 +714,18 @@ Round 6: the editing area (2026-12-17)
   has 40 pt to spare beyond its name and play button; otherwise it zooms.
 - Checked by snapshots of all five states. Not verified by hand: the lane
   drag, click-vs-drag on titles, the rename-width rule.
-- The editing area is always shown (the toggle and ⌥⌘M are gone). With a
-  song and track selected, its "Start and End" box says where the track
-  comes in and goes out (and how much is cut), or that it isn't cut and how
-  to cut it.
-- Meters have a peak-hold tick (held 1.5 s, then falling 20 dB/s;
+- The editing area is always shown (the toggle and ⌥⌘M are gone). The
+  song-and-track trim box is gone (trims show in the lanes).
+- Meters have a peak-hold tick (held 1 s, then falling 20 dB/s;
   `PeakHold`). Not seen yet: snapshots aren't taken while playing.
 - The song list starts hidden (the sidebar button in the title bar, or
   View > Show Sidebar ⌃⌘S, from `SidebarCommands`).
+- **Noise gate** (`gate`, 0…1, in TrackMix and as a song override): the
+  track's AUDynamicsProcessor's downward expander, threshold −60 → −30 dB
+  and ratio 1 → 20 as it goes up. Tested offline: a −46 dBFS tone drops
+  over 10× with the gate full, a −14 dBFS one passes. Untried on real
+  tracks.
+- Only a track's header selects it: clicks in the lanes just move the
+  playhead (or trim), and the header's mute, solo, level and instrument
+  controls don't change the selection (plain `onTapGesture`, which yields
+  to them, instead of a simultaneous gesture).
