@@ -5,6 +5,8 @@ import SwiftUI
 struct DocumentWindow: View {
     @ObservedObject var document: SessionDocument
     @StateObject private var controller: SessionController
+    /// The song list starts hidden (the sidebar button or View > Show Sidebar, ⌃⌘S).
+    @State private var columns = NavigationSplitViewVisibility.detailOnly
     @Environment(\.undoManager) private var undoManager
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
@@ -17,7 +19,7 @@ struct DocumentWindow: View {
     }
 
     var body: some View {
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: $columns) {
             SongList(controller: controller, document: document)
                 .navigationSplitViewColumnWidth(min: 240, ideal: 300, max: 420)
         } detail: {
@@ -36,13 +38,9 @@ struct DocumentWindow: View {
                         .frame(width: TrackHeaders.width)
                         .background(Color(nsColor: .windowBackgroundColor))
                         .overlay(alignment: .trailing) { Divider() }
-                    if controller.showMixer {
-                        EditingArea(controller: controller, document: document)
-                    } else {
-                        Spacer()
-                    }
+                    EditingArea(controller: controller, document: document)
                 }
-                .frame(height: controller.showMixer ? 250 : 160)
+                .frame(height: 250)
             }
         }
         .frame(minWidth: 900, minHeight: 560)
@@ -113,8 +111,6 @@ struct TransportBar: View {
                 .toggleStyle(.button).help("Follow the playhead while playing")
             Spacer()
             Text(controller.status).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            Toggle(isOn: $controller.showMixer) { Image(systemName: "slider.vertical.3") }
-                .toggleStyle(.button).help("Show the editing area (⌥⌘M)")
         }
         .buttonStyle(.borderless)
         .padding(.horizontal, 10)

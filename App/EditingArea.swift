@@ -319,15 +319,26 @@ struct EditingArea: View {
         let s = document.session, song = s.songs[si], track = s.tracks[ti]
         let trim = s.trim(song: si, track: track.id)
         let trimmed = trim.lowerBound > song.start || trim.upperBound < song.end
-        return group("In This Song") {
+        let cutStart = trim.lowerBound - song.start, cutEnd = song.end - trim.upperBound
+        return group("Start and End") {
             HStack(spacing: 4) {
-                Text(trimmed ? "Plays \(clock(trim.lowerBound))–\(clock(trim.upperBound))" : "Plays the whole song")
-                    .font(.caption.monospacedDigit())
+                Group {
+                    if trimmed {
+                        Text("Comes in at \(clock(trim.lowerBound))" + (cutStart > 0 ? " (\(clock(cutStart)) cut)" : "")
+                             + "\nGoes out at \(clock(trim.upperBound))" + (cutEnd > 0 ? " (\(clock(cutEnd)) cut)" : ""))
+                    } else {
+                        Text("Not cut: plays from the song's start to its end. "
+                             + "Drag the handles at the song's edges in this track's lane to cut late starts or noodling.")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .font(.caption.monospacedDigit())
+                .fixedSize(horizontal: false, vertical: true)
                 Spacer()
                 if trimmed {
                     Button { controller.modify("Reset Trims") { $0.resetTrims(song: song.id, track: track.id) } }
                     label: { Image(systemName: "arrow.uturn.backward") }
-                    .buttonStyle(.borderless).controlSize(.mini).help("Play the whole song")
+                    .buttonStyle(.borderless).controlSize(.mini).help("Uncut: play the whole song")
                 }
             }
             .help("Drag the handles at the song's edges in the track's lane to cut its start or end")

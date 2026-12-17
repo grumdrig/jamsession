@@ -16,7 +16,6 @@ final class SessionController: ObservableObject {
     @Published var selectedSongID: String?
     @Published var showPublish = false
     @Published var showAlbumInfo = false
-    @Published var showMixer = true         // the editing area, below the timeline
     /// The timeline's vertical scroll, for the track headers to follow.
     @Published private(set) var scrollY: CGFloat = 0
     @Published var follow = true            // keep the playhead in view while playing

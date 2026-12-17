@@ -682,7 +682,7 @@ Round 6: the editing area (2026-12-17)
 --------------------------------------
 
 - The panel below the timeline is the **editing area** (`EditingArea.swift`,
-  was MixPanel; View > Show/Hide Editing Area, ⌥⌘M). It shows:
+  was MixPanel; always shown). It shows:
   - a track and a song: that track's settings in the song (overrides, ▲
     the session's value, ↺), its trims, and Reset Track in Song;
   - a track only: its settings for the whole session;
@@ -714,3 +714,11 @@ Round 6: the editing area (2026-12-17)
   has 40 pt to spare beyond its name and play button; otherwise it zooms.
 - Checked by snapshots of all five states. Not verified by hand: the lane
   drag, click-vs-drag on titles, the rename-width rule.
+- The editing area is always shown (the toggle and ⌥⌘M are gone). With a
+  song and track selected, its "Start and End" box says where the track
+  comes in and goes out (and how much is cut), or that it isn't cut and how
+  to cut it.
+- Meters have a peak-hold tick (held 1.5 s, then falling 20 dB/s;
+  `PeakHold`). Not seen yet: snapshots aren't taken while playing.
+- The song list starts hidden (the sidebar button in the title bar, or
+  View > Show Sidebar ⌃⌘S, from `SidebarCommands`).

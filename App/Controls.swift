@@ -195,24 +195,52 @@ extension Session.Instrument {
 }
 
 /// A horizontal peak meter, -60…0 dBFS.
+/// A level meter, -60…0 dB, with a peak-hold tick: the highest recent level
+/// stays marked for a moment and then falls back.
 struct MeterBar: View {
     @ObservedObject var controller: SessionController
     let track: Int?      // nil: the master
+    @State private var hold = PeakHold()
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: !controller.isPlaying)) { _ in
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: !controller.isPlaying)) { context in
             let peak = controller.meterLevel(track)
-            let db = 20 * log10(max(peak, 1e-6))
-            let f = CGFloat(max(0, min(1, (db + 60) / 60)))
+            let db = Double(20 * log10(max(peak, 1e-6)))
+            let held = controller.isPlaying ? hold.update(db, at: context.date) : -100
             GeometryReader { g in
                 ZStack(alignment: .leading) {
                     Capsule().fill(Color.secondary.opacity(0.15))
-                    Capsule().fill(db > -3 ? Color.red : db > -12 ? Color.yellow : Color.green)
-                        .frame(width: g.size.width * f)
+                    Capsule().fill(Self.color(db))
+                        .frame(width: g.size.width * Self.fraction(db))
+                    if held > -60 {
+                        Rectangle().fill(Self.color(held))
+                            .frame(width: 2)
+                            .offset(x: max(0, g.size.width * Self.fraction(held) - 2))
+                    }
                 }
             }
             .frame(height: 4)
         }
-        .help("Level while playing")
+        .help("Level while playing; the tick marks the recent peak")
+    }
+
+    static func fraction(_ db: Double) -> CGFloat { CGFloat(max(0, min(1, (db + 60) / 60))) }
+    static func color(_ db: Double) -> Color { db > -3 ? .red : db > -12 ? .yellow : .green }
+}
+
+/// The peak a meter holds: kept for 1.5 s, then falling at 20 dB a second.
+/// A class, so the meter can update it as it draws.
+final class PeakHold {
+    private var db = -100.0
+    private var since = Date.distantPast
+
+    func update(_ level: Double, at now: Date) -> Double {
+        let age = now.timeIntervalSince(since)
+        let current = age < 1.5 ? db : db - (age - 1.5) * 20
+        if level >= current {
+            db = level; since = now
+            return level
+        }
+        return current
     }
 }
