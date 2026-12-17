@@ -167,8 +167,14 @@ final class ImportModel: ObservableObject {
     @Published var bands: [Band] = []
     @Published var destination: URL
     @Published var trashOriginal = false
-    @Published var recognition = ""
-    @Published var status = ""
+    @Published var recognition = "" { didSet { testLog(recognition) } }
+    @Published var status = "" { didSet { testLog(status) } }
+    /// With -testImportGo, each step goes to stderr with the time since launch.
+    private func testLog(_ s: String) {
+        guard UserDefaults.standard.bool(forKey: "testImportGo") else { return }
+        FileHandle.standardError.write(Data(String(format: "%7.1f  %@\n", ProcessInfo.processInfo.systemUptime - Self.started, s).utf8))
+    }
+    private static let started = ProcessInfo.processInfo.systemUptime
     @Published var failed = false
     @Published var importing = false
     @Published var finished = false
@@ -245,7 +251,7 @@ final class ImportModel: ObservableObject {
         status = "Reading the recording…"
         Task {
             if bands.isEmpty {
-                bands = (try? await Helper.standard.run("bands", [String: String](), as: BandList.self).bands) ?? []
+                bands = (try? await Analyzer.background { Analyzer.bands().bands }) ?? []
             }
         }
         Task {
@@ -326,8 +332,7 @@ final class ImportModel: ObservableObject {
     private func startRecognition(_ gen: Int) {
         let urls = folders
         let task = Task.detached {
-            try await Importer.analyze(urls, band: nil, log: { line in
-                guard line.hasPrefix("progress "), let f = Double(line.dropFirst(9)) else { return }
+            try await Importer.analyze(urls, band: nil, progress: { f in
                 Task { @MainActor in
                     guard gen == self.generation, self.recognizedBand == nil else { return }
                     self.recognition = "Recognizing (\(Int(f * 100))%)…"

@@ -39,7 +39,7 @@ final class PublishModel: ObservableObject {
 
     private func loadBand() async {
         if let id = session.band {
-            let bands = (try? await Helper.standard.run("bands", [String: String](), as: BandList.self).bands) ?? []
+            let bands = (try? await Analyzer.background { Analyzer.bands().bands }) ?? []
             band = bands.first { $0.id == id }
         }
         loadingBand = false
@@ -131,7 +131,7 @@ final class PublishModel: ObservableObject {
     private func learnSongs(_ package: URL) async -> String {
         do {
             guard let req = try session.learnRequest(package: package) else { return "No songs to add to the library." }
-            let r = try await Helper.standard.run("learn", req, as: LearnResult.self)
+            let r = try await Analyzer.background { try Analyzer.learn(req) }
             return "Added \(r.learned.count) song\(r.learned.count == 1 ? "" : "s") to the band's library"
                 + (r.skipped.isEmpty ? "." : " (skipped \(r.skipped.joined(separator: ", "))).")
         } catch {

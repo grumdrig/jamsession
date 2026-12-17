@@ -249,7 +249,7 @@ struct IdentifyMatches: View {
     let current: String
     let choose: (String) -> Void
 
-    /// How alike, 0…1: the helper's cost is lower for closer songs (0 for the
+    /// How alike, 0…1: the library's cost is lower for closer songs (0 for the
     /// same recording; unrelated songs mostly cost 0.16–0.2), so 1 − cost/0.2.
     static func match(_ cost: Double) -> Double { max(0, min(1, 1 - cost / 0.2)) }
 
@@ -286,7 +286,7 @@ struct IdentifyMatches: View {
         .frame(width: 260)
     }
 
-    /// The best match is green when the helper is sure, yellow when it might be.
+    /// The best match is green when the library is sure, yellow when it might be.
     func color(_ i: Int) -> Color {
         guard i == 0 else { return .secondary }
         switch result.level {

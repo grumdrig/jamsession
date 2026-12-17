@@ -88,8 +88,9 @@ Next
    than one per song: each new engine re-indexes the FLACs).
 3. Phases 5 and 6 are done (the library was copied out of musicbiz on
    2026-12-17).
-4. Phase 7 (port Python; `balance` is already ported, as `Balance` in
-   Swift, and loudness as `LUFS`).
+4. Phase 7 is done: the app no longer runs Python (see "Phase 7 results").
+   python/ stays as musicbiz's reference code and tests; jamprobe's
+   `compare` still runs it. It could be deleted once nobody needs that.
 
 Not verified yet
 ----------------
@@ -180,9 +181,15 @@ Code map
   `Controls` (sliders, light toggles, instrument icons, meters),
   `ImportView` (dialog + model), `AlbumInfo` (album fields, loudness
   setting, File > Album Info… sheet), `PublishView`.
-- `python/`: the musicbiz code; `musicbiz/helper.py` is the JSON interface
-  (`bands`, `describe`, `analyze` (prints `progress x` lines on stderr),
-  `learn`). Venv in `python/.venv`.
+- Ported from musicbiz (phase 7): `BandSettings` (band.yaml/setup.yaml over
+  config.yaml's defaults, via Yams), `R16` (project folders, multi-part
+  recordings, default names, `TimelineReader`), `Detect` (song detection),
+  `Soundprint` (chroma via vDSP, DTW), `NPZ` (numpy .npz read/write),
+  `SongLibrary` (index.tsv, learn, rank, guess), `Analyzer` (what the
+  helper's commands did: bands, describe, analyze, learn, identify).
+- `python/`: the musicbiz code, no longer used by the app;
+  `musicbiz/helper.py` is its JSON interface, which `jamprobe compare`
+  runs to check the port. Venv in `python/.venv`.
 
 Working notes
 -------------
@@ -642,4 +649,31 @@ Round 5 and phases 5–6 (2026-12-17)
   keyed by path, size and mtime, which the move keeps): the new session
   opens with waveforms drawn. `-testImportGo YES` (with `-testImport`)
   imports as soon as the band's recognized; PROJ000 took 34 s end to end.
+
+Phase 7 results (2026-12-17)
+----------------------------
+
+- Everything the Python helper did is in Swift (`Analyzer`), and the app
+  calls it directly: band list, describe, analyze (setup choice, loudness
+  envelopes via the cached `Loudness`, detection, band recognition, name
+  guesses), learn and identify. Checked against Python on PROJ000 with
+  `jamprobe compare` (and PROJ000 twice, as a 2-part recording): identical
+  songs, names, guess levels, bands tried and confident counts; identify's
+  costs identical to 4 decimals; learning writes the same files (same sha1
+  names, same index.tsv) with chroma within one float16 step, and Python
+  reads the Swift-written .npz files. Speed: analyze 1.4 s vs 10 s,
+  recognising the band 3 s vs 17 s, learn 5.7 s vs 12 s, identify 1.0 s vs 1.1 s.
+- Details that mattered: musicbiz worked in float32, where activity scores
+  that tie the threshold exactly (12/24) come out a hair over, so ties
+  count as active; later parts of a multi-part recording get leading
+  silence so their 0.5 s windows sit on the recording's timeline
+  (`Loudness.load(url, lead:)`); a FLAC's first seek reads the whole file,
+  so tracks are read in parallel.
+- JamSessionCore is compiled with -O even in Debug (Package.swift): the
+  number crunching was ~50× slower unoptimised (band recognition took
+  160 s in the Debug app). A full test import of PROJ000 now takes ~31 s
+  (recognised as Jacks and Aces after 4.8 s).
+- New dependency: Yams (YAML), resolved by SwiftPM.
+- Unit tests for NPZ, names, detection, chroma/DTW, the library, R16
+  project files and names, and settings merging (AnalysisTests.swift).
 

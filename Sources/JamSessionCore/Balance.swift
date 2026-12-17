@@ -141,20 +141,23 @@ public struct Loudness: Sendable {
         return a < b ? db[a..<b].map(Double.init) : []
     }
 
-    public static func load(_ url: URL) throws -> Loudness {
-        let cache = try Peaks.cacheURL(for: url, kind: "loudness")
+    /// `lead`: frames of silence before the file, to line its windows up with
+    /// a timeline it starts part way into a window on (a recording's later parts).
+    public static func load(_ url: URL, lead: Int = 0) throws -> Loudness {
+        let cache = try Peaks.cacheURL(for: url, kind: lead == 0 ? "loudness" : "loudness+\(lead)")
         if let d = try? Data(contentsOf: cache), d.count % 4 == 0 {
             return Loudness(db: d.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) })
         }
-        let l = try compute(url)
+        let l = try compute(url, lead: lead)
         try? FileManager.default.createDirectory(at: cache.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? l.db.withUnsafeBufferPointer { Data(buffer: $0) }.write(to: cache, options: .atomic)
         return l
     }
 
-    public static func compute(_ url: URL) throws -> Loudness {
+    public static func compute(_ url: URL, lead: Int = 0) throws -> Loudness {
         let file = try AVAudioFile(forReading: url, commonFormat: .pcmFormatFloat32, interleaved: false)
         let win = Int((Balance.windowSeconds * file.fileFormat.sampleRate).rounded())
+        if lead % win != 0 { return try computeShifted(file, win: win, lead: lead % win) }
         let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(win * 256))!
         var out: [Float] = []
         while file.framePosition < file.length {
@@ -167,6 +170,29 @@ public struct Loudness: Sendable {
                 vDSP_measqv(buffer.floatChannelData![0] + i, 1, &ms, vDSP_Length(win))
                 out.append(10 * log10f(max(ms, 1e-10)))
                 i += win
+            }
+        }
+        return Loudness(db: out)
+    }
+
+    /// The same, with `lead` frames of silence first (sample by sample: rare).
+    static func computeShifted(_ file: AVAudioFile, win: Int, lead: Int) throws -> Loudness {
+        let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(win * 256))!
+        var out: [Float] = []
+        var acc: Float = 0, filled = lead
+        while file.framePosition < file.length {
+            try file.read(into: buffer)
+            let n = Int(buffer.frameLength)
+            if n == 0 { break }
+            let x = buffer.floatChannelData![0]
+            for i in 0..<n {
+                acc += x[i] * x[i]
+                filled += 1
+                if filled == win {
+                    out.append(10 * log10f(max(acc / Float(win), 1e-10)))
+                    acc = 0
+                    filled = 0
+                }
             }
         }
         return Loudness(db: out)

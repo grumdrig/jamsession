@@ -20,15 +20,15 @@ public enum Importer {
     }
 
     /// The recording's tracks, name and date, without listening to it (fast).
-    public static func describe(_ dirs: [URL], helper: Helper = .standard) async throws -> RecordingDescription {
-        try await helper.run("describe", AnalyzeRequest(recordings: dirs.map(\.path)), as: RecordingDescription.self)
+    public static func describe(_ dirs: [URL]) async throws -> RecordingDescription {
+        try await Analyzer.background { try Analyzer.describe(dirs) }
     }
 
     /// Finds the band (unless given), the songs and their names.
-    public static func analyze(_ dirs: [URL], band: String?, setup: String? = nil, helper: Helper = .standard,
-                               log: @escaping @Sendable (String) -> Void = { _ in }) async throws -> Analysis {
-        try await helper.run("analyze", AnalyzeRequest(recordings: dirs.map(\.path), band: band, setup: setup),
-                             as: Analysis.self, log: log)
+    /// `progress` (0…1) reports how far recognising the band has got.
+    public static func analyze(_ dirs: [URL], band: String?, setup: String? = nil,
+                               progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> Analysis {
+        try await Analyzer.background { try Analyzer.analyze(dirs, band: band, setup: setup, progress: progress) }
     }
 
     /// The original recording, for listening to before it's imported.
@@ -103,10 +103,9 @@ public enum Importer {
 
     /// All the steps at once (jamprobe import).
     public static func importRecording(_ dirs: [URL], into parent: URL, options: Options = Options(),
-                                       helper: Helper = .standard,
                                        log: @escaping @Sendable (String) -> Void = { print($0) }) async throws -> URL {
         log("analyzing \(dirs.map(\.lastPathComponent).joined(separator: " + ")) ...")
-        let a = try await analyze(dirs, band: options.band, setup: options.setup, helper: helper, log: log)
+        let a = try await analyze(dirs, band: options.band, setup: options.setup)
         if let b = a.bandName { log("band: \(b)") } else { log("band not recognised") }
         let name = options.name ?? a.sessionName
         if FileManager.default.fileExists(atPath: parent.appending(path: "\(name).\(SessionPackage.fileExtension)").path) {

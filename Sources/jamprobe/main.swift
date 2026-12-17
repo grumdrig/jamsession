@@ -15,6 +15,7 @@ func usage() -> Never {
            jamprobe learn <package.jamsession> --library <folder>   (a copy of the library, for testing)
            jamprobe identify <package.jamsession> <song number> [<how many matches>]
            jamprobe lufs <audio file>...
+           jamprobe compare <R16 folder>... [--band <id>|none]   (the Swift analysis vs the Python helper's)
            jamprobe bandmix <band>   (the band's default mix: mix.json, else from template.RPP)
            jamprobe quiet <package.jamsession>      (each track's peak level per song)
            jamprobe levels <package.jamsession>     (what Suggest Levels would set; uncached)
@@ -142,8 +143,13 @@ do {
         let pkg = URL(filePath: args[1])
         let s = try SessionPackage.read(pkg)
         guard let req = try s.learnRequest(package: pkg) else { print("nothing to learn"); break }
-        let helper = Helper(pythonDir: Helper.standard.pythonDir, library: URL(filePath: args[3]))
-        let r = try await helper.run("learn", req, as: LearnResult.self)
+        let r: LearnResult
+        if ProcessInfo.processInfo.environment["JAMPROBE_PYTHON"] != nil {
+            let helper = Helper(pythonDir: Helper.standard.pythonDir, library: URL(filePath: args[3]))
+            r = try await helper.run("learn", req, as: LearnResult.self)
+        } else {
+            r = try Analyzer.learn(req, library: URL(filePath: args[3]))
+        }
         print("learned \(r.learned.count): \(r.learned.joined(separator: ", "))")
         if !r.skipped.isEmpty { print("skipped: \(r.skipped.joined(separator: ", "))") }
 
@@ -154,8 +160,12 @@ do {
         guard var req = try s.identifyRequest(song: n - 1, package: pkg) else { print("no band"); break }
         if args.count > 3, let count = Int(args[3]) { req.count = count }
         let (r, t) = try await timeAsync { try await Helper.standard.run("identify", req, as: IdentifyResult.self) }
-        print("\(s.songs[n - 1].name): guess \(r.guess ?? "-") (\(r.level)), \(String(format: "%.1f s", t))")
-        for m in r.matches { print(String(format: "  %.4f  %@", m.cost, m.name)) }
+        let (w, tw) = try time { try Analyzer.identify(req) }
+        print("\(s.songs[n - 1].name): python guess \(r.guess ?? "-") (\(r.level)) \(String(format: "%.1f s", t)); "
+              + "swift \(w.guess ?? "-") (\(w.level)) \(String(format: "%.2f s", tw))")
+        for (a, b) in zip(r.matches, w.matches) {
+            print(String(format: "  %.4f  %-24@ %.4f  %@%@", a.cost, a.name as NSString, b.cost, b.name, a.name == b.name ? "" : "  ≠"))
+        }
 
     case "bandmix":
         guard args.count == 2 else { usage() }
@@ -165,6 +175,49 @@ do {
             print(String(format: "  %-18@ %6.1f dB  pan %+.2f  amb %.2f  rev %.2f%@", t.name as NSString, t.mix.gainDB,
                          t.mix.pan, t.mix.ambience, t.mix.reverb, t.mix.mute ? "  muted" : ""))
         }
+
+    case "compare":
+        var dirs: [URL] = [], band: String?
+        var i = 1
+        while i < args.count {
+            if args[i] == "--band", i + 1 < args.count { band = args[i + 1]; i += 2 } else { dirs.append(URL(filePath: args[i])); i += 1 }
+        }
+        let (py, tp) = try await timeAsync {
+            try await Helper.standard.run("analyze", AnalyzeRequest(recordings: dirs.map(\.path), band: band), as: Analysis.self)
+        }
+        let (sw, ts) = try time { try Analyzer.analyze(dirs, band: band) }
+        print(String(format: "python %.1f s, swift %.1f s", tp, ts))
+        print("band: python \(py.band ?? "-") swift \(sw.band ?? "-"); setup \(py.setup ?? "-") / \(sw.setup ?? "-")")
+        print("tried: python \(py.bandsTried.map { "\($0.band) \($0.confident)" }) swift \(sw.bandsTried.map { "\($0.band) \($0.confident)" })")
+        print("name: \(py.sessionName) / \(sw.sessionName); recorded \(py.recorded ?? "-") / \(sw.recorded ?? "-"); r16 \(py.r16Project ?? "-") / \(sw.r16Project ?? "-")")
+        print("duration \(py.duration) / \(sw.duration); tracks \(py.tracks.count) / \(sw.tracks.count)")
+        for (a, b) in zip(py.tracks, sw.tracks) where a.channel != b.channel || a.name != b.name || abs(a.duration - b.duration) > 0.01 || a.file != b.file {
+            print("  track differs: \(a.channel) \(a.name ?? "-") \(a.duration) \(a.file) / \(b.channel) \(b.name ?? "-") \(b.duration) \(b.file)")
+        }
+        print("songs \(py.songs.count) / \(sw.songs.count)")
+        for k in 0..<max(py.songs.count, sw.songs.count) {
+            let a = k < py.songs.count ? py.songs[k] : nil, b = k < sw.songs.count ? sw.songs[k] : nil
+            let same = a != nil && b != nil && abs(a!.start - b!.start) < 0.01 && abs(a!.end - b!.end) < 0.01 && a!.name == b!.name && a!.guess == b!.guess
+            func show(_ s: Analysis.Song?) -> String { s.map { String(format: "%7.1f-%7.1f %@ (%@)", $0.start, $0.end, $0.name, $0.guess) } ?? "-" }
+            print((same ? "  " : "≠ ") + show(a) + (same ? "" : "   |   " + show(b)))
+        }
+
+    case "envelope":   // envelope <audio file> <out.f32>: the loudness envelope (float32 dB per 0.5 s)
+        let l = try Loudness.compute(URL(filePath: args[1]))
+        try l.db.withUnsafeBufferPointer { Data(buffer: $0) }.write(to: URL(filePath: args[2]))
+        print("\(l.db.count) windows")
+
+    case "bench-identify":   // bench-identify <session> <song number>
+        let pkg = URL(filePath: args[1])
+        let s = try SessionPackage.read(pkg)
+        guard let req = try s.identifyRequest(song: Int(args[2])! - 1, package: pkg) else { break }
+        let (readers, t1) = try time { try Analyzer.readers(req.tracks) }
+        let (print, t2) = try time { try TimelineReader.soundprint(readers, start: req.start, end: req.end) }
+        let settings = try BandSettings.load(band: req.band)
+        let lib = settings.songLibrary
+        let (n, t3) = time { lib.songs().count }
+        let (_, t4) = time { lib.ranked(print, excludeGroup: req.excludeGroup) }
+        Swift.print(String(format: "open %.2f, read+chroma %.2f, load library (%d songs) %.2f, rank %.2f", t1, t2, n, t3, t4))
 
     case "lufs":
         for path in args.dropFirst() {

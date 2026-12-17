@@ -1,8 +1,9 @@
 import Foundation
 
 /// Runs the Python helper (python/src/musicbiz/helper.py): JSON request in,
-/// JSON response out. Used for what hasn't been ported to Swift yet: song
-/// detection, song recognition and the song library.
+/// JSON response out. The app no longer uses it (everything it did is ported:
+/// see Analyzer); `jamprobe compare` and `identify` still run it to check the
+/// Swift port against musicbiz.
 public struct Helper: Sendable {
     public var pythonDir: URL
     public var library: URL

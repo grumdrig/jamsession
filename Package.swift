@@ -9,8 +9,14 @@ let package = Package(
     products: [
         .library(name: "JamSessionCore", targets: ["JamSessionCore"]),
     ],
+    dependencies: [
+        .package(url: "https://github.com/jpsim/Yams.git", from: "5.1.0"),   // band.yaml, setup.yaml
+    ],
     targets: [
-        .target(name: "JamSessionCore"),
+        // Optimised even in Debug builds: song detection and soundprints are
+        // number crunching (about 50 times slower unoptimised).
+        .target(name: "JamSessionCore", dependencies: ["Yams"],
+                swiftSettings: [.unsafeFlags(["-O"], .when(configuration: .debug))]),
         .executableTarget(name: "jamprobe", dependencies: ["JamSessionCore"]),
         .testTarget(name: "JamSessionCoreTests", dependencies: ["JamSessionCore"]),
     ]

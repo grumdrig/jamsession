@@ -27,7 +27,7 @@ final class SessionController: ObservableObject {
     /// Soloed tracks (playback only; not saved).
     @Published var soloed: Set<String> = [] { didSet { applyMix() } }
     @Published private(set) var suggesting = false
-    /// The song being identified, while the helper works.
+    /// The song being identified, while it's being compared.
     @Published private(set) var identifying: String?
     /// The last identification: which song, and what it sounded like.
     @Published var identified: (song: String, result: IdentifyResult)?
@@ -510,7 +510,7 @@ final class SessionController: ObservableObject {
         Task {
             defer { identifying = nil }
             do {
-                let r = try await Helper.standard.run("identify", req, as: IdentifyResult.self)
+                let r = try await Analyzer.background { try Analyzer.identify(req) }
                 if r.matches.isEmpty { status = "The band's library has no songs to compare with yet." }
                 else { identified = (id, r) }
             } catch {

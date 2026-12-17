@@ -2,8 +2,8 @@
 
 A native Mac app (Swift 6, SwiftUI + AVAudioEngine) that turns Zoom R16
 multitrack band practice recordings into mixed, published songs. It replaces
-REAPER and the musicbiz CLI (whose Python code lives in `python/` and is called
-as a helper until it's ported).
+REAPER and the musicbiz CLI (whose Python code, now fully ported to Swift,
+stays in `python/` for reference and for `jamprobe compare`).
 
 **Read PLAN.md first**: its "Where things stand" section has the current state,
 what's next, what's unverified, open questions, where everything is, a code map
