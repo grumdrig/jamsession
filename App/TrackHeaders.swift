@@ -2,8 +2,7 @@ import JamSessionCore
 import SwiftUI
 
 /// The headers to the left of the timeline: each track (instrument, name,
-/// mute, solo, level and a meter), then the master, filling the space below
-/// them. They scroll up and down with the tracks but not sideways. With a
+/// mute, solo, level and a meter). They scroll up and down with the tracks but not sideways. With a
 /// song selected, mute and level are that song's. Drag a track's header to
 /// reorder it; click a selected header to deselect it.
 struct TrackHeaders: View {
@@ -19,8 +18,7 @@ struct TrackHeaders: View {
                 TrackHeader(controller: controller, track: track, index: i, mix: controller.mix(track: i))
                     .frame(height: TimelineNSView.trackHeight)
             }
-            MasterHeader(controller: controller)
-                .frame(minHeight: TimelineNSView.masterMinHeight, maxHeight: .infinity)
+            Spacer(minLength: 0)
             Color(nsColor: .windowBackgroundColor)   // beside the time ruler
                 .frame(height: TimelineNSView.rulerHeight)
                 .overlay(alignment: .top) { Divider() }
@@ -28,7 +26,10 @@ struct TrackHeaders: View {
         .frame(width: Self.width, height: max(controller.timelineHeight,
                                               TimelineNSView.contentHeight(tracks: document.session.tracks.count)))
         .offset(y: -controller.scrollY)
-        .frame(maxHeight: .infinity, alignment: .top)
+        // minHeight 0: when the tracks are taller than the view, stay the
+        // view's height, top-aligned, rather than overflowing it (which
+        // centred the column, out of line with the lanes).
+        .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
         .clipped()
         .background(Color(nsColor: .windowBackgroundColor))
         .overlay(alignment: .trailing) { Divider() }
@@ -70,8 +71,8 @@ struct SelectedHeaderStyle: ViewModifier {
     }
 }
 
-/// The master, below the tracks: select it for the master settings; its
-/// meter is the whole mix.
+/// The master, below the track headers and left of the editing area:
+/// select it for the master settings; its meter is the whole mix.
 struct MasterHeader: View {
     @ObservedObject var controller: SessionController
 

@@ -36,11 +36,7 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
     var songTop: CGFloat { 0 }
     var tracksTop: CGFloat { Self.songHeight }
     var rulerTop: CGFloat { bounds.height - Self.rulerHeight }
-    /// The master's header fills the space below the tracks, at least this tall.
-    static let masterMinHeight: CGFloat = 56
-    static func contentHeight(tracks: Int) -> CGFloat {
-        songHeight + CGFloat(tracks) * trackHeight + masterMinHeight + rulerHeight
-    }
+    static func contentHeight(tracks: Int) -> CGFloat { songHeight + CGFloat(tracks) * trackHeight + rulerHeight }
     var trackCount: Int { controller?.session.tracks.count ?? 0 }
     var duration: Double { controller?.duration ?? 0 }
 
@@ -241,8 +237,22 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
                 }
                 px += 1
             }
-            ctx.setFillColor((track.id == c.selectedTrackID ? selectedWave : wave).cgColor)
-            ctx.fill(rects)
+            if track.id == c.selectedTrackID {
+                // Bright for the selected track: only inside the selected song, if there is one.
+                if let s = c.selectedSong {
+                    let lo = x(s.start), hi = x(s.end)
+                    ctx.setFillColor(wave.cgColor)
+                    ctx.fill(rects.filter { $0.minX < lo || $0.minX >= hi })
+                    ctx.setFillColor(selectedWave.cgColor)
+                    ctx.fill(rects.filter { $0.minX >= lo && $0.minX < hi })
+                } else {
+                    ctx.setFillColor(selectedWave.cgColor)
+                    ctx.fill(rects)
+                }
+            } else {
+                ctx.setFillColor(wave.cgColor)
+                ctx.fill(rects)
+            }
             drawSongTrack(session, c, ti, track, top, dirty)
         }
 

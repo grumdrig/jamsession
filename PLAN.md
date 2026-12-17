@@ -696,10 +696,15 @@ Round 6: the editing area (2026-12-17)
 - Tracks start unselected, and clicking a selected track's (or the
   master's) header deselects it (`toggleTrack`). A selected header has a
   stronger accent wash and an accent bar at its leading edge.
-- **Master moved below the tracks**, filling the space down to the ruler
-  (at least `masterMinHeight`, 56 pt, which `contentHeight` includes). The
-  corner beside the song lane says "Songs", or the selected song's name;
-  clicking it deselects the song.
+- **Master moved to the bottom row**, below the track headers, the full
+  height of the editing area, which is to its right (56 pt tall with the
+  editing area hidden). The corner beside the song lane says "Songs", or
+  the selected song's name; clicking it deselects the song.
+- The track headers had drifted out of line with the lanes whenever the
+  tracks were taller than the view (the column overflowed and was
+  centred); `.frame(minHeight: 0, …)` keeps it top-aligned.
+- With a song and a track selected, only the part of the track's waveform
+  inside the song is bright.
 - **Dragging the song lane scrolls the view** (titles too); clicks act on
   mouse up only if the mouse didn't move: select a song, deselect on a gap,
   and the deferred deselect on the selected title. Dragging no longer adds

@@ -29,11 +29,20 @@ struct DocumentWindow: View {
                     TimelineRepresentable(controller: controller)
                 }
                 .frame(minHeight: 200)
-                if controller.showMixer {
-                    Divider()
-                    EditingArea(controller: controller, document: document)
-                        .frame(height: 250)
+                Divider()
+                // The master below the track headers, and the editing area beside it.
+                HStack(spacing: 0) {
+                    MasterHeader(controller: controller)
+                        .frame(width: TrackHeaders.width)
+                        .background(Color(nsColor: .windowBackgroundColor))
+                        .overlay(alignment: .trailing) { Divider() }
+                    if controller.showMixer {
+                        EditingArea(controller: controller, document: document)
+                    } else {
+                        Spacer()
+                    }
                 }
+                .frame(height: controller.showMixer ? 250 : 56)
             }
         }
         .frame(minWidth: 900, minHeight: 560)
