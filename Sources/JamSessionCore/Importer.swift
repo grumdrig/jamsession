@@ -41,12 +41,18 @@ public enum Importer {
 
     /// Copies each part into `staging/recording` (or recording/1, recording/2, …).
     /// Returns {original file: its copy, relative to the package}.
+    /// `encoded(done, total)` reports each WAV encoded as FLAC.
     public static func copy(_ d: RecordingDescription, to staging: URL,
-                            log: @escaping @Sendable (String) -> Void = { _ in }) async throws -> [String: String] {
+                            log: @escaping @Sendable (String) -> Void = { _ in },
+                            encoded: @escaping @Sendable (Int, Int) -> Void = { _, _ in }) async throws -> [String: String] {
         var copies: [String: String] = [:]
+        let total = try d.parts.reduce(0) { n, p in try n + RecordingCopy.plan(URL(filePath: p.dir)).filter(\.2).count }
+        let counter = Counter()
+        encoded(0, total)
         for (i, part) in d.parts.enumerated() {
             let sub = d.parts.count > 1 ? "\(SessionPackage.recordingDir)/\(i + 1)" : SessionPackage.recordingDir
-            let m = try await RecordingCopy.copy(URL(filePath: part.dir), to: staging.appending(path: sub), log: log)
+            let m = try await RecordingCopy.copy(URL(filePath: part.dir), to: staging.appending(path: sub), log: log,
+                                                 encoded: { encoded(counter.next(), total) })
             for (orig, rel) in m { copies[orig] = "\(sub)/\(rel)" }
         }
         return copies
@@ -146,8 +152,10 @@ public enum RecordingCopy {
     }
 
     /// Returns {original file path: path of its copy relative to `dest`}.
+    /// `encoded` is called as each WAV is encoded (and verified).
     public static func copy(_ source: URL, to dest: URL,
-                            log: @escaping @Sendable (String) -> Void = { _ in }) async throws -> [String: String] {
+                            log: @escaping @Sendable (String) -> Void = { _ in },
+                            encoded: @escaping @Sendable () -> Void = {}) async throws -> [String: String] {
         let jobs = try plan(source)
         guard jobs.contains(where: { $0.2 || compressed.contains($0.0.pathExtension.lowercased()) }) else {
             throw JamError("\(source.path): no audio files")
@@ -165,6 +173,7 @@ public enum RecordingCopy {
                     if encode {
                         try FLAC.encode(src, to: target)
                         guard try FLAC.samplesEqual(src, target) else { throw JamError("FLAC of \(src.path) doesn't match") }
+                        encoded()
                     } else {
                         try? fm.removeItem(at: target)
                         try fm.copyItem(at: src, to: target)
@@ -182,4 +191,11 @@ public enum RecordingCopy {
         }
         return Dictionary(results, uniquingKeysWith: { a, _ in a })
     }
+}
+
+/// A thread-safe count.
+final class Counter: @unchecked Sendable {
+    private var n = 0
+    private let lock = NSLock()
+    func next() -> Int { lock.lock(); defer { lock.unlock() }; n += 1; return n }
 }

@@ -92,6 +92,25 @@ def _describe(proj, settings) -> dict:
     }
 
 
+def _progress(fraction: float) -> None:
+    print(f"progress {fraction:.3f}", file=sys.stderr, flush=True)
+
+
+def _guess(proj, settings, songs, progress) -> list:
+    """cli.guess_names, reporting progress (0-1) as it goes."""
+    lib = cli.song_library(settings)
+    if not lib.songs():
+        return []
+    wavs = [proj.tracks[c.channel] for c in settings.channels if c.channel in proj.tracks]
+    guesses = []
+    for i, s in enumerate(songs):
+        g = lib.guess(songlib.region_chroma(wavs, s.start, s.end))
+        s.name = g.region_name(s.name)
+        guesses.append(g)
+        progress((i + 1) / len(songs))
+    return guesses
+
+
 def cmd_describe(req: dict) -> dict:
     return _describe(_load(req), None)
 
@@ -110,13 +129,17 @@ def cmd_analyze(req: dict) -> dict:
         songs = cli.detect_songs(proj, settings)
         guesses = cli.guess_names(proj, settings, songs, quiet=True) if guess else []
     else:
-        for b in list_bands():
-            s = load_settings(b, setup=setup)
-            if not cli.song_library(s).songs():
-                continue
+        candidates = [s for s in (load_settings(b, setup=setup) for b in list_bands())
+                      if cli.song_library(s).songs()]
+        for k, s in enumerate(candidates):
+            b = s.band
             print(f"listening for {s.display_name} songs ...", file=sys.stderr)
+            # Progress lines ("progress 0.42") let the app show how far along it is:
+            # finding the songs is about a third of each band's share, naming them the rest.
+            share = 1 / len(candidates)
             sg = cli.detect_songs(proj, s)
-            gs = cli.guess_names(proj, s, sg, quiet=True)
+            _progress((k + 0.3) * share)
+            gs = _guess(proj, s, sg, lambda f, k=k: _progress((k + 0.3 + 0.7 * f) * share))
             tried.append({"band": b, "name": s.display_name,
                           "confident": sum(g.level == "confident" for g in gs),
                           "_": (s, sg, gs)})

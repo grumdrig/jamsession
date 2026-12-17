@@ -16,33 +16,43 @@ struct ImportView: View {
             Text(model.title).font(.headline)
             PreviewPlayer(model: model)
             Form {
-                DatePicker("Date", selection: $model.date, displayedComponents: .date)
-                LabeledContent("Name") {
+                DatePicker("Session Date", selection: $model.date, displayedComponents: .date)
+                LabeledContent("Session Name") {
                     TextField("", text: $model.label, prompt: Text("optional, e.g. practice"))
                         .textFieldStyle(.roundedBorder)
                         .frame(maxWidth: 260)
                 }
                 LabeledContent("Band") {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Picker(selection: $model.bandChoice) {
-                            Text("Recognise from the songs").tag(ImportModel.auto)
-                            Text("No band").tag(ImportModel.noBand)
+                    HStack(spacing: 10) {
+                        Picker(selection: Binding(get: { model.bandChoice },
+                                                  set: { model.bandChoice = $0; model.bandChosenByUser = true })) {
+                            Text("Choose…").tag(String?.none)
+                            Text("No band").tag(Optional(ImportModel.noBand))
                             Divider()
-                            ForEach(model.bands) { Text($0.name).tag($0.id) }
+                            ForEach(model.bands) { Text($0.name).tag(Optional($0.id)) }
                         } label: { EmptyView() }
                         .pickerStyle(.menu)
                         .fixedSize()
-                        Text(model.recognition).font(.caption).foregroundStyle(.secondary)
+                        Text(model.recognition).font(.callout).foregroundStyle(.secondary)
                     }
                 }
                 LabeledContent("Save in") {
-                    HStack {
-                        Text(model.destination.path(percentEncoded: false))
-                            .lineLimit(1).truncationMode(.middle)
-                        Button("Choose…") { model.chooseDestination() }
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack {
+                            Text(model.destination.path(percentEncoded: false))
+                                .lineLimit(1).truncationMode(.middle)
+                            Button("Choose…") { model.chooseDestination() }
+                        }
+                        if model.nameTaken {
+                            Text("There's already a session called \(model.sessionName) there. Give this one a different name.")
+                                .font(.caption).foregroundStyle(.red)
+                        } else {
+                            Text("Will be saved as \(model.sessionName).jamsession")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
                     }
                 }
-                Toggle("Move the R16 folder to the Trash afterwards", isOn: $model.trashOriginal)
+                Toggle("Move source recordings to trash after import", isOn: $model.trashOriginal)
             }
             .formStyle(.columns)
 
@@ -56,13 +66,6 @@ struct ImportView: View {
                 Button("Import") { model.startImport() }
                     .keyboardShortcut(.defaultAction)
                     .disabled(!model.canImport)
-            }
-            if model.nameTaken {
-                Text("There's already a session called \(model.sessionName) there. Give this one a name.")
-                    .font(.caption).foregroundStyle(.red)
-            } else {
-                Text("Will be saved as \(model.sessionName).jamsession")
-                    .font(.caption).foregroundStyle(.secondary)
             }
         }
         .padding(20)
@@ -129,6 +132,8 @@ struct PreviewPlayer: View {
                     HStack {
                         Text(clock(t)).monospacedDigit()
                         Spacer()
+                        if let n = model.songCount { Text("Identified \(n) songs") }
+                        Spacer()
                         Text(clock(model.duration)).monospacedDigit()
                     }
                     .font(.caption).foregroundStyle(.secondary)
@@ -149,13 +154,16 @@ struct PreviewPlayer: View {
 @MainActor
 final class ImportModel: ObservableObject {
     static let shared = ImportModel()
-    static let auto = "\u{1}auto", noBand = "none"
+    static let noBand = "none"
 
     @Published var folders: [URL] = []
     @Published var info: RecordingDescription?
     @Published var date = Date()
     @Published var label = ""
-    @Published var bandChoice = ImportModel.auto
+    @Published var bandChoice: String?          // a band id, "none", or nil (not chosen yet)
+    var bandChosenByUser = false
+    @Published private(set) var recognizedBand: String?
+    @Published private(set) var songCount: Int?
     @Published var bands: [Band] = []
     @Published var destination: URL
     @Published var trashOriginal = false
@@ -205,7 +213,9 @@ final class ImportModel: ObservableObject {
         return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
     }
     var sessionName: String { Importer.sessionName(date: dateString, label: label) }
-    var canImport: Bool { info != nil && copyTask != nil && !importing && !finished && !nameTaken }
+    var canImport: Bool {
+        info != nil && copyTask != nil && bandChoice != nil && !importing && !finished && !nameTaken
+    }
     var nameTaken: Bool {
         FileManager.default.fileExists(atPath: destination.appending(path: "\(sessionName).\(SessionPackage.fileExtension)").path)
     }
@@ -229,8 +239,9 @@ final class ImportModel: ObservableObject {
         let gen = generation
         folders = urls
         info = nil; songs = []; overview = []; peaks = []
-        label = ""; bandChoice = Self.auto; finished = false; failed = false
-        recognition = "Listening for the band…"
+        label = ""; bandChoice = nil; bandChosenByUser = false; recognizedBand = nil; songCount = nil
+        finished = false; failed = false
+        recognition = "Recognizing…"
         status = "Reading the recording…"
         Task {
             if bands.isEmpty {
@@ -293,13 +304,19 @@ final class ImportModel: ObservableObject {
             try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
             let staging = try Importer.stagingFolder(in: destination)
             self.staging = staging
-            status = "Copying the recording as FLAC…"
-            let task = Task.detached { try await Importer.copy(d, to: staging) }
+            let task = Task.detached {
+                try await Importer.copy(d, to: staging, encoded: { done, total in
+                    Task { @MainActor in
+                        guard gen == self.generation, !self.importing else { return }
+                        self.status = "Encoding audio as FLAC (\(done)/\(total))…"
+                    }
+                })
+            }
             copyTask = task
             Task {
                 let ok = (try? await task.value) != nil
                 guard gen == generation, !importing else { return }
-                if ok { status = "Copied the recording." } else { fail("Copying the recording failed.") }
+                if ok { status = "Encoded the audio as FLAC." } else { fail("Encoding the audio as FLAC failed.") }
             }
         } catch {
             fail("Can't copy to \(destination.path): \(error.localizedDescription)")
@@ -308,24 +325,32 @@ final class ImportModel: ObservableObject {
 
     private func startRecognition(_ gen: Int) {
         let urls = folders
-        let task = Task.detached { try await Importer.analyze(urls, band: nil) }
+        let task = Task.detached {
+            try await Importer.analyze(urls, band: nil, log: { line in
+                guard line.hasPrefix("progress "), let f = Double(line.dropFirst(9)) else { return }
+                Task { @MainActor in
+                    guard gen == self.generation, self.recognizedBand == nil else { return }
+                    self.recognition = "Recognizing (\(Int(f * 100))%)…"
+                }
+            })
+        }
         autoTask = task
         Task {
             do {
                 let a = try await task.value
                 guard gen == generation else { return }
                 songs = a.songs
-                if let name = a.bandName {
-                    let n = a.bandsTried.first { $0.band == a.band }?.confident ?? 0
-                    recognition = "Recognised \(name): \(n) songs known."
+                songCount = a.songs.count
+                if let band = a.band, let name = a.bandName {
+                    recognizedBand = band
+                    recognition = "Recognized as \(name)"
+                    if !bandChosenByUser { bandChoice = band }
                 } else {
-                    let tried = a.bandsTried.map { "\($0.name) \($0.confident)" }.joined(separator: ", ")
-                    recognition = "Not recognised" + (tried.isEmpty ? "." : " (songs known: \(tried)).")
+                    recognition = "Not recognized"
                 }
-                recognition += " \(a.songs.count) songs found."
             } catch {
                 guard gen == generation else { return }
-                recognition = "Couldn't listen for the band: \(error.localizedDescription)"
+                recognition = "Couldn't recognize the band: \(error.localizedDescription)"
             }
         }
     }
@@ -349,11 +374,11 @@ final class ImportModel: ObservableObject {
     }
 
     func startImport() {
-        guard let copyTask else { return }
+        guard let copyTask, let choice = bandChoice else { return }
         importing = true
         failed = false
         player?.pause()
-        let gen = generation, urls = folders, choice = bandChoice, auto = autoTask
+        let gen = generation, urls = folders, auto = autoTask, recognized = recognizedBand
         let name = sessionName, date = dateString, dest = destination, trash = trashOriginal
         Task {
             do {
@@ -361,10 +386,10 @@ final class ImportModel: ObservableObject {
                 let copies = try await copyTask.value
                 status = "Finding the songs…"
                 let a: Analysis
-                if choice == Self.auto, let done = try? await auto?.value {
-                    a = done
+                if choice == recognized, let done = try? await auto?.value {
+                    a = done   // already analyzed with this band
                 } else {
-                    a = try await Importer.analyze(urls, band: choice == Self.auto ? nil : choice)
+                    a = try await Importer.analyze(urls, band: choice)
                 }
                 guard gen == generation, let staging else { return }
                 let session = Importer.makeSession(a, copies: copies, name: name, date: date)
