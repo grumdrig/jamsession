@@ -113,11 +113,10 @@ struct InstrumentIcon: View {
     let key = "\(inst.rawValue)-\(size)"
     if let img = instrumentImages[key] { return img }
     let symbol: String? = switch inst {
-    case .guitar: "guitars"
     case .vocals: "music.mic"
     case .keys: "pianokeys"
     case .other: "music.note"
-    case .bass, .drums: nil
+    case .guitar, .bass, .drums: nil
     }
     var img: NSImage
     if let symbol, let s = NSImage(systemSymbolName: symbol, accessibilityDescription: inst.title)?
@@ -127,7 +126,32 @@ struct InstrumentIcon: View {
         img = NSImage(size: NSSize(width: size, height: size), flipped: true) { r in
             let w = r.width, h = r.height
             NSColor.black.set()
-            if inst == .bass {
+            if inst == .guitar {
+                // One guitar, tilted: a filled body (two bouts, with a sound
+                // hole), the neck, and the headstock.
+                let t = NSAffineTransform()
+                t.translateX(by: w / 2, yBy: h / 2)
+                t.rotate(byDegrees: 45)
+                t.translateX(by: -w / 2, yBy: -h / 2)
+                let body = NSBezierPath()
+                body.appendOval(in: NSRect(x: w * 0.27, y: h * 0.56, width: w * 0.46, height: h * 0.40))
+                body.appendOval(in: NSRect(x: w * 0.33, y: h * 0.36, width: w * 0.34, height: h * 0.30))
+                body.windingRule = .nonZero
+                body.transform(using: t as AffineTransform)
+                body.fill()
+                NSColor.clear.set()
+                let hole = NSBezierPath(ovalIn: NSRect(x: w * 0.43, y: h * 0.56, width: w * 0.14, height: h * 0.14))
+                hole.transform(using: t as AffineTransform)
+                NSGraphicsContext.current?.compositingOperation = .clear
+                hole.fill()
+                NSGraphicsContext.current?.compositingOperation = .sourceOver
+                NSColor.black.set()
+                let neck = NSBezierPath(rect: NSRect(x: w * 0.455, y: h * 0.08, width: w * 0.09, height: h * 0.34))
+                neck.append(NSBezierPath(roundedRect: NSRect(x: w * 0.42, y: h * 0.0, width: w * 0.16, height: h * 0.13),
+                                         xRadius: w * 0.03, yRadius: w * 0.03))
+                neck.transform(using: t as AffineTransform)
+                neck.fill()
+            } else if inst == .bass {
                 let str = NSAttributedString(string: "𝄢", attributes: [.font: NSFont.systemFont(ofSize: h * 1.1)])
                 let sz = str.size()
                 str.draw(at: NSPoint(x: (w - sz.width) / 2, y: (h - sz.height) / 2 - h * 0.05))
@@ -173,7 +197,7 @@ extension Session.Instrument {
 /// A horizontal peak meter, -60…0 dBFS.
 struct MeterBar: View {
     @ObservedObject var controller: SessionController
-    let track: Int
+    let track: Int?      // nil: the master
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1 / 30, paused: !controller.isPlaying)) { _ in

@@ -9,7 +9,7 @@ final class TimelineNSView: NSView {
     weak var controller: SessionController?
 
     static let rulerHeight: CGFloat = 22
-    static let songHeight: CGFloat = 34
+    static let songHeight: CGFloat = 40
     static let trackHeight: CGFloat = 64
     static let edgeSlop: CGFloat = 5
 
@@ -30,8 +30,11 @@ final class TimelineNSView: NSView {
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
 
-    var songTop: CGFloat { Self.rulerHeight }
-    var tracksTop: CGFloat { Self.rulerHeight + Self.songHeight }
+    // From the top: the song lane, the tracks, and the time ruler along the bottom.
+    var songTop: CGFloat { 0 }
+    var tracksTop: CGFloat { Self.songHeight }
+    var rulerTop: CGFloat { bounds.height - Self.rulerHeight }
+    static func contentHeight(tracks: Int) -> CGFloat { songHeight + CGFloat(tracks) * trackHeight + rulerHeight }
     var trackCount: Int { controller?.session.tracks.count ?? 0 }
     var duration: Double { controller?.duration ?? 0 }
 
@@ -48,7 +51,8 @@ final class TimelineNSView: NSView {
             DispatchQueue.main.async { [weak self] in self?.applyTestingDefaults() }
         }
         let width = max(visibleWidth, x(duration) + 40)
-        let height = max(scroll.contentView.bounds.height, tracksTop + CGFloat(trackCount) * Self.trackHeight + 8)
+        let height = max(scroll.contentView.bounds.height, Self.contentHeight(tracks: trackCount))
+        controller?.setTimelineHeight(height)
         if frame.size != CGSize(width: width, height: height) {
             setFrameSize(CGSize(width: width, height: height))
         }
@@ -128,6 +132,10 @@ final class TimelineNSView: NSView {
 
     private func tick() {
         guard let c = controller else { return }
+        if playingSong != drawnPlayingSong {   // a title's play/stop button changes
+            drawnPlayingSong = playingSong
+            setNeedsDisplay(NSRect(x: 0, y: songTop, width: bounds.width, height: Self.songHeight))
+        }
         let t: Double
         if case .scrub(let s) = drag { t = s } else { t = c.position }
         let nx = x(t)
@@ -155,7 +163,6 @@ final class TimelineNSView: NSView {
     override func draw(_ dirty: NSRect) {
         guard let c = controller, let ctx = NSGraphicsContext.current?.cgContext else { return }
         let session = c.session
-        let vis = visibleRect
         NSColor.controlBackgroundColor.setFill()
         dirty.fill()
 
@@ -163,7 +170,7 @@ final class TimelineNSView: NSView {
 
         // Song bands behind the tracks.
         for (i, s) in session.songs.enumerated() where s.end >= t0 && s.start <= t1 {
-            let r = NSRect(x: x(s.start), y: tracksTop, width: x(s.end) - x(s.start), height: bounds.height - tracksTop)
+            let r = NSRect(x: x(s.start), y: tracksTop, width: x(s.end) - x(s.start), height: rulerTop - tracksTop)
             songColor(i, s).withAlphaComponent(s.id == c.selectedSongID ? 0.16 : 0.07).setFill()
             r.fill()
         }
@@ -182,7 +189,7 @@ final class TimelineNSView: NSView {
             NSRect(x: dirty.minX, y: top + Self.trackHeight - 1, width: dirty.width, height: 1).fill()
             let mid = top + Self.trackHeight / 2, half = Self.trackHeight / 2 - 4
             var rects: [CGRect] = []
-            let clipPeaks = ti < c.peaks.count ? c.peaks[ti] : []
+            let clipPeaks = c.peaks[track.id] ?? []
             var px = floor(dirty.minX)
             while px < dirty.maxX {
                 let a = time(px), b = time(px + 1)
@@ -209,8 +216,8 @@ final class TimelineNSView: NSView {
         // Song edges across everything.
         for (i, s) in session.songs.enumerated() where s.end >= t0 && s.start <= t1 {
             songColor(i, s).withAlphaComponent(0.6).setFill()
-            NSRect(x: x(s.start), y: tracksTop, width: 1, height: bounds.height - tracksTop).fill()
-            NSRect(x: x(s.end) - 1, y: tracksTop, width: 1, height: bounds.height - tracksTop).fill()
+            NSRect(x: x(s.start), y: tracksTop, width: 1, height: rulerTop - tracksTop).fill()
+            NSRect(x: x(s.end) - 1, y: tracksTop, width: 1, height: rulerTop - tracksTop).fill()
         }
 
         drawRuler(dirty)
@@ -255,13 +262,21 @@ final class TimelineNSView: NSView {
         }
     }
 
+    /// The song under the playhead while playing (its title shows a stop button).
+    private var playingSong: String? {
+        guard let c = controller, c.isPlaying, let i = c.session.songIndex(at: c.position) else { return nil }
+        return c.session.songs[i].id
+    }
+    private var drawnPlayingSong: String?
+
     private func drawRuler(_ dirty: NSRect) {
-        let r = NSRect(x: dirty.minX, y: 0, width: dirty.width, height: Self.rulerHeight)
+        let top = rulerTop
+        let r = NSRect(x: dirty.minX, y: top, width: dirty.width, height: Self.rulerHeight)
         guard r.intersects(dirty) else { return }
         NSColor.windowBackgroundColor.setFill()
         r.fill()
         NSColor.separatorColor.setFill()
-        NSRect(x: dirty.minX, y: Self.rulerHeight - 1, width: dirty.width, height: 1).fill()
+        NSRect(x: dirty.minX, y: top, width: dirty.width, height: 1).fill()
         let steps: [Double] = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600]
         let step = steps.first { $0 * pointsPerSecond >= 70 } ?? 3600
         let attrs: [NSAttributedString.Key: Any] = [
@@ -270,8 +285,8 @@ final class TimelineNSView: NSView {
         while x(t) < dirty.maxX {
             if t >= 0 {
                 NSColor.tertiaryLabelColor.setFill()
-                NSRect(x: x(t), y: Self.rulerHeight - 7, width: 1, height: 6).fill()
-                NSAttributedString(string: clock(t), attributes: attrs).draw(at: NSPoint(x: x(t) + 3, y: 3))
+                NSRect(x: x(t), y: top + 1, width: 1, height: 6).fill()
+                NSAttributedString(string: clock(t), attributes: attrs).draw(at: NSPoint(x: x(t) + 3, y: top + 6))
             }
             t += step
         }
@@ -322,13 +337,17 @@ final class TimelineNSView: NSView {
             if let b = playButton(s) {
                 NSColor.black.withAlphaComponent(0.12).setFill()
                 NSBezierPath(ovalIn: b).fill()
-                let tri = NSBezierPath()
-                tri.move(to: NSPoint(x: b.minX + 5.5, y: b.minY + 4))
-                tri.line(to: NSPoint(x: b.maxX - 4, y: b.midY))
-                tri.line(to: NSPoint(x: b.minX + 5.5, y: b.maxY - 4))
-                tri.close()
                 NSColor.black.withAlphaComponent(0.7).setFill()
-                tri.fill()
+                if playingSong == s.id {
+                    NSRect(x: b.midX - 3.5, y: b.midY - 3.5, width: 7, height: 7).fill()   // stop
+                } else {
+                    let tri = NSBezierPath()
+                    tri.move(to: NSPoint(x: b.minX + 5.5, y: b.minY + 4))
+                    tri.line(to: NSPoint(x: b.maxX - 4, y: b.midY))
+                    tri.line(to: NSPoint(x: b.minX + 5.5, y: b.maxY - 4))
+                    tri.close()
+                    tri.fill()
+                }
             }
             NSGraphicsContext.restoreGraphicsState()
         }
@@ -396,8 +415,9 @@ final class TimelineNSView: NSView {
             } else if let i = c.session.songIndex(at: t) {
                 let song = c.session.songs[i]
                 if let b = playButton(song), b.insetBy(dx: -2, dy: -2).contains(p) {
-                    c.select(song.id)
-                    c.playSong(song.id)
+                    if playingSong == song.id { c.togglePlay() }   // stop
+                    else { c.select(song.id); c.playSong(song.id) }
+                    setNeedsDisplay(NSRect(x: 0, y: songTop, width: bounds.width, height: Self.songHeight))
                 } else if event.clickCount == 2 {
                     c.toggleSongView(song.id)        // double-click the title: song view and back
                 } else if !(c.songView && c.selectedSongID == song.id) {

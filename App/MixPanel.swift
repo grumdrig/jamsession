@@ -11,7 +11,19 @@ struct MixPanel: View {
     @ObservedObject var document: SessionDocument
 
     var body: some View {
-        if let ti = document.session.tracks.firstIndex(where: { $0.id == controller.selectedTrackID }) {
+        if controller.masterSelected {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Image(systemName: "slider.vertical.3")
+                    Text("Master").font(.headline)
+                    Text("for the whole session: the rooms the tracks' ambience and reverb sends go to, "
+                         + "and the level of the whole mix").font(.caption).foregroundStyle(.secondary)
+                }
+                masterGroup
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        } else if let ti = document.session.tracks.firstIndex(where: { $0.id == controller.selectedTrackID }) {
             VStack(alignment: .leading, spacing: 8) {
                 header(ti)
                 ScrollView(.horizontal) {
@@ -34,8 +46,6 @@ struct MixPanel: View {
                         }
                         if let si = controller.editingSongIndex {
                             songGroup(si, ti)
-                        } else {
-                            masterGroup
                         }
                     }
                     .padding(.bottom, 4)
@@ -44,7 +54,7 @@ struct MixPanel: View {
             .padding(12)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         } else {
-            Text("Click a track's name to see its effects.").foregroundStyle(.secondary)
+            Text("Click a track's header (or the master) to see its settings.").foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
@@ -120,7 +130,7 @@ struct MixPanel: View {
     }
 
     var masterGroup: some View {
-        group("Master") {
+        group("Rooms and Level") {
             Picker("Ambience", selection: Binding(get: { document.session.master.ambienceRoom },
                                                   set: { v in controller.modify("Change Ambience Room") { $0.master.ambienceRoom = v } })) {
                 ForEach(reverbRooms, id: \.1) { Text($0.0).tag($0.1) }

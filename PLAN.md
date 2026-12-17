@@ -101,9 +101,11 @@ Not verified yet
   fades, trim handles, double-click, Suggest Levels): all fine. The
   effects' quality hasn't had a real test yet.
 - The redesign after that (track headers, per-song effects, one-line song
-  list) has been checked only by snapshots and tests: the song list rows
-  (the sidebar doesn't draw in snapshots), meters while playing, the
-  instrument menu, renaming tracks, mute/level in song view.
+  list) and the second round of changes have been checked only by
+  snapshots and tests: the song list rows (the sidebar doesn't draw in
+  snapshots), meters while playing, the instrument menu, double-click
+  renaming, dragging tracks to reorder, the level bubble while dragging,
+  the title's stop button, mute/level in song view.
 
 The user confirmed (2026-12-16) that closing the last session brings back
 the welcome window and that a complete import through the dialog works.
@@ -185,7 +187,11 @@ Working notes
   document is edited to `<file.png>.txt`. **The user's own copy (from
   `./run`) is the same Debug build: never `pkill` by name** (that quit the
   user's app once); quit only the pid you launched, and snapshot a fresh
-  copy of a session, never one the user has open. `-testSongView YES`
+  copy of a session, never one the user has open. Test launches
+  (`-testSnapshot`, `-testImport`) don't reopen the last session or touch
+  `lastSession`/`recentSessions`; also pass `-ApplePersistenceIgnoreState
+  YES` so macOS doesn't restore the user's windows. `-testClose YES` makes
+  an edit, tries to close, and writes whether it asked to save. `-testSongView YES`
   opens song view on the `-testSelect` song. Test launches change the
   UserDefaults `lastSession` and `recentSessions`; put them back after.
 - Checking the UI: launch a separate copy with `open -n -a
@@ -471,3 +477,29 @@ From the user's review of song view:
   song's start.
 - The MixerPanel (strips for all tracks) and the song strips are gone:
   the headers and the effects panel replace them.
+
+Second round of follow-ups (2026-12-16)
+---------------------------------------
+
+- **Closing an edited session asks** (Save, Don't Save, Cancel), and so
+  does quitting: SwiftUI's document class autosaved in place, so closing
+  saved silently; `AskBeforeClosing` (SessionDocument.swift) turns that
+  off for it (a class-method override on SwiftUI's private
+  `FileWrapperPlatformDocument`, installed when the first document window
+  updates) and turns off autosaving elsewhere. ⌘S saves.
+- Songs are numbered by their place in the session, shared or not.
+- A song title's ▶ becomes ■ (stop) while that song plays.
+- Names (tracks, songs in the list) are edited by double-clicking; a
+  single click on a track header selects the track. Double-clicking in
+  the song list no longer opens song view (use the title on the timeline,
+  ⌘2, or the context menu).
+- The header level slider shows its value ("+2.3 dB") only while
+  dragging; orange when the song's level differs from the session's.
+- The time ruler is along the bottom, below the tracks; the song lane is
+  at the top, beside a **Master** header (select it for the rooms and the
+  master level; its meter is the whole mix).
+- Tracks reorder by dragging their headers. The player and waveforms
+  keep their original order and look tracks up by id.
+- A track's instrument is stored when it's imported or renamed, so
+  renaming "guitar eric" to "eric" keeps the guitar. The guitar icon is a
+  single drawn guitar.

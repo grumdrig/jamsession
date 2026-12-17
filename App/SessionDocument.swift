@@ -39,3 +39,28 @@ final class SessionDocument: ReferenceFileDocument, @unchecked Sendable {
         return FileWrapper(directoryWithFileWrappers: [SessionPackage.sessionFile: json])
     }
 }
+
+/// SwiftUI's documents autosave in place: closing an edited session saves it
+/// without asking. Jam Session asks instead (Save, Don't Save, Cancel), as
+/// when closing or quitting with unsaved changes in a classic Mac app, by
+/// turning autosaving in place off for SwiftUI's document class.
+@MainActor
+enum AskBeforeClosing {
+    private static var done = false
+
+    static func install(for document: NSDocument) {
+        guard !done else { return }
+        done = true
+        let cls: AnyClass = type(of: document)
+        let sel = #selector(getter: NSDocument.autosavesInPlace)
+        guard let meta = object_getClass(cls), let method = class_getClassMethod(cls, sel) else { return }
+        let no: @convention(block) (AnyObject) -> Bool = { _ in false }
+        let imp = imp_implementationWithBlock(no)
+        if !class_addMethod(meta, sel, imp, method_getTypeEncoding(method)) {
+            method_setImplementation(method, imp)
+        }
+        // Without autosaving in place, macOS would autosave copies elsewhere
+        // (without the audio); there's no need.
+        NSDocumentController.shared.autosavingDelay = 0
+    }
+}

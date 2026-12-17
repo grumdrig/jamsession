@@ -17,14 +17,16 @@ public final class Player {
     private var appliedSpan: Int?
     private var timer: Timer?
 
-    /// Each track's latest peak level (0…1, after its effects and level), for meters.
+    /// Each track's latest peak level (0…1, after its effects and level), and
+    /// the master's last, for meters.
     public let meters: Meters
 
     public init(recording: Recording) throws {
         self.recording = recording
         graph = try MixGraph(engine: engine, recording: recording)
-        meters = Meters(count: graph.trackCount)
+        meters = Meters(count: graph.trackCount + 1)   // and the master, last
         for (i, t) in graph.tracks.enumerated() { Self.meter(t.fader, into: meters, track: i) }
+        Self.meter(engine.mainMixerNode, into: meters, track: graph.trackCount)
         engine.prepare()
         try engine.start()
     }

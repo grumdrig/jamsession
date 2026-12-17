@@ -76,7 +76,12 @@ struct WelcomeView: View {
     private func reopenAtLaunch() async {
         guard AppState.shared.launching else { return }
         AppState.shared.launching = false
-        if UserDefaults.standard.string(forKey: "testImport") != nil { dismissWindow(id: "welcome"); return }
+        if AppState.shared.testing {   // a test copy: leave the user's sessions alone
+            if !NSDocumentController.shared.documents.isEmpty || UserDefaults.standard.string(forKey: "testImport") != nil {
+                dismissWindow(id: "welcome")
+            }
+            return
+        }
         try? await Task.sleep(for: .milliseconds(400))   // let macOS restore windows first
         if !NSDocumentController.shared.documents.isEmpty { dismissWindow(id: "welcome"); return }
         if let last = AppState.shared.lastSession, FileManager.default.fileExists(atPath: last.path) {
@@ -106,6 +111,9 @@ final class AppState {
     var launching = true
     var welcomeShown = false
     var terminating = false
+    /// Launched for testing (-testSnapshot, -testImport): don't reopen or
+    /// record sessions, so a test copy never touches the user's.
+    let testing = ["testSnapshot", "testImport"].contains { UserDefaults.standard.string(forKey: $0) != nil }
 
     /// The session that was open when the app last quit (nil if it was closed first).
     var lastSession: URL? {
@@ -114,7 +122,7 @@ final class AppState {
     }
 
     func didOpen(_ url: URL?) {
-        guard let url else { return }
+        guard let url, !testing else { return }
         lastSession = url
         var list = UserDefaults.standard.stringArray(forKey: "recentSessions") ?? []
         list.removeAll { $0 == url.path }
@@ -133,7 +141,7 @@ final class AppState {
     }
 
     func didClose(_ url: URL?) {
-        guard !terminating else { return }   // quitting: reopen it next time
+        guard !terminating, !testing else { return }   // quitting: reopen it next time
         let open = NSDocumentController.shared.documents.compactMap(\.fileURL).filter { $0 != url }
         lastSession = open.last
     }
@@ -144,6 +152,16 @@ final class AppState {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
         UserDefaults.standard.set(false, forKey: "NSShowAppCentricOpenPanelInsteadOfUntitledFile")
+        // Ask before closing an edited session (see AskBeforeClosing), as
+        // soon as there's a session document to find SwiftUI's class from.
+        NotificationCenter.default.addObserver(forName: NSWindow.didUpdateNotification, object: nil, queue: .main) { n in
+            let window = n.object as? NSWindow
+            MainActor.assumeIsolated {
+                if let window, let doc = NSDocumentController.shared.document(for: window) {
+                    AskBeforeClosing.install(for: doc)
+                }
+            }
+        }
     }
 
     func applicationShouldOpenUntitledFile(_ sender: NSApplication) -> Bool { false }

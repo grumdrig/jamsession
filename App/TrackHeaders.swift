@@ -1,9 +1,10 @@
 import JamSessionCore
 import SwiftUI
 
-/// The track headers to the left of the timeline: instrument, name, mute,
-/// solo, level and a meter. They scroll up and down with the tracks but not
-/// sideways. In song view, mute and level are the selected song's.
+/// The headers to the left of the timeline: the master (beside the song lane),
+/// then each track: instrument, name, mute, solo, level and a meter. They
+/// scroll up and down with the tracks but not sideways. In song view, mute
+/// and level are the selected song's. Drag a track's header to reorder.
 struct TrackHeaders: View {
     @ObservedObject var controller: SessionController
     @ObservedObject var document: SessionDocument
@@ -11,19 +12,47 @@ struct TrackHeaders: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Color.clear.frame(height: TimelineNSView.rulerHeight + TimelineNSView.songHeight)
-            ForEach(document.session.tracks.indices, id: \.self) { i in
-                TrackHeader(controller: controller, track: document.session.tracks[i], index: i,
-                            mix: controller.mix(track: i))
+            MasterHeader(controller: controller)
+                .frame(height: TimelineNSView.songHeight)
+            ForEach(Array(document.session.tracks.enumerated()), id: \.element.id) { i, track in
+                TrackHeader(controller: controller, track: track, index: i, mix: controller.mix(track: i))
                     .frame(height: TimelineNSView.trackHeight)
             }
             Spacer(minLength: 0)
+            Color(nsColor: .windowBackgroundColor)   // beside the time ruler
+                .frame(height: TimelineNSView.rulerHeight)
+                .overlay(alignment: .top) { Divider() }
         }
+        .frame(width: Self.width, height: max(controller.timelineHeight,
+                                              TimelineNSView.contentHeight(tracks: document.session.tracks.count)))
         .offset(y: -controller.scrollY)
-        .frame(width: Self.width, alignment: .top)
         .frame(maxHeight: .infinity, alignment: .top)
         .clipped()
         .background(Color(nsColor: .windowBackgroundColor))
+        .overlay(alignment: .trailing) { Divider() }
+    }
+}
+
+/// The master: select it for the master settings; its meter is the whole mix.
+struct MasterHeader: View {
+    @ObservedObject var controller: SessionController
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Image(systemName: "slider.vertical.3").frame(width: 20)
+                Text("Master").font(.callout.weight(.semibold))
+                Spacer()
+            }
+            MeterBar(controller: controller, track: nil)
+        }
+        .padding(.horizontal, 8)
+        .frame(maxHeight: .infinity)
+        .background(controller.masterSelected ? Color.accentColor.opacity(0.16) : Color.clear)
+        .overlay(alignment: .bottom) { Divider() }
+        .contentShape(Rectangle())
+        .onTapGesture { controller.selectTrack(SessionController.masterID) }
+        .help("The master: the shared ambience and reverb, and the level of the whole mix")
     }
 }
 
@@ -32,6 +61,8 @@ struct TrackHeader: View {
     let track: Session.Track
     let index: Int
     let mix: TrackMix
+    @State private var dragging = false        // the level slider
+    @State private var dropTarget = false
 
     var selected: Bool { controller.selectedTrackID == track.id }
 
@@ -44,16 +75,13 @@ struct TrackHeader: View {
                             controller.modify("Change Instrument") { $0.tracks[index].instrument = inst }
                         }
                     }
-                    Divider()
-                    Button("Guess from the Name") {
-                        controller.modify("Change Instrument") { $0.tracks[index].instrument = nil }
-                    }
                 } label: {
                     InstrumentIcon(instrument: track.shownInstrument)
                 }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                 .help("The instrument (click to change)")
-                TrackNameField(name: track.name) { controller.renameTrack(index, to: $0) }
+                EditableName(name: track.name, font: .callout.weight(.medium),
+                             help: "Double-click to rename") { controller.renameTrack(index, to: $0) }
             }
             HStack(spacing: 4) {
                 Toggle("M", isOn: Binding(get: { mix.mute }, set: { controller.setMute(track: index, $0) }))
@@ -65,16 +93,25 @@ struct TrackHeader: View {
                     .help("Solo (while listening; not saved)")
                 Slider(value: Binding(get: { mix.gainDB }, set: { controller.setValue(track: index, \.gainDB, $0) }),
                        in: -36...12) { editing in
+                    dragging = editing
                     if editing { controller.beginContinuousEdit() }
                     else { controller.endContinuousEdit("Change \(track.name) Level") }
                 }
                 .controlSize(.mini)
-                .help(controller.songView ? "Level in this song" : "Level")
-                Text(String(format: "%+.1f", mix.gainDB))
-                    .font(.caption2.monospacedDigit())
-                    .foregroundStyle(controller.overrides(track: index, \.gainDB) ? Color.accentColor : .secondary)
-                    .frame(width: 32, alignment: .trailing)
-                    .onTapGesture(count: 2) { controller.resetValue(track: index, \.gainDB) }
+                .tint(controller.overrides(track: index, \.gainDB) ? .orange : nil)
+                .help((controller.songView ? "Level in this song: " : "Level: ")
+                      + String(format: "%+.1f dB", mix.gainDB)
+                      + (controller.overrides(track: index, \.gainDB) ? " (differs from the session's; orange)" : ""))
+                .overlay(alignment: .topTrailing) {
+                    if dragging {
+                        Text(String(format: "%+.1f dB", mix.gainDB))
+                            .font(.caption2.monospacedDigit().weight(.medium))
+                            .padding(.horizontal, 5).padding(.vertical, 1)
+                            .background(.regularMaterial, in: Capsule())
+                            .offset(y: -16)
+                            .fixedSize()
+                    }
+                }
             }
             MeterBar(controller: controller, track: index)
         }
@@ -83,29 +120,75 @@ struct TrackHeader: View {
         .frame(maxHeight: .infinity)
         .background(selected ? Color.accentColor.opacity(0.16) : Color.clear)
         .overlay(alignment: .bottom) { Divider() }
-        .overlay(alignment: .trailing) { Divider() }
+        .overlay(alignment: dropEdge) {
+            if dropTarget { Rectangle().fill(Color.accentColor).frame(height: 3) }
+        }
         .contentShape(Rectangle())
-        .onTapGesture { controller.selectTrack(track.id) }
+        .simultaneousGesture(TapGesture().onEnded { controller.selectTrack(track.id) })
         .opacity(mix.mute ? 0.6 : 1)
+        .onDrag {
+            controller.draggingTrackID = track.id
+            return NSItemProvider(object: track.id as NSString)
+        }
+        .onDrop(of: [.plainText], isTargeted: $dropTarget) { _ in
+            guard let id = controller.draggingTrackID, id != track.id,
+                  let from = controller.session.tracks.firstIndex(where: { $0.id == id }) else { return false }
+            controller.moveTrack(id, to: from < index ? index + 1 : index)   // takes this track's place
+            controller.draggingTrackID = nil
+            return true
+        }
+    }
+
+    /// Where the dragged track will go: below this one if it comes from above.
+    var dropEdge: Alignment {
+        guard let id = controller.draggingTrackID,
+              let from = controller.session.tracks.firstIndex(where: { $0.id == id }) else { return .top }
+        return from < index ? .bottom : .top
     }
 }
 
-/// A track's name, edited in place; committed on Return or clicking away.
-struct TrackNameField: View {
+/// A name that's edited in place after a double-click; Return or clicking
+/// away commits it, Escape cancels.
+struct EditableName: View {
     let name: String
+    var font: Font = .body
+    var italic = false
+    var color: Color = .primary
+    var help = "Double-click to rename"
     let commit: (String) -> Void
+    @State private var editing = false
     @State private var draft = ""
     @FocusState private var focused: Bool
 
     var body: some View {
-        TextField("Name", text: $draft)
-            .textFieldStyle(.plain)
-            .font(.callout.weight(.medium))
-            .lineLimit(1)
-            .focused($focused)
-            .onAppear { draft = name }
-            .onChange(of: name) { if !focused { draft = name } }
-            .onChange(of: focused) { if !focused && draft != name { commit(draft) } }
-            .onSubmit { if draft != name { commit(draft) } }
+        Group {
+            if editing {
+                TextField("Name", text: $draft)
+                    .textFieldStyle(.plain)
+                    .focused($focused)
+                    .onSubmit { finish(save: true) }
+                    .onExitCommand { finish(save: false) }
+                    .onChange(of: focused) { if !focused { finish(save: true) } }
+                    .onAppear { draft = name; focused = true }
+            } else {
+                Text(name)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                    .simultaneousGesture(TapGesture(count: 2).onEnded { editing = true })
+                    .help(help)
+            }
+        }
+        .font(font)
+        .italic(italic)
+        .foregroundStyle(color)
+    }
+
+    private func finish(save: Bool) {
+        guard editing else { return }
+        editing = false
+        let new = draft.trimmingCharacters(in: .whitespaces)
+        if save && !new.isEmpty && new != name { commit(new) }
     }
 }

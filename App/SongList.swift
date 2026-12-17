@@ -11,12 +11,9 @@ struct SongList: View {
         List(selection: Binding(get: { controller.selectedSongID },
                                 set: { controller.select($0, seek: true) })) {
             ForEach(document.session.songs) { song in
-                SongRow(controller: controller, song: song, number: controller.exportNumber(song.id))
+                SongRow(controller: controller, song: song, number: controller.songNumber(song.id))
                     .tag(song.id)
             }
-        }
-        .contextMenu(forSelectionType: String.self, menu: { _ in }) { ids in
-            if let id = ids.first { controller.openSongView(id) }   // double-click: song view
         }
         .overlay {
             if document.session.songs.isEmpty {
@@ -35,9 +32,11 @@ struct SongRow: View {
     var body: some View {
         HStack(spacing: 6) {
             Text(number.map(String.init) ?? "–")
-                .font(.callout.monospacedDigit()).foregroundStyle(.secondary).frame(width: 22, alignment: .trailing)
-            SongNameField(name: song.name, guessed: song.nameGuessed) { controller.rename(song.id, to: $0) }
-                .help("\(song.name)  \(clock(song.start))–\(clock(song.end))  (\(clock(song.length)))")
+                .font(.callout.monospacedDigit()).foregroundStyle(song.share ? .secondary : .tertiary)
+                .frame(width: 22, alignment: .trailing)
+            EditableName(name: song.name, italic: song.nameGuessed, color: song.nameGuessed ? .orange : .primary,
+                         help: "\(song.name)  \(clock(song.start))–\(clock(song.end))  (\(clock(song.length)))\n"
+                             + "Double-click to rename") { controller.rename(song.id, to: $0) }
             if song.nameGuessed {
                 Button { controller.confirmName(song.id) } label: { Image(systemName: "checkmark.circle") }
                     .buttonStyle(.borderless).foregroundStyle(.orange)
@@ -60,28 +59,5 @@ struct SongRow: View {
             Divider()
             Button("Delete") { controller.select(song.id); controller.deleteSelected() }
         }
-    }
-}
-
-/// Edits a name, committing it on Return or when you click away.
-struct SongNameField: View {
-    let name: String
-    let guessed: Bool
-    let commit: (String) -> Void
-    @State private var draft = ""
-    @FocusState private var focused: Bool
-
-    var body: some View {
-        TextField("Name", text: $draft)
-            .textFieldStyle(.plain)
-            .italic(guessed)
-            .lineLimit(1)
-            .truncationMode(.tail)
-            .foregroundStyle(guessed ? .orange : .primary)
-            .focused($focused)
-            .onAppear { draft = name }
-            .onChange(of: name) { if !focused { draft = name } }
-            .onChange(of: focused) { if !focused && draft != name { commit(draft) } }
-            .onSubmit { if draft != name { commit(draft) } }
     }
 }

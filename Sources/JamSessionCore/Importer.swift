@@ -71,7 +71,9 @@ public enum Importer {
                 guard let rel = copies[URL(filePath: t.file).resolvingSymlinksInPath().path] else { return nil }
                 return Session.Clip(file: rel, position: t.partStart)
             }
-            session.tracks.append(Session.Track(name: pieces.first?.name ?? "Track \(ch + 1)", channel: ch, clips: clips))
+            var track = Session.Track(name: pieces.first?.name ?? "Track \(ch + 1)", channel: ch, clips: clips)
+            track.instrument = Session.Instrument.guess(track.name)   // kept if the track's renamed
+            session.tracks.append(track)
         }
         session.songs = a.songs.map { s in
             var song = Session.Song(name: s.name, start: s.start, end: s.end)

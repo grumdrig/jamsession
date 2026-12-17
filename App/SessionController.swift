@@ -25,8 +25,14 @@ final class SessionController: ObservableObject {
     @Published var soloed: Set<String> = [] { didSet { applyMix() } }
     @Published private(set) var suggesting = false
 
-    /// Waveforms, per track, per clip (nil until loaded).
-    private(set) var peaks: [[Peaks?]] = []
+    /// Waveforms, per track id, per clip (nil until loaded).
+    private(set) var peaks: [String: [Peaks?]] = [:]
+    /// The track ids in the order the player was built with (tracks can be
+    /// reordered since; the player's tracks stay put, found by id).
+    private var playerTrackIDs: [String] = []
+    /// Selecting the master (in the track headers) shows its settings.
+    static let masterID = "master"
+    @Published private(set) var timelineHeight: CGFloat = 0
     private(set) var duration: Double = 0
     weak var timeline: TimelineNSView?
     weak var window: NSWindow? { didSet { installKeyMonitor(); snapshotForTesting() } }
@@ -60,6 +66,7 @@ final class SessionController: ObservableObject {
         do {
             let rec = try SessionPackage.recording(session, in: packageURL)
             duration = rec.duration
+            playerTrackIDs = session.tracks.map(\.id)
             player = try Player(recording: rec)
             applyMix()
         } catch {
@@ -70,15 +77,16 @@ final class SessionController: ObservableObject {
 
     private func loadPeaks() {
         guard let packageURL else { return }
-        peaks = session.tracks.map { Array(repeating: nil, count: $0.clips.count) }
-        for (i, t) in session.tracks.enumerated() {
+        for t in session.tracks { peaks[t.id] = Array(repeating: nil, count: t.clips.count) }
+        for t in session.tracks {
+            let id = t.id
             for (j, c) in t.clips.enumerated() {
                 let url = packageURL.appending(path: c.file)
                 Task.detached(priority: .userInitiated) {
                     let p = try? Peaks.load(url)
                     await MainActor.run { [weak self] in
-                        guard let self, i < self.peaks.count, j < self.peaks[i].count else { return }
-                        self.peaks[i][j] = p
+                        guard let self, let n = self.peaks[id]?.count, j < n else { return }
+                        self.peaks[id]?[j] = p
                         self.timeline?.needsDisplay = true
                     }
                 }
@@ -95,11 +103,15 @@ final class SessionController: ObservableObject {
 
     /// Brings playback up to date with the mix, the songs' levels and trims, and solos.
     private func applyMix() {
-        var mixes = session.tracks.map(\.mix)
+        // The session with its tracks in the player's order.
+        var s = session
+        s.tracks = playerTrackIDs.compactMap { id in session.tracks.first { $0.id == id } }
+        guard s.tracks.count == playerTrackIDs.count else { return }
+        var mixes = s.tracks.map(\.mix)
         if !soloed.isEmpty {
-            for (i, t) in session.tracks.enumerated() where !soloed.contains(t.id) { mixes[i].mute = true }
+            for (i, t) in s.tracks.enumerated() where !soloed.contains(t.id) { mixes[i].mute = true }
         }
-        player?.setMix(mixes, master: session.master, plan: session.mixPlan(duration: duration),
+        player?.setMix(mixes, master: s.master, plan: s.mixPlan(duration: duration),
                        rescheduleNow: continuousStart == nil)
     }
 
@@ -279,17 +291,42 @@ final class SessionController: ObservableObject {
     }
 
     func setScrollY(_ y: CGFloat) { if y != scrollY { scrollY = y } }
+    func setTimelineHeight(_ h: CGFloat) { if h != timelineHeight { timelineHeight = h } }
 
-    func meterLevel(_ track: Int) -> Float {
-        guard let p = player, track < p.meters.levels.count else { return 0 }
-        return mix(track: track).mute ? 0 : p.meters.levels[track]
+    /// A track's latest peak level while playing (nil track: the master).
+    func meterLevel(_ track: Int?) -> Float {
+        guard let p = player else { return 0 }
+        let levels = p.meters.levels
+        guard let track else { return levels.last ?? 0 }
+        guard session.tracks.indices.contains(track),
+              let k = playerTrackIDs.firstIndex(of: session.tracks[track].id), k < levels.count - 1 else { return 0 }
+        return mix(track: track).mute ? 0 : levels[k]
     }
 
+    /// Renames a track. Its instrument, if it was guessed from the old name, stays.
     func renameTrack(_ i: Int, to name: String) {
         let name = name.trimmingCharacters(in: .whitespaces)
         guard !name.isEmpty, session.tracks.indices.contains(i), session.tracks[i].name != name else { return }
-        modify("Rename Track") { $0.tracks[i].name = name }
+        modify("Rename Track") { s in
+            s.tracks[i].instrument = s.tracks[i].shownInstrument
+            s.tracks[i].name = name
+        }
     }
+
+    /// Moves a track to a new place among the tracks (before the track now at `index`).
+    func moveTrack(_ id: String, to index: Int) {
+        guard let from = session.tracks.firstIndex(where: { $0.id == id }) else { return }
+        let to = index > from ? index - 1 : index
+        guard to != from, session.tracks.indices.contains(to) || to == session.tracks.count else { return }
+        modify("Move Track") { s in
+            let t = s.tracks.remove(at: from)
+            s.tracks.insert(t, at: min(to, s.tracks.count))
+        }
+    }
+
+    var masterSelected: Bool { selectedTrackID == Self.masterID }
+    /// The track whose header is being dragged to a new place.
+    var draggingTrackID: String?
 
     // MARK: - Mix (the session's in session view; the song's in song view)
 
@@ -380,15 +417,9 @@ final class SessionController: ObservableObject {
         }
     }
 
-    /// The song's number in the export (songs not shared aren't numbered).
-    func exportNumber(_ id: String) -> Int? {
-        var n = 0
-        for s in session.songs where s.share {
-            n += 1
-            if s.id == id { return n }
-        }
-        return nil
-    }
+    /// The song's number: its place in the session, shared or not (so it
+    /// keeps its number if it's shared later).
+    func songNumber(_ id: String) -> Int? { session.songIndex(id).map { $0 + 1 } }
 
     /// For testing: launch with `-testSnapshot <file.png>` to have the window
     /// draw itself into a PNG a few seconds after it opens (works even while
@@ -406,6 +437,24 @@ final class SessionController: ObservableObject {
             }
             try? rep.representation(using: .png, properties: [:])?.write(to: URL(filePath: path))
             let edited = window?.isDocumentEdited ?? false
+            // -testClose YES: make an edit, try to close, and note whether it asks.
+            if UserDefaults.standard.bool(forKey: "testClose"), let window {
+                modify("Test Edit") { $0.notes = "test edit" }
+                try? await Task.sleep(for: .milliseconds(300))
+                let level = undoManager?.groupingLevel ?? -1
+                if let e = NSEvent.otherEvent(with: .applicationDefined, location: .zero, modifierFlags: [], timestamp: 0,
+                                              windowNumber: 0, context: nil, subtype: 0, data1: 0, data2: 0) {
+                    NSApp.postEvent(e, atStart: false)
+                }
+                try? await Task.sleep(for: .milliseconds(300))
+                let doc = NSDocumentController.shared.document(for: window)
+                try? "grouping level before the event \(level), doc \(doc != nil), same undo manager \(doc?.undoManager === undoManager), doc edited \(doc?.isDocumentEdited ?? false), window edited \(window.isDocumentEdited), doc undo \(doc?.undoManager?.undoActionName ?? "-")\n"
+                    .write(to: URL(filePath: path + ".undo.txt"), atomically: true, encoding: .utf8)
+                window.performClose(nil)
+                try? await Task.sleep(for: .seconds(1))
+                try? "asked to save: \(window.attachedSheet != nil), autosaves in place: \(NSDocumentController.shared.documents.map { type(of: $0).autosavesInPlace })\n"
+                    .write(to: URL(filePath: path + ".close.txt"), atomically: true, encoding: .utf8)
+            }
             try? "edited \(edited), undo: \(undoManager?.undoActionName ?? "-")\n"
                 .write(to: URL(filePath: path + ".txt"), atomically: true, encoding: .utf8)
         }
