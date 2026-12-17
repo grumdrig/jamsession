@@ -31,7 +31,7 @@ struct DocumentWindow: View {
                 .frame(minHeight: 200)
                 if controller.showMixer {
                     Divider()
-                    MixPanel(controller: controller, document: document)
+                    EditingArea(controller: controller, document: document)
                         .frame(height: 250)
                 }
             }
@@ -105,7 +105,7 @@ struct TransportBar: View {
             Spacer()
             Text(controller.status).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             Toggle(isOn: $controller.showMixer) { Image(systemName: "slider.vertical.3") }
-                .toggleStyle(.button).help("Show the effects (⌥⌘M)")
+                .toggleStyle(.button).help("Show the editing area (⌥⌘M)")
         }
         .buttonStyle(.borderless)
         .padding(.horizontal, 10)

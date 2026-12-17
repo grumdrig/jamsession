@@ -16,7 +16,7 @@ final class SessionController: ObservableObject {
     @Published var selectedSongID: String?
     @Published var showPublish = false
     @Published var showAlbumInfo = false
-    @Published var showMixer = true         // the effects panel, in session view
+    @Published var showMixer = true         // the editing area, below the timeline
     /// The timeline's vertical scroll, for the track headers to follow.
     @Published private(set) var scrollY: CGFloat = 0
     @Published var follow = true            // keep the playhead in view while playing
@@ -51,7 +51,6 @@ final class SessionController: ObservableObject {
     init(document: SessionDocument, packageURL: URL?) {
         self.document = document
         self.packageURL = packageURL
-        selectedTrackID = document.session.tracks.first?.id
         document.$session
             .receive(on: DispatchQueue.main)   // (RunLoop.main waits until a drag ends)
             .sink { [weak self] _ in self?.sessionChanged() }
@@ -275,7 +274,6 @@ final class SessionController: ObservableObject {
     func zoomToSong(_ id: String? = nil) {
         if let id { select(id, seek: true) }
         guard let s = selectedSong else { status = "Select a song first."; return }
-        if selectedTrackID == nil { selectedTrackID = session.tracks.first?.id }
         timeline?.focus(s.start, s.end)
     }
 
@@ -286,6 +284,10 @@ final class SessionController: ObservableObject {
         selectedTrackID = id
         timeline?.needsDisplay = true
     }
+
+    /// Clicking a track's (or the master's) header: selects it, or deselects
+    /// it if it's already selected.
+    func toggleTrack(_ id: String) { selectTrack(selectedTrackID == id ? nil : id) }
 
     func toggleSolo(_ id: String) {
         if soloed.contains(id) { soloed.remove(id) } else { soloed.insert(id) }

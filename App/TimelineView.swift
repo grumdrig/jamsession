@@ -22,7 +22,9 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
         case none
         case scrub(Double)
         case edge(id: String, isStart: Bool)
-        case create(from: Double, to: Double)
+        /// Dragging the song lane scrolls the view; a click without moving
+        /// selects (or deselects) on mouse up. `song` is the title clicked, if any.
+        case pan(startX: CGFloat, startScroll: CGFloat, song: String?, moved: Bool)
         case trim(song: String, track: String, isStart: Bool)
     }
     private var drag = Drag.none
@@ -34,7 +36,11 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
     var songTop: CGFloat { 0 }
     var tracksTop: CGFloat { Self.songHeight }
     var rulerTop: CGFloat { bounds.height - Self.rulerHeight }
-    static func contentHeight(tracks: Int) -> CGFloat { songHeight + CGFloat(tracks) * trackHeight + rulerHeight }
+    /// The master's header fills the space below the tracks, at least this tall.
+    static let masterMinHeight: CGFloat = 56
+    static func contentHeight(tracks: Int) -> CGFloat {
+        songHeight + CGFloat(tracks) * trackHeight + masterMinHeight + rulerHeight
+    }
     var trackCount: Int { controller?.session.tracks.count ?? 0 }
     var duration: Double { controller?.duration ?? 0 }
 
@@ -357,6 +363,13 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
         return NSRect(x: r.minX + 2, y: r.minY, width: min(r.width - 4, size.width + 8), height: r.height)
     }
 
+    /// Whether the song is wide enough in the view that its name and play
+    /// button leave room to spare, so double-clicking the name renames it
+    /// rather than zooming.
+    private func nameFits(_ s: Session.Song) -> Bool {
+        songRect(s).width - (songTitle(s).size().width + 6 + 6 + 18 + 4) >= 40
+    }
+
     // MARK: renaming a song in place
 
     private var nameEditor: NSTextField?
@@ -444,11 +457,6 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
             }
             NSGraphicsContext.restoreGraphicsState()
         }
-        if case .create(let a, let b) = drag {
-            let r = NSRect(x: x(min(a, b)), y: songTop + 3, width: abs(x(b) - x(a)), height: Self.songHeight - 6)
-            NSColor.controlAccentColor.withAlphaComponent(0.3).setFill()
-            NSBezierPath(roundedRect: r, xRadius: 4, yRadius: 4).fill()
-        }
     }
 
     // MARK: mouse
@@ -517,21 +525,21 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
                     if playingSong == song.id { c.togglePlay() }   // stop
                     else { c.select(song.id); c.playSong(song.id) }
                     setNeedsDisplay(NSRect(x: 0, y: songTop, width: bounds.width, height: Self.songHeight))
-                } else if event.clickCount == 2 && c.selectedSongID == song.id && nameRect(song).contains(p) {
+                    drag = .none
+                } else if event.clickCount == 2 && c.selectedSongID == song.id
+                            && nameRect(song).contains(p) && nameFits(song) {
                     beginRename(song.id)             // double-click the selected song's name to rename
+                    drag = .none
                 } else if event.clickCount == 2 {
                     c.toggleZoom(song.id)            // double-click the title: zoom to the song and back
-                } else if c.selectedSongID == song.id {
-                    let work = DispatchWorkItem { [weak c] in MainActor.assumeIsolated { c?.deselect() } }
-                    pendingDeselect = work
-                    DispatchQueue.main.asyncAfter(deadline: .now() + NSEvent.doubleClickInterval, execute: work)
+                    drag = .none
                 } else {
-                    c.select(song.id)
+                    drag = .pan(startX: event.locationInWindow.x, startScroll: visibleRect.minX,
+                                song: song.id, moved: false)
                 }
-                drag = .none
             } else {
-                c.select(nil)
-                drag = .create(from: t, to: t)
+                drag = .pan(startX: event.locationInWindow.x, startScroll: visibleRect.minX,
+                            song: nil, moved: false)
             }
         } else if c.songSelected {
             // The song stays selected (playing elsewhere doesn't change it); clicking a lane picks its track.
@@ -551,13 +559,23 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
 
     override func mouseDragged(with event: NSEvent) {
         guard let c = controller else { return }
+        if case .pan(let startX, let startScroll, let song, var moved) = drag {
+            let dx = event.locationInWindow.x - startX
+            if abs(dx) > 3 { moved = true }
+            if moved {
+                let vis = visibleRect
+                scroll(CGPoint(x: max(0, min(bounds.width - vis.width, startScroll - dx)), y: vis.minY))
+            }
+            drag = .pan(startX: startX, startScroll: startScroll, song: song, moved: moved)
+            return
+        }
         autoscroll(with: event)
         let p = convert(event.locationInWindow, from: nil)
         let t = max(0, min(duration, time(p.x)))
         switch drag {
         case .none: return
         case .scrub: drag = .scrub(t)
-        case .create(let a, _): drag = .create(from: a, to: t)
+        case .pan: return
         case .trim(let song, let track, let isStart):
             c.update { $0.setTrim(song: song, track: track, isStart: isStart, to: t) }
         case .edge(let id, let isStart):
@@ -577,11 +595,18 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
         case .trim(_, let track, let isStart):
             let name = c.session.tracks.first { $0.id == track }?.name ?? "Track"
             c.endContinuousEdit(isStart ? "Trim \(name) Start" : "Trim \(name) End")
-        case .create(let a, let b):
-            if abs(b - a) >= Session.minSongLength {
-                var id: String?
-                c.modify("Add Song") { id = $0.addSong(start: a, end: b, duration: duration) }
-                c.select(id)
+        case .pan(_, _, let song, let moved):
+            guard !moved else { break }
+            if let song, c.selectedSongID != song {
+                c.select(song)
+            } else if song != nil {
+                // Clicking the selected song's title deselects it, unless a
+                // second click makes it a double-click.
+                let work = DispatchWorkItem { [weak c] in MainActor.assumeIsolated { c?.deselect() } }
+                pendingDeselect = work
+                DispatchQueue.main.asyncAfter(deadline: .now() + NSEvent.doubleClickInterval, execute: work)
+            } else {
+                c.select(nil)
             }
         }
         drag = .none

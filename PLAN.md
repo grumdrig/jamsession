@@ -177,7 +177,7 @@ Code map
   timeline + floating track labels), `SongList`, `MixerPanel`,
   `DocumentWindow` (layout, transport bar), `TrackHeaders` (instrument,
   name, mute, solo, level, meter per track, left of the timeline),
-  `MixPanel` (the selected track's effects; the master in session view),
+  `EditingArea` (below the timeline: track, song, session or master settings, by selection),
   `Controls` (sliders, light toggles, instrument icons, meters),
   `ImportView` (dialog + model), `AlbumInfo` (album fields, loudness
   setting, File > Album Info… sheet), `PublishView`.
@@ -410,7 +410,7 @@ Phase 2 results (2026-12-16)
 - **Session window**: song list (rename, confirm guessed names, share and
   fingerprint switches, numbered as they'll be exported), transport, and a
   timeline (AppKit view) with ruler, song lane and waveforms for each track.
-  Drag song edges, drag in empty space to add a song, split at the playhead,
+  Drag song edges, add a song at the playhead, split at the playhead,
   merge with the next, delete; every edit is undoable. The mixer from the
   prototype is a panel that can be shown (⌥⌘M).
 - **Waveforms**: peak levels per 1/100 s, computed in 5 s for a 2-hour,
@@ -677,3 +677,34 @@ Phase 7 results (2026-12-17)
 - Unit tests for NPZ, names, detection, chroma/DTW, the library, R16
   project files and names, and settings merging (AnalysisTests.swift).
 
+
+Round 6: the editing area (2026-12-17)
+--------------------------------------
+
+- The panel below the timeline is the **editing area** (`EditingArea.swift`,
+  was MixPanel; View > Show/Hide Editing Area, ⌥⌘M). It shows:
+  - a track and a song: that track's settings in the song (overrides, ▲
+    the session's value, ↺), its trims, and Reset Track in Song;
+  - a track only: its settings for the whole session;
+  - a song only: the song: name (editable; Confirm for a guess), number,
+    times, Share and Fingerprint switches, Suggest Levels, Identify Song,
+    Reset Song, and where/when it was published (Show in Finder);
+  - neither: the session: the album form (date, title, folder, disc,
+    notes), loudness, a summary (band, songs, tracks, length) and the band
+    default mix;
+  - the master: rooms and master level.
+- Tracks start unselected, and clicking a selected track's (or the
+  master's) header deselects it (`toggleTrack`). A selected header has a
+  stronger accent wash and an accent bar at its leading edge.
+- **Master moved below the tracks**, filling the space down to the ruler
+  (at least `masterMinHeight`, 56 pt, which `contentHeight` includes). The
+  corner beside the song lane says "Songs", or the selected song's name;
+  clicking it deselects the song.
+- **Dragging the song lane scrolls the view** (titles too); clicks act on
+  mouse up only if the mouse didn't move: select a song, deselect on a gap,
+  and the deferred deselect on the selected title. Dragging no longer adds
+  songs (the Add button and Song > Add do).
+- Double-clicking the selected song's name renames it only when the title
+  has 40 pt to spare beyond its name and play button; otherwise it zooms.
+- Checked by snapshots of all five states. Not verified by hand: the lane
+  drag, click-vs-drag on titles, the rename-width rule.

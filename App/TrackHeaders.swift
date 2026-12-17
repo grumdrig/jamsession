@@ -1,10 +1,11 @@
 import JamSessionCore
 import SwiftUI
 
-/// The headers to the left of the timeline: the master (beside the song lane),
-/// then each track: instrument, name, mute, solo, level and a meter. They
-/// scroll up and down with the tracks but not sideways. In song view, mute
-/// and level are the selected song's. Drag a track's header to reorder.
+/// The headers to the left of the timeline: each track (instrument, name,
+/// mute, solo, level and a meter), then the master, filling the space below
+/// them. They scroll up and down with the tracks but not sideways. With a
+/// song selected, mute and level are that song's. Drag a track's header to
+/// reorder it; click a selected header to deselect it.
 struct TrackHeaders: View {
     @ObservedObject var controller: SessionController
     @ObservedObject var document: SessionDocument
@@ -12,13 +13,14 @@ struct TrackHeaders: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            MasterHeader(controller: controller)
+            SongLaneHeader(controller: controller)
                 .frame(height: TimelineNSView.songHeight)
             ForEach(Array(document.session.tracks.enumerated()), id: \.element.id) { i, track in
                 TrackHeader(controller: controller, track: track, index: i, mix: controller.mix(track: i))
                     .frame(height: TimelineNSView.trackHeight)
             }
-            Spacer(minLength: 0)
+            MasterHeader(controller: controller)
+                .frame(minHeight: TimelineNSView.masterMinHeight, maxHeight: .infinity)
             Color(nsColor: .windowBackgroundColor)   // beside the time ruler
                 .frame(height: TimelineNSView.rulerHeight)
                 .overlay(alignment: .top) { Divider() }
@@ -33,7 +35,43 @@ struct TrackHeaders: View {
     }
 }
 
-/// The master: select it for the master settings; its meter is the whole mix.
+/// Beside the song lane: what the lane is, and which song is selected.
+struct SongLaneHeader: View {
+    @ObservedObject var controller: SessionController
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "music.note.list").frame(width: 20).foregroundStyle(.secondary)
+            Text(controller.selectedSong?.name ?? "Songs")
+                .font(.callout.weight(controller.songSelected ? .semibold : .regular))
+                .foregroundStyle(controller.songSelected ? .primary : .secondary)
+                .lineLimit(1).truncationMode(.tail)
+            Spacer()
+        }
+        .padding(.horizontal, 8)
+        .frame(maxHeight: .infinity)
+        .overlay(alignment: .bottom) { Divider() }
+        .contentShape(Rectangle())
+        .onTapGesture { controller.deselect() }
+        .help("The songs: click one's title bar to select it; drag the lane to scroll")
+    }
+}
+
+/// How a selected header stands out: a stronger accent wash and a bar at its
+/// leading edge.
+struct SelectedHeaderStyle: ViewModifier {
+    let selected: Bool
+    func body(content: Content) -> some View {
+        content
+            .background(selected ? Color.accentColor.opacity(0.30) : Color.clear)
+            .overlay(alignment: .leading) {
+                if selected { Rectangle().fill(Color.accentColor).frame(width: 4) }
+            }
+    }
+}
+
+/// The master, below the tracks: select it for the master settings; its
+/// meter is the whole mix.
 struct MasterHeader: View {
     @ObservedObject var controller: SessionController
 
@@ -45,13 +83,14 @@ struct MasterHeader: View {
                 Spacer()
             }
             MeterBar(controller: controller, track: nil)
+            Spacer(minLength: 0)
         }
         .padding(.horizontal, 8)
+        .padding(.top, 8)
         .frame(maxHeight: .infinity)
-        .background(controller.masterSelected ? Color.accentColor.opacity(0.16) : Color.clear)
-        .overlay(alignment: .bottom) { Divider() }
+        .modifier(SelectedHeaderStyle(selected: controller.masterSelected))
         .contentShape(Rectangle())
-        .onTapGesture { controller.selectTrack(SessionController.masterID) }
+        .onTapGesture { controller.toggleTrack(SessionController.masterID) }
         .help("The master: the shared ambience and reverb, and the level of the whole mix")
     }
 }
@@ -124,13 +163,13 @@ struct TrackHeader: View {
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
         .frame(maxHeight: .infinity)
-        .background(selected ? Color.accentColor.opacity(0.16) : Color.clear)
+        .modifier(SelectedHeaderStyle(selected: selected))
         .overlay(alignment: .bottom) { Divider() }
         .overlay(alignment: dropEdge) {
             if dropTarget { Rectangle().fill(Color.accentColor).frame(height: 3) }
         }
         .contentShape(Rectangle())
-        .simultaneousGesture(TapGesture().onEnded { controller.selectTrack(track.id) })
+        .simultaneousGesture(TapGesture().onEnded { controller.toggleTrack(track.id) })
         .opacity(mix.mute || !controller.hasAudio(track: index) ? 0.55 : 1)
         .onDrag {
             controller.draggingTrackID = track.id
