@@ -86,9 +86,8 @@ Next
    folder) once the user is happy with a session; see "Not verified yet".
    Possibly faster renders (one engine per lane for several songs, rather
    than one per song: each new engine re-indexes the FLACs).
-3. Phases 5 and 6 are done except **moving the library**: bands/ and
-   setups/ in `~/Music/Jam Session` are still symlinks into
-   `~/src/musicbiz`. Ask the user before moving live band data.
+3. Phases 5 and 6 are done (the library was copied out of musicbiz on
+   2026-12-17).
 4. Phase 7 (port Python; `balance` is already ported, as `Balance` in
    Swift, and loudness as `LUFS`).
 
@@ -134,9 +133,12 @@ Where things are
 - Repo: `~/src/jamsession`, public at github.com/grumdrig/jamsession
   (remote `origin`; remote `musicbiz` is the local musicbiz clone it came
   from). The musicbiz CLI isn't maintained here any more.
-- Library: `~/Music/Jam Session/` (or `$JAMSESSION_LIBRARY`). Its `bands`
-  and `setups` are **symlinks to `~/src/musicbiz/bands` and `setups`**, the
-  live band data (song libraries), until phase 6 moves them. Default
+- Library: `~/Music/Jam Session/` (or `$JAMSESSION_LIBRARY`): `bands/`
+  (band.yaml, song libraries, template.RPP, mix.json) and `setups/`.
+  **Copied** from `~/src/musicbiz/bands` and `setups` on 2026-12-17 (they
+  were symlinks before; 4.2 MB, 564 files, checked identical). The user chose
+  a copy over a move: the two will drift apart, and musicbiz's copy is left
+  as it was (with its own uncommitted changes from Dec 12). Default
   import destination: `~/Music/Jam Session/Sessions` (UserDefaults
   `importDestination`).
 - Test recording: `~/src/musicbiz/PROJ000` (R16 folder, 7 tracks, 2 h 14

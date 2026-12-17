@@ -16,4 +16,5 @@ Key rules (details in PLAN.md):
 - Commit and push freely; the repo is public (no secrets or private data).
 - To check the UI, capture only the app's own window, never the whole screen,
   and don't open or edit a session the user has open in their own copy of the app.
-- `~/Music/Jam Session/bands` is a symlink to musicbiz's live band data.
+- `~/Music/Jam Session/bands` and `setups` are the live band data (song
+  libraries, band mixes); copied from musicbiz, which keeps its own copy.
