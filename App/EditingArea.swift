@@ -70,6 +70,7 @@ struct EditingArea: View {
     func songView(_ si: Int) -> some View {
         let song = document.session.songs[si]
         return VStack(alignment: .leading, spacing: 8) {
+            songHeader(si)
             ScrollView(.horizontal) {
                 HStack(alignment: .top, spacing: 14) {
                     songInfoGroup(si)
@@ -141,38 +142,39 @@ struct EditingArea: View {
     }
 
     /// The song's name, number, times, and whether it's shared and fingerprinted.
+    /// "Song 13 [G Thing] 🔍 (3:45)": the number, the name in the song's
+    /// colour (double-click it, or Song > Rename ⌘R, to rename), Identify,
+    /// and the length.
+    func songHeader(_ si: Int) -> some View {
+        let song = document.session.songs[si]
+        return HStack(alignment: .center, spacing: 8) {
+            Text("Song \(controller.songNumber(song.id).map(String.init) ?? "")")
+                .font(.headline).foregroundStyle(.secondary)
+                .help("The song's number in the session (shared or not)")
+            EditableName(name: song.name, font: .headline, italic: song.nameGuessed,
+                         color: .black.opacity(0.85), help: "Double-click to rename (⌘R)", fill: false,
+                         editRequested: controller.renamingSongID == song.id,
+                         editEnded: { controller.renamingSongID = nil }) { controller.rename(song.id, to: $0) }
+                .padding(.horizontal, 8).padding(.vertical, 1)
+                .background(Capsule().fill(Color(nsColor: TimelineNSView.songColor(si, song))))
+                .fixedSize()
+            identifyButton(song)
+            if song.nameGuessed {
+                Button("Confirm") { controller.confirmName(song.id) }
+                    .controlSize(.small)
+                    .help("The name is a guess from the band's song library; confirm it's right (⌘K)")
+            }
+            Text("(\(clock(song.length)))").font(.headline.monospacedDigit()).foregroundStyle(.secondary)
+            Spacer()
+        }
+    }
+
     func songInfoGroup(_ si: Int) -> some View {
         let song = document.session.songs[si]
-        return GroupBox("Song") {
+        return GroupBox("Publishing") {
             Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 6) {
                 GridRow {
-                    Text(controller.songNumber(song.id).map(String.init) ?? "")
-                        .font(.title3.monospacedDigit().weight(.semibold))
-                        .gridColumnAlignment(.trailing)
-                        .help("The song's number in the session (shared or not)")
-                    HStack(spacing: 6) {
-                        SessionTextField(placeholder: "Name", value: song.name) { v in
-                            if let v { controller.rename(song.id, to: v) }
-                        }
-                        identifyButton(song)
-                        if song.nameGuessed {
-                            Button("Confirm") { controller.confirmName(song.id) }
-                                .help("The name is the song library's guess; confirm it's right")
-                        }
-                    }
-                }
-                if song.nameGuessed {
-                    GridRow {
-                        Text("")
-                        Text("A guess from the band's song library").font(.caption).foregroundStyle(.orange)
-                    }
-                }
-                GridRow {
-                    Text("Length:")
-                    Text(clock(song.length)).monospacedDigit().foregroundStyle(.secondary)
-                }
-                GridRow {
-                    Text("Fades:")
+                    Text("Fades:").gridColumnAlignment(.trailing)
                     HStack(spacing: 14) {
                         fadeSlider(si, out: false)
                         fadeSlider(si, out: true)
@@ -180,12 +182,12 @@ struct EditingArea: View {
                 }
                 GridRow {
                     Text("")
-                    Toggle("Share (export and publish)", isOn: Binding(
+                    Toggle("Include in album export", isOn: Binding(
                         get: { song.share }, set: { controller.setShare(song.id, $0) }))
                 }
                 GridRow {
                     Text("")
-                    Toggle("Fingerprint (add to the band's song library)", isOn: Binding(
+                    Toggle("Fingerprint for future song identification", isOn: Binding(
                         get: { song.fingerprint }, set: { controller.setFingerprint(song.id, $0) }))
                 }
             }

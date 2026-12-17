@@ -776,3 +776,13 @@ Round 6: the editing area (2026-12-17)
   on its title bar and in the editing area's name field (and the list,
   when shown); with a track selected too, the editing area's heading says
   "track in song". Deselect: Esc, clicking the title or the "Songs" corner.
+- Clicking a song's title selects it and moves the playhead to its start
+  (it no longer deselects); a click in the lanes outside the selected song
+  deselects it (as does a click in a gap of the song lane, or Esc).
+- Song titles are all dimmed (alpha 0.62) except the selected one.
+- **Song editing area header**: "Song 13 [name in its colour] 🔍 (3:42)";
+  double-click the name, or Song > Rename Song (⌘R, which works now: it
+  edits the header's name; the list's own Rename is `listRenamingID`).
+  The name field, number and length rows are gone; the box below is
+  "Publishing": fades, "Include in album export", "Fingerprint for future
+  song identification".

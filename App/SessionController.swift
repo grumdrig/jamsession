@@ -404,8 +404,10 @@ final class SessionController: ObservableObject {
               let p = peaks[session.tracks[ti].id], !p.contains(where: { $0 == nil }) else { return true }
         return session.peakLevel(song: si, track: ti, peaks: p) > 0.001
     }
-    /// The song whose name is being edited in the song list (from Rename).
+    /// The song whose name is being edited in the editing area (Song > Rename, ⌘R).
     @Published var renamingSongID: String?
+    /// The song whose name is being edited in the song list (its Rename).
+    @Published var listRenamingID: String?
     /// The track whose header is being dragged to a new place.
     var draggingTrackID: String?
 

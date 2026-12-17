@@ -12,7 +12,7 @@ struct SongList: View {
                                 set: { controller.select($0, seek: true) })) {
             ForEach(document.session.songs) { song in
                 SongRow(controller: controller, song: song, number: controller.songNumber(song.id),
-                        renaming: controller.renamingSongID == song.id)
+                        renaming: controller.listRenamingID == song.id)
                     .tag(song.id)
             }
         }
@@ -42,7 +42,7 @@ struct SongRow: View {
             EditableName(name: song.name, italic: song.nameGuessed, color: song.nameGuessed ? .orange : .primary,
                          help: "\(song.name)  \(clock(song.start))–\(clock(song.end))  (\(clock(song.length)))",
                          doubleClickEdits: false, editRequested: renaming,
-                         editEnded: { controller.renamingSongID = nil }) { controller.rename(song.id, to: $0) }
+                         editEnded: { controller.listRenamingID = nil }) { controller.rename(song.id, to: $0) }
             if song.nameGuessed {
                 Button { controller.confirmName(song.id) } label: { Image(systemName: "checkmark.circle") }
                     .buttonStyle(.borderless).foregroundStyle(.orange)
@@ -51,9 +51,9 @@ struct SongRow: View {
             Text(clock(song.length)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                 .fixedSize()
             LightToggle(symbol: "opticaldisc", isOn: song.share, color: .green,
-                        help: "Share: export and publish this song") { controller.setShare(song.id, !song.share) }
+                        help: "Include in album export") { controller.setShare(song.id, !song.share) }
             LightToggle(symbol: "touchid", isOn: song.fingerprint, color: .orange,
-                        help: "Fingerprint: add this song to the band's song library, for recognising it later") {
+                        help: "Fingerprint for future song identification") {
                 controller.setFingerprint(song.id, !song.fingerprint)
             }
         }
@@ -61,7 +61,7 @@ struct SongRow: View {
         .contextMenu {
             Button("Play") { controller.playSong(song.id) }
             Button("Zoom to Song") { controller.zoomToSong(song.id) }
-            Button("Rename") { controller.renamingSongID = song.id }
+            Button("Rename") { controller.listRenamingID = song.id }
             Button("Merge with Next") { controller.select(song.id); controller.mergeSelected() }
             Divider()
             Button("Delete") { controller.select(song.id); controller.deleteSelected() }

@@ -426,7 +426,7 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
             let r = songRect(s)
             let path = NSBezierPath(roundedRect: r, xRadius: 4, yRadius: 4)
             // With a song selected, the others fade back.
-            songColor(i, s).withAlphaComponent(selected == nil || s.id == selected ? 1 : 0.45).setFill()
+            songColor(i, s).withAlphaComponent(s.id == selected ? 1 : 0.62).setFill()
             path.fill()
             if s.id == selected {
                 NSColor.controlAccentColor.setStroke()
@@ -481,14 +481,8 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
         (edge(at: p) != nil || trimHandle(at: p) != nil ? NSCursor.resizeLeftRight : NSCursor.arrow).set()
     }
 
-    /// Clicking the selected song's title deselects it, unless it turns out to
-    /// be the first click of a double-click.
-    private var pendingDeselect: DispatchWorkItem?
-
     override func mouseDown(with event: NSEvent) {
         guard let c = controller else { return }
-        pendingDeselect?.cancel()
-        pendingDeselect = nil
         window?.makeFirstResponder(self)
         let p = convert(event.locationInWindow, from: nil)
         let t = max(0, min(duration, time(p.x)))
@@ -568,6 +562,8 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
             if !moved {   // a click: the playhead goes there, and the selection goes away
                 c.timeSelection = nil
                 c.seek(to: anchor)
+                // Outside the selected song, the song's deselected too.
+                if let s = c.selectedSong, anchor < s.start || anchor > s.end { c.deselect() }
             } else if let s = c.timeSelection, s.upperBound - s.lowerBound < 0.05 {
                 c.timeSelection = nil
             }
@@ -577,14 +573,11 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
             c.endContinuousEdit(isStart ? "Trim \(name) Start" : "Trim \(name) End")
         case .pan(_, _, let song, let moved):
             guard !moved else { break }
-            if let song, c.selectedSongID != song {
+            if let song, let i = c.session.songIndex(song) {
+                // Clicking a title selects the song and moves the playhead to its start.
                 c.select(song)
-            } else if song != nil {
-                // Clicking the selected song's title deselects it, unless a
-                // second click makes it a double-click.
-                let work = DispatchWorkItem { [weak c] in MainActor.assumeIsolated { c?.deselect() } }
-                pendingDeselect = work
-                DispatchQueue.main.asyncAfter(deadline: .now() + NSEvent.doubleClickInterval, execute: work)
+                c.timeSelection = nil
+                c.seek(to: c.session.songs[i].start)
             } else {
                 c.select(nil)
             }

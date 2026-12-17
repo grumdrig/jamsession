@@ -220,6 +220,8 @@ struct EditableName: View {
     var color: Color = .primary
     var help = "Double-click to rename"
     var doubleClickEdits = true
+    /// Whether the name takes the width it's offered (else just its own).
+    var fill = true
     /// Starts editing when it becomes true (e.g. from a Rename menu item).
     var editRequested = false
     var editEnded: () -> Void = {}
@@ -238,11 +240,12 @@ struct EditableName: View {
                     .onExitCommand { finish(save: false) }
                     .onChange(of: focused) { if !focused { finish(save: true) } }
                     .onAppear { draft = name; focused = true }
+                    .frame(minWidth: fill ? nil : 220)
             } else {
                 Text(name)
                     .lineLimit(1)
                     .truncationMode(.tail)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(maxWidth: fill ? .infinity : nil, alignment: .leading)
                     .contentShape(Rectangle())
                     .simultaneousGesture(TapGesture(count: 2).onEnded { if doubleClickEdits { editing = true } })
                     .help(help)

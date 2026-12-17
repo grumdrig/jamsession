@@ -73,7 +73,8 @@ struct SessionCommands: Commands {
                 guard let c = controller, let id = c.selectedSongID else { return }
                 c.renamingSongID = id
             }
-            .disabled(controller?.selectedSongID == nil)
+            .keyboardShortcut("r")
+            .disabled(controller?.selectedSongID == nil || controller?.selectedTrackID != nil)
             Button("Confirm Name") { controller?.selectedSongID.map { controller?.confirmName($0) } }
                 .keyboardShortcut("k")
             Button("Identify Song") { controller?.selectedSongID.map { controller?.identifySong($0) } }
@@ -85,11 +86,11 @@ struct SessionCommands: Commands {
             Button("Reset All Track Edits") { controller?.selectedSongID.map { controller?.resetTrackEdits($0) } }
                 .disabled(controller?.selectedSong?.tracks.isEmpty ?? true)
             Divider()
-            Button("Toggle Share") {
+            Button("Toggle Album Export") {
                 if let c = controller, let i = c.selectedIndex { c.setShare(c.session.songs[i].id, !c.session.songs[i].share) }
             }
             .keyboardShortcut("e", modifiers: [.command, .shift])
-            Button("Toggle Fingerprint") {
+            Button("Toggle Fingerprinting") {
                 if let c = controller, let i = c.selectedIndex {
                     c.setFingerprint(c.session.songs[i].id, !c.session.songs[i].fingerprint)
                 }
