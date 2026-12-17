@@ -63,8 +63,9 @@ struct SessionCommands: Commands {
                 .keyboardShortcut("t")
             Button("Merge with Next") { controller?.mergeSelected() }
                 .keyboardShortcut("j")
-            Button("Add Song at Playhead") { controller?.addSongAtPlayhead() }
+            Button("Add Song from Selection") { controller?.addSongFromSelection() }
                 .keyboardShortcut("a", modifiers: [.command, .shift])
+                .disabled(controller?.timeSelection == nil)
             Button("Delete Song") { controller?.deleteSelected() }
                 .disabled(controller?.selectedSongID == nil)
             Divider()
@@ -75,10 +76,14 @@ struct SessionCommands: Commands {
             .disabled(controller?.selectedSongID == nil)
             Button("Confirm Name") { controller?.selectedSongID.map { controller?.confirmName($0) } }
                 .keyboardShortcut("k")
+            Button("Identify Song") { controller?.selectedSongID.map { controller?.identifySong($0) } }
+                .disabled(controller?.selectedSongID == nil || controller?.identifying != nil)
             Button(controller?.selectedSongID == nil ? "Suggest Levels for Every Song" : "Suggest Levels for This Song") {
                 controller?.suggestLevels(song: controller?.selectedSongID)
             }
                 .disabled(controller == nil || controller?.suggesting == true)
+            Button("Reset All Track Edits") { controller?.selectedSongID.map { controller?.resetTrackEdits($0) } }
+                .disabled(controller?.selectedSong?.tracks.isEmpty ?? true)
             Divider()
             Button("Toggle Share") {
                 if let c = controller, let i = c.selectedIndex { c.setShare(c.session.songs[i].id, !c.session.songs[i].share) }
@@ -96,13 +101,14 @@ struct SessionCommands: Commands {
         }
         CommandMenu("Transport") {
             Button("Play / Pause (Space)") { controller?.togglePlay() }
+            Button(controller?.loop == true ? "Loop Off" : "Loop On") { controller?.loop.toggle() }
+                .keyboardShortcut("l")
             Button("Play Selected Song (Return)") { controller?.selectedSongID.map { controller?.playSong($0) } }
             Button("Go to Start") { controller?.goToStart() }
                 .keyboardShortcut(.home, modifiers: [])
         }
         CommandGroup(after: .toolbar) {
             Button("Deselect Song (Esc)") { controller?.deselect() }
-                .keyboardShortcut("1")
                 .disabled(controller?.selectedSongID == nil)
             Button("Zoom to Song") { controller?.zoomToSong() }
                 .keyboardShortcut("2")

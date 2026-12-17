@@ -14,6 +14,11 @@ final class SessionController: ObservableObject {
     @Published private(set) var player: Player?
     @Published private(set) var status = ""
     @Published var selectedSongID: String? { didSet { updateFocus() } }
+    /// A span of the timeline, dragged out in the lanes: playing starts at its
+    /// start and stops (or loops) at its end; Add makes a song of it.
+    @Published var timeSelection: Range<Double>? { didSet { updateFocus(); timeline?.needsDisplay = true } }
+    /// Play loops in the timeline selection, or else the selected song.
+    @Published var loop = false { didSet { player?.loop = loop } }
     @Published var showPublish = false
     @Published var showAlbumInfo = false
     /// The timeline's vertical scroll, for the track headers to follow.
@@ -126,10 +131,15 @@ final class SessionController: ObservableObject {
         updateFocus()
     }
 
-    /// Tells the player the selected song: playing stops at its end, with its fades.
+    /// Tells the player the selected song (whose fades it plays) and where to
+    /// stop or loop: the timeline selection, or else the selected song.
     private func updateFocus() {
-        let f = selectedSong.map { Player.Focus(start: $0.start, end: $0.end, fadeIn: $0.fadeIn, fadeOut: $0.fadeOut) }
-        if player?.focus != f { player?.focus = f }
+        guard let player else { return }
+        let f = selectedSong.map { Player.Fades(start: $0.start, end: $0.end, fadeIn: $0.fadeIn, fadeOut: $0.fadeOut) }
+        if player.fades != f { player.fades = f }
+        let r = timeSelection ?? selectedSong.map { $0.start..<max($0.start, $0.end) }
+        if player.region != r { player.region = r }
+        player.loop = loop
     }
 
     // MARK: - Undoable edits
@@ -181,7 +191,12 @@ final class SessionController: ObservableObject {
 
     func togglePlay() {
         guard let player else { return }
-        if player.isPlaying { player.pause() } else { player.play() }
+        if player.isPlaying {
+            player.pause()
+        } else {
+            if let sel = timeSelection { player.seek(to: sel.lowerBound) }   // from the selection's start
+            player.play()
+        }
         objectWillChange.send()
     }
 
@@ -194,6 +209,7 @@ final class SessionController: ObservableObject {
 
     func playSong(_ id: String) {
         guard let i = session.songIndex(id) else { return }
+        timeSelection = nil
         seek(to: session.songs[i].start)
         if !isPlaying { togglePlay() }
     }
@@ -241,12 +257,28 @@ final class SessionController: ObservableObject {
         selectedSongID = next
     }
 
-    /// A new song from the playhead to the next song (or 4 minutes on).
-    func addSongAtPlayhead() {
-        let t = position
+    /// A new song of the timeline selection (up to the next song).
+    func addSongFromSelection() {
+        guard let sel = timeSelection else { status = "Drag across the tracks to select where the song is."; return }
         var id: String?
-        modify("Add Song") { id = $0.addSong(start: t, end: t + 240, duration: duration) }
-        if let id { select(id) } else { status = "There's already a song at the playhead." }
+        modify("Add Song") { id = $0.addSong(start: sel.lowerBound, end: sel.upperBound, duration: duration) }
+        if let id { timeSelection = nil; select(id) } else { status = "There's already a song there." }
+    }
+
+    /// Plays the first or last 5 seconds of a song, to hear its fade: selects
+    /// them, then plays the selection.
+    func testFade(_ id: String, out: Bool) {
+        guard let i = session.songIndex(id) else { return }
+        let s = session.songs[i], n = min(5, s.length)
+        if isPlaying { player?.pause() }
+        timeSelection = out ? (s.end - n)..<s.end : s.start..<(s.start + n)
+        togglePlay()
+    }
+
+    /// Every track back to the session's settings in the song, untrimmed.
+    func resetTrackEdits(_ id: String) {
+        guard let i = session.songIndex(id), !session.songs[i].tracks.isEmpty else { return }
+        modify("Reset All Track Edits") { $0.songs[i].tracks = [:] }
     }
 
     func rename(_ id: String, to name: String) {
@@ -267,14 +299,6 @@ final class SessionController: ObservableObject {
     func setShare(_ id: String, _ on: Bool) {
         guard let i = session.songIndex(id) else { return }
         modify(on ? "Share Song" : "Don't Share Song") { $0.songs[i].share = on }
-    }
-
-    func setFade(_ id: String, out: Bool, _ seconds: Double) {
-        guard let i = session.songIndex(id) else { return }
-        let v = max(0, min(30, seconds))
-        modify(out ? "Change Fade Out" : "Change Fade In") { s in
-            if out { s.songs[i].fadeOut = v } else { s.songs[i].fadeIn = v }
-        }
     }
 
     func setFingerprint(_ id: String, _ on: Bool) {
@@ -586,6 +610,27 @@ final class SessionController: ObservableObject {
                 try? line.write(to: URL(filePath: path + ".stop.txt"), atomically: true, encoding: .utf8)
             }
         }
+        // -testSelection YES: the selected song's fade-out test (its last 5 s,
+        // selected, then played), then the same looped; note where each was.
+        if UserDefaults.standard.bool(forKey: "testSelection") {
+            Task {
+                try? await Task.sleep(for: .seconds(1.5))
+                guard let s = selectedSong else { return }
+                testFade(s.id, out: true)
+                try? await Task.sleep(for: .seconds(0.5))
+                var log = [String(format: "song %.2f–%.2f, selection %.2f–%.2f", s.start, s.end,
+                                  timeSelection?.lowerBound ?? -1, timeSelection?.upperBound ?? -1)]
+                log.append(String(format: "after 0.5 s: playing %@ at %.2f", isPlaying ? "yes" : "no", position))
+                try? await Task.sleep(for: .seconds(5.5))
+                log.append(String(format: "after 6 s: playing %@ at %.2f", isPlaying ? "yes" : "no", position))
+                loop = true
+                togglePlay()
+                try? await Task.sleep(for: .seconds(7))
+                log.append(String(format: "looping, after 7 s: playing %@ at %.2f", isPlaying ? "yes" : "no", position))
+                togglePlay()
+                try? (log.joined(separator: "\n") + "\n").write(to: URL(filePath: path + ".sel.txt"), atomically: true, encoding: .utf8)
+            }
+        }
         // -testIdentify YES: identify the selected song, and note what it heard.
         if UserDefaults.standard.bool(forKey: "testIdentify") {
             Task {
@@ -670,7 +715,8 @@ final class SessionController: ObservableObject {
         case 24, 69: timeline?.zoom(by: 1.5)                    // = or + (and the keypad's +)
         case 27, 78: timeline?.zoom(by: 1 / 1.5)                // - (and the keypad's)
         case 36: if let id = selectedSongID { playSong(id) }    // return
-        case 53 where songSelected: deselect()                 // escape
+        case 53 where timeSelection != nil: timeSelection = nil   // escape: the timeline selection,
+        case 53 where songSelected: deselect()                 // then the song
         default: return false
         }
         return true

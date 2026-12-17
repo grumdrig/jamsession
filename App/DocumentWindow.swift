@@ -82,7 +82,10 @@ struct TransportBar: View {
                     Button { controller.togglePlay() } label: {
                         Image(systemName: controller.isPlaying ? "pause.fill" : "play.fill").frame(width: 18)
                     }
-                    .help("Play or pause (Space)")
+                    .help("Play or pause (Space); from the start of the timeline selection, if any")
+                    Toggle(isOn: $controller.loop) { Image(systemName: "repeat") }
+                        .toggleStyle(.button)
+                        .help("Loop: play the timeline selection (or else the selected song) over and over")
                     Text("\(clock(controller.position)) / \(clock(controller.duration))")
                         .font(.body.monospacedDigit())
                         .frame(minWidth: 120, alignment: .leading)
@@ -96,8 +99,9 @@ struct TransportBar: View {
                 HStack(spacing: 10) {
                     Button("Split") { controller.splitAtPlayhead() }.disabled(!inSong)
                         .help(inSong ? "Split the song at the playhead (⌘T)" : "Move the playhead into a song to split it")
-                    Button("Add") { controller.addSongAtPlayhead() }.disabled(inSong)
-                        .help(inSong ? "The playhead is already in a song" : "Add a song at the playhead (⇧⌘A)")
+                    Button("Add") { controller.addSongFromSelection() }.disabled(controller.timeSelection == nil)
+                        .help(controller.timeSelection == nil ? "Drag across the tracks to select where a new song is"
+                              : "Make a song of the timeline selection (⇧⌘A)")
                 }
             }
             Divider().frame(height: 18)

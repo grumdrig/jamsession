@@ -17,19 +17,22 @@ public final class Player {
     private var appliedSpan: Int?
     private var timer: Timer?
 
-    /// The selected song, if any: playback stops at its end (if it started
-    /// before the end), and plays its fades as they'll be published.
-    public struct Focus: Equatable, Sendable {
+    /// The selected song, if any, whose fades play as they'll be published.
+    public struct Fades: Equatable, Sendable {
         public var start, end, fadeIn, fadeOut: Double
         public init(start: Double, end: Double, fadeIn: Double, fadeOut: Double) {
             self.start = start; self.end = end; self.fadeIn = fadeIn; self.fadeOut = fadeOut
         }
     }
-    public var focus: Focus? {
-        didSet { if isPlaying { stopAt = focus.flatMap { position < $0.end ? $0.end : nil }; applyFade() } }
+    public var fades: Fades? { didSet { if isPlaying { applyFade() } } }
+    /// Where playing stops (if it started before the end), or with `loop`,
+    /// goes back to the start: the timeline selection, or the selected song.
+    public var region: Range<Double>? {
+        didSet { if isPlaying { stopAt = region.flatMap { position < $0.upperBound ? $0.upperBound : nil } } }
     }
+    public var loop = false
     private var stopAt: Double?
-    /// Called when playback stops by itself (at the end of the selected song).
+    /// Called when playback stops by itself (at the end of the region).
     public var onStop: (() -> Void)?
 
     /// Each track's latest peak level (0…1, after its effects and level), and
@@ -91,7 +94,7 @@ public final class Player {
         if !engine.isRunning { try? engine.start() }
         appliedSpan = nil
         applySongLevels()
-        stopAt = focus.flatMap { Double(startFrame) / recording.sampleRate < $0.end - 0.05 ? $0.end : nil }
+        stopAt = region.flatMap { Double(startFrame) / recording.sampleRate < $0.upperBound - 0.05 ? $0.upperBound : nil }
         applyFade(at: Double(startFrame) / recording.sampleRate)
         graph.setSilences(plan)
         scheduledSilences = plan.silences
@@ -113,9 +116,13 @@ public final class Player {
         applySongLevels()
         applyFade()
         if let stopAt, position >= stopAt {
-            stopPlayers()
-            startFrame = frame(stopAt)
-            onStop?()
+            if loop, let region, region.upperBound - region.lowerBound > 0.1 {
+                seek(to: region.lowerBound)
+            } else {
+                stopPlayers()
+                startFrame = frame(stopAt)
+                onStop?()
+            }
         }
     }
 
@@ -123,7 +130,7 @@ public final class Player {
     private func applyFade(at t: Double? = nil) {
         let t = t ?? position
         var g = 1.0
-        if let f = focus, t >= f.start, t <= f.end {
+        if let f = fades, t >= f.start, t <= f.end {
             g = SongFade.gain(at: t - f.start, length: f.end - f.start, fadeIn: f.fadeIn, fadeOut: f.fadeOut)
         }
         graph.masterBus.outputVolume = Float(g)

@@ -686,9 +686,9 @@ Round 6: the editing area (2026-12-17)
   - a track and a song: that track's settings in the song (overrides, ▲
     the session's value, ↺);
   - a track only: its settings for the whole session;
-  - a song only: the song: name (editable; Confirm for a guess), number,
-    times, Share and Fingerprint switches, Suggest Levels, Identify Song,
-    Reset Song, and where/when it was published (Show in Finder);
+  - a song only: the song: its number, name (editable; Confirm for a
+    guess) with the Identify button beside it, length, fades, Share and
+    Fingerprint switches, Suggest Levels, and where/when it was published;
   - neither: the session: the album form (date, title, folder, disc,
     notes), loudness, a summary (band, songs, tracks, length) and the band
     default mix.
@@ -743,3 +743,22 @@ Round 6: the editing area (2026-12-17)
   plays its fades too (the master bus's volume, stepped every 20 ms);
   starting before the song, it plays at full level until the song's
   start, where the fade in begins from silence. Not drawn on the timeline.
+- **Timeline selection** (`timeSelection`): dragging in the lanes selects
+  a span (shown tinted, with a bar along the bottom of the lanes); a click
+  moves the playhead and clears it, as does Esc (then Esc deselects the
+  song). Playing from stopped starts at the selection's start; playing
+  stops at the selection's end, or else the selected song's. Add (and
+  Song > Add Song from Selection, ⇧⌘A) makes a song of the selection and
+  is enabled only with one. `Player.region` (where to stop or loop) is
+  separate from `Player.fades` (the selected song's fades).
+- **Loop** toggle beside play (Transport > Loop On/Off, ⌘L): at the end
+  of the selection (or song) playing goes back to its start.
+  `-testSelection YES` checks the fade test, the stop and the loop
+  (writes `<snapshot>.sel.txt`: stopped at 585.50 of 585.50; looping,
+  still playing inside the 5 s after 7 s).
+- Identify Song is a button beside the name (and Song > Identify Song);
+  any match can be picked, including the current name (which confirms
+  it), and the name field now shows the picked name even while focused.
+  Reset Song is Song > Reset All Track Edits. Deselect Song has no ⌘1
+  (Esc, listed in its title). The play buttons on song titles are gone.
+  The editing area's explanatory captions are gone.

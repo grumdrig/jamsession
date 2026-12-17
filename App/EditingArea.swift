@@ -73,7 +73,6 @@ struct EditingArea: View {
             heading {
                 Image(systemName: "music.note")
                 songCapsule(si)
-                note("Click a track's header for its settings in this song; Esc for the whole session.")
             }
             ScrollView(.horizontal) {
                 HStack(alignment: .top, spacing: 14) {
@@ -92,7 +91,6 @@ struct EditingArea: View {
             heading {
                 Image(systemName: "waveform")
                 Text(s.title ?? s.destination ?? s.name).font(.headline)
-                note("the whole session: click a song's title or a track's header to edit it")
             }
             ScrollView(.horizontal) {
                 HStack(alignment: .top, spacing: 14) {
@@ -127,9 +125,6 @@ struct EditingArea: View {
         }
     }
 
-    func note(_ text: String) -> some View {
-        Text(text).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-    }
 
     func songCapsule(_ si: Int) -> some View {
         let song = document.session.songs[si]
@@ -162,11 +157,15 @@ struct EditingArea: View {
         return GroupBox("Song") {
             Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 6) {
                 GridRow {
-                    Text("Name:").gridColumnAlignment(.trailing)
+                    Text(controller.songNumber(song.id).map(String.init) ?? "")
+                        .font(.title3.monospacedDigit().weight(.semibold))
+                        .gridColumnAlignment(.trailing)
+                        .help("The song's number in the session (shared or not)")
                     HStack(spacing: 6) {
                         SessionTextField(placeholder: "Name", value: song.name) { v in
                             if let v { controller.rename(song.id, to: v) }
                         }
+                        identifyButton(song)
                         if song.nameGuessed {
                             Button("Confirm") { controller.confirmName(song.id) }
                                 .help("The name is the song library's guess; confirm it's right")
@@ -180,20 +179,14 @@ struct EditingArea: View {
                     }
                 }
                 GridRow {
-                    Text("Number:")
-                    Text(controller.songNumber(song.id).map { "\($0) of \(document.session.songs.count)" } ?? "")
-                        .foregroundStyle(.secondary)
-                }
-                GridRow {
-                    Text("Time:")
-                    Text("\(clock(song.start))–\(clock(song.end)), \(clock(song.length)) long")
-                        .monospacedDigit().foregroundStyle(.secondary)
+                    Text("Length:")
+                    Text(clock(song.length)).monospacedDigit().foregroundStyle(.secondary)
                 }
                 GridRow {
                     Text("Fades:")
                     HStack(spacing: 14) {
-                        fadeStepper(song, out: false)
-                        fadeStepper(song, out: true)
+                        fadeSlider(si, out: false)
+                        fadeSlider(si, out: true)
                     }
                 }
                 GridRow {
@@ -209,26 +202,58 @@ struct EditingArea: View {
             }
             .padding(4)
         }
-        .frame(width: 380)
+        .frame(width: 420)
         .controlSize(.small)
         .font(.callout)
     }
 
-    /// How long the song fades in or out over, when published (and when
-    /// it's played while selected).
-    func fadeStepper(_ song: Session.Song, out: Bool) -> some View {
-        let v = out ? song.fadeOut : song.fadeIn
-        return Stepper(value: Binding(get: { v }, set: { controller.setFade(song.id, out: out, $0) }),
-                       in: 0...30, step: 0.5) {
-            Text((out ? "Out " : "In ") + String(format: "%.1f s", v)).monospacedDigit()
+    /// Compares the song with the band's known songs; the matches pop up
+    /// from it, and clicking one names the song.
+    func identifyButton(_ song: Session.Song) -> some View {
+        Button { controller.identifySong(song.id) } label: {
+            if controller.identifying == song.id {
+                ProgressView().controlSize(.mini).frame(width: 16)
+            } else {
+                Image(systemName: "waveform.badge.magnifyingglass").frame(width: 16)
+            }
         }
-        .help(out ? "Seconds the published song fades out over at its end (0: no fade)"
-                  : "Seconds the published song fades in over at its start (0: no fade)")
+        .disabled(controller.identifying != nil)
+        .help("Identify Song: compare it with the fingerprints of the band's known songs")
+        .popover(isPresented: Binding(get: { controller.identified?.song == song.id },
+                                      set: { if !$0 { controller.identified = nil } }),
+                 arrowEdge: .bottom) {
+            if let r = controller.identified?.result {
+                IdentifyMatches(result: r, current: song.name) { name in
+                    controller.rename(song.id, to: name)
+                    controller.identified = nil
+                }
+            }
+        }
     }
 
-    /// The song's levels: suggest them, identify the song, or start over.
+    /// How long the song fades in or out over (published, and played while
+    /// it's selected), with a button that plays its first or last 5 seconds
+    /// (by selecting them, then playing the selection).
+    func fadeSlider(_ si: Int, out: Bool) -> some View {
+        let song = document.session.songs[si], id = song.id
+        return HStack(alignment: .bottom, spacing: 4) {
+            LabeledSlider(controller: controller, label: out ? "Out" : "In", unit: "s", range: 0...5,
+                          value: Binding(get: { Float(out ? song.fadeOut : song.fadeIn) },
+                                         set: { v in controller.update { s in
+                                             guard let i = s.songIndex(id) else { return }
+                                             if out { s.songs[i].fadeOut = Double(v) } else { s.songs[i].fadeIn = Double(v) }
+                                         } }),
+                          actionName: out ? "Change Fade Out" : "Change Fade In")
+                .frame(width: 130)
+            Button { controller.testFade(id, out: out) } label: { Image(systemName: "play.circle") }
+                .buttonStyle(.borderless)
+                .help(out ? "Play the song's last 5 seconds" : "Play the song's first 5 seconds")
+        }
+    }
+
+    /// The song's levels.
     func songLevelsGroup(_ song: Session.Song) -> some View {
-        group("Levels and Identity") {
+        group("Levels") {
             HStack(spacing: 6) {
                 Button("Suggest Levels") { controller.suggestLevels(song: song.id) }
                     .disabled(controller.suggesting)
@@ -236,29 +261,6 @@ struct EditingArea: View {
                           + "(measured over every song). Song > Suggest Levels with no song selected does every song.")
                 if controller.suggesting { ProgressView().controlSize(.small) }
             }
-            HStack(spacing: 6) {
-                Button("Identify Song") { controller.identifySong(song.id) }
-                    .disabled(controller.identifying != nil)
-                    .help("Compare the song with the fingerprints of the band's known songs")
-                    .popover(isPresented: Binding(get: { controller.identified?.song == song.id },
-                                                  set: { if !$0 { controller.identified = nil } }),
-                             arrowEdge: .bottom) {
-                        if let r = controller.identified?.result {
-                            IdentifyMatches(result: r, current: song.name) { name in
-                                controller.rename(song.id, to: name)
-                                controller.identified = nil
-                            }
-                        }
-                    }
-                if controller.identifying == song.id { ProgressView().controlSize(.small) }
-            }
-            Button("Reset Song") {
-                controller.modify("Reset Song") { s in
-                    if let i = s.songIndex(song.id) { s.songs[i].tracks = [:] }
-                }
-            }
-            .disabled(song.tracks.isEmpty)
-            .help("Every track back to the session's settings, playing the whole song")
             Text(song.tracks.isEmpty ? "Every track follows the session's settings"
                  : "\(song.tracks.count) of \(document.session.tracks.count) tracks changed for this song")
                 .font(.caption).foregroundStyle(.secondary)
@@ -304,10 +306,6 @@ struct EditingArea: View {
                 Text(song.name).font(.headline).foregroundStyle(.black.opacity(0.85))
                     .padding(.horizontal, 8).padding(.vertical, 1)
                     .background(Capsule().fill(Color(nsColor: TimelineNSView.songColor(si, song))))
-                Text("Changes here are for this song only; ▲ marks the session's setting. Click the header again for the song.")
-                    .font(.caption).foregroundStyle(.secondary)
-            } else {
-                Text("for the whole session; click the header again for the session").font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
         }
@@ -404,8 +402,7 @@ struct IdentifyMatches: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)
-                .disabled(m.name == current)
-                .help(m.name == current ? "That's its name already" : "Name the song \u{201C}\(m.name)\u{201D}")
+                .help(m.name == current ? "That's its name already (click to confirm it)" : "Name the song \u{201C}\(m.name)\u{201D}")
             }
             Text("Click a name to use it.").font(.caption).foregroundStyle(.secondary)
         }

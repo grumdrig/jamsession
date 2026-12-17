@@ -67,7 +67,8 @@ struct LabeledSlider: View {
     }
 
     func format(_ v: Float) -> String {
-        unit.isEmpty ? String(format: "%.2f", v) : String(format: "%+.1f %@", v, unit)
+        unit.isEmpty ? String(format: "%.2f", v)
+            : String(format: unit == "dB" ? "%+.1f %@" : "%.1f %@", v, unit)
     }
 }
 

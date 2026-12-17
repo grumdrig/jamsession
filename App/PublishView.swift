@@ -280,7 +280,11 @@ struct SessionTextField: View {
             .lineLimit(multiline ? 2...4 : 1...1)
             .focused($focused)
             .onAppear { draft = value ?? "" }
-            .onChange(of: value) { if !focused { draft = value ?? "" } }
+            // Changed elsewhere (undo, a name picked from Identify): show it,
+            // unless it's being typed over.
+            .onChange(of: value) { old, new in
+                if !focused || draft == (old ?? "") { draft = new ?? "" }
+            }
             .onChange(of: focused) { if !focused { save() } }
             .onSubmit { save() }
     }

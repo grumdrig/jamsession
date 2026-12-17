@@ -20,7 +20,9 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
 
     private enum Drag {
         case none
-        case scrub(Double)
+        /// Dragging in the lanes selects a span of the timeline; a click (no
+        /// movement) moves the playhead and clears the selection.
+        case select(anchor: Double, startX: CGFloat, moved: Bool)
         case edge(id: String, isStart: Bool)
         /// Dragging the song lane scrolls the view; a click without moving
         /// selects (or deselects) on mouse up. `song` is the title clicked, if any.
@@ -155,13 +157,7 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
 
     private func tick() {
         guard let c = controller else { return }
-        if playingSong != drawnPlayingSong {   // a title's play/stop button changes
-            drawnPlayingSong = playingSong
-            setNeedsDisplay(NSRect(x: 0, y: songTop, width: bounds.width, height: Self.songHeight))
-        }
-        let t: Double
-        if case .scrub(let s) = drag { t = s } else { t = c.position }
-        let nx = x(t)
+        let nx = x(c.position)
         guard abs(nx - playheadX) >= 0.5 else { return }
         setNeedsDisplay(NSRect(x: playheadX - 6, y: 0, width: 12, height: bounds.height))
         setNeedsDisplay(NSRect(x: nx - 6, y: 0, width: 12, height: bounds.height))
@@ -276,12 +272,19 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
         }
 
         drawRuler(dirty)
+        if let sel = c.timeSelection {
+            let a = x(sel.lowerBound), b = x(sel.upperBound)
+            NSColor.selectedContentBackgroundColor.withAlphaComponent(0.18).setFill()
+            NSRect(x: a, y: tracksTop, width: b - a, height: rulerTop - tracksTop).fill()
+            NSColor.selectedContentBackgroundColor.setFill()
+            NSRect(x: a, y: rulerTop - 6, width: max(1, b - a), height: 6).fill()   // the bar at the bottom
+            NSRect(x: a - 0.5, y: tracksTop, width: 1, height: rulerTop - tracksTop).fill()
+            NSRect(x: b - 0.5, y: tracksTop, width: 1, height: rulerTop - tracksTop).fill()
+        }
         drawSongs(session, c.selectedSongID, dirty)
 
         // The playhead.
-        let t: Double
-        if case .scrub(let s) = drag { t = s } else { t = c.position }
-        playheadX = x(t)
+        playheadX = x(c.position)
         NSColor.systemRed.setFill()
         // Below the song titles: through the tracks, with a marker on the ruler.
         NSRect(x: playheadX - 0.75, y: tracksTop, width: 1.5, height: bounds.height - tracksTop).fill()
@@ -324,12 +327,6 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
         }
     }
 
-    /// The song under the playhead while playing (its title shows a stop button).
-    private var playingSong: String? {
-        guard let c = controller, c.isPlaying, let i = c.session.songIndex(at: c.position) else { return nil }
-        return c.session.songs[i].id
-    }
-    private var drawnPlayingSong: String?
 
     private func drawRuler(_ dirty: NSRect) {
         let top = rulerTop
@@ -373,11 +370,10 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
         return NSRect(x: r.minX + 2, y: r.minY, width: min(r.width - 4, size.width + 8), height: r.height)
     }
 
-    /// Whether the song is wide enough in the view that its name and play
-    /// button leave room to spare, so double-clicking the name renames it
-    /// rather than zooming.
+    /// Whether the song is wide enough in the view that its name leaves room
+    /// to spare, so double-clicking the name renames it rather than zooming.
     private func nameFits(_ s: Session.Song) -> Bool {
-        songRect(s).width - (songTitle(s).size().width + 6 + 6 + 18 + 4) >= 40
+        songRect(s).width - (songTitle(s).size().width + 12) >= 40
     }
 
     // MARK: renaming a song in place
@@ -420,13 +416,6 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
         return false
     }
 
-    /// The play button to the right of a song's name, if there's room for it.
-    private func playButton(_ s: Session.Song) -> NSRect? {
-        let r = songRect(s)
-        let b = NSRect(x: r.minX + 6 + songTitle(s).size().width + 6, y: r.midY - 9, width: 18, height: 18)
-        return b.maxX <= r.maxX - 4 ? b : nil
-    }
-
     private func drawSongs(_ session: Session, _ selected: String?, _ dirty: NSRect) {
         let lane = NSRect(x: dirty.minX, y: songTop, width: dirty.width, height: Self.songHeight)
         guard lane.intersects(dirty) else { return }
@@ -450,21 +439,6 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
             NSGraphicsContext.saveGraphicsState()
             path.addClip()
             title.draw(at: NSPoint(x: r.minX + 6, y: r.minY + 6))
-            if let b = playButton(s) {
-                NSColor.black.withAlphaComponent(0.12).setFill()
-                NSBezierPath(ovalIn: b).fill()
-                NSColor.black.withAlphaComponent(0.7).setFill()
-                if playingSong == s.id {
-                    NSRect(x: b.midX - 3.5, y: b.midY - 3.5, width: 7, height: 7).fill()   // stop
-                } else {
-                    let tri = NSBezierPath()
-                    tri.move(to: NSPoint(x: b.minX + 5.5, y: b.minY + 4))
-                    tri.line(to: NSPoint(x: b.maxX - 4, y: b.midY))
-                    tri.line(to: NSPoint(x: b.minX + 5.5, y: b.maxY - 4))
-                    tri.close()
-                    tri.fill()
-                }
-            }
             NSGraphicsContext.restoreGraphicsState()
         }
     }
@@ -525,12 +499,7 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
                 drag = .edge(id: id, isStart: isStart)
             } else if let i = c.session.songIndex(at: t) {
                 let song = c.session.songs[i]
-                if let b = playButton(song), b.insetBy(dx: -2, dy: -2).contains(p) {
-                    if playingSong == song.id { c.togglePlay() }   // stop
-                    else { c.select(song.id); c.playSong(song.id) }
-                    setNeedsDisplay(NSRect(x: 0, y: songTop, width: bounds.width, height: Self.songHeight))
-                    drag = .none
-                } else if event.clickCount == 2 && c.selectedSongID == song.id
+                if event.clickCount == 2 && c.selectedSongID == song.id
                             && nameRect(song).contains(p) && nameFits(song) {
                     beginRename(song.id)             // double-click the selected song's name to rename
                     drag = .none
@@ -551,10 +520,10 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
                 c.beginContinuousEdit()
                 drag = .trim(song: song, track: tid, isStart: isStart)
             } else {
-                drag = .scrub(t)
+                drag = .select(anchor: t, startX: p.x, moved: false)
             }
         } else {
-            drag = .scrub(t)
+            drag = .select(anchor: t, startX: p.x, moved: false)
         }
         needsDisplay = true
     }
@@ -576,7 +545,10 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
         let t = max(0, min(duration, time(p.x)))
         switch drag {
         case .none: return
-        case .scrub: drag = .scrub(t)
+        case .select(let anchor, let startX, var moved):
+            if abs(p.x - startX) > 3 { moved = true }
+            if moved { c.timeSelection = min(anchor, t)..<max(anchor, t) }
+            drag = .select(anchor: anchor, startX: startX, moved: moved)
         case .pan: return
         case .trim(let song, let track, let isStart):
             c.update { $0.setTrim(song: song, track: track, isStart: isStart, to: t) }
@@ -592,7 +564,13 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
         guard let c = controller else { return }
         switch drag {
         case .none: break
-        case .scrub(let t): c.seek(to: t)
+        case .select(let anchor, _, let moved):
+            if !moved {   // a click: the playhead goes there, and the selection goes away
+                c.timeSelection = nil
+                c.seek(to: anchor)
+            } else if let s = c.timeSelection, s.upperBound - s.lowerBound < 0.05 {
+                c.timeSelection = nil
+            }
         case .edge: c.endContinuousEdit("Move Song Edge")
         case .trim(_, let track, let isStart):
             let name = c.session.tracks.first { $0.id == track }?.name ?? "Track"
