@@ -118,6 +118,10 @@ Info.plist aren't checked in):
   `PeakHold`, light toggles, instrument icons), `SongList`, `AlbumInfo`,
   `ImportView`, `PublishView`.
 
+`Tools/make-icon.swift` draws the app icon (a jam jar with a gingham lid and
+music notes on its label) into `App/Assets.xcassets/AppIcon.appiconset`:
+`swift Tools/make-icon.swift`, then rebuild.
+
 `python/`: musicbiz's code, kept as the reference for the port
 (`cd python && .venv/bin/pytest`).
 
