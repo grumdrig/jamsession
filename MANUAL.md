@@ -14,7 +14,9 @@ import window then shows:
 
 - a player with the recording's waveform and the songs it found, so you can
   listen and tell who's playing;
-- **Session Date** and **Session Name**;
+- **Session Date** and **Session Name**; the session is saved as the date,
+  the band's name (once there's a band, unless the name has it already) and
+  the name, e.g. "2025-10-31-Jacks and Aces room mics";
 - **Band**: the band is recognised from its known songs ("Recognizing…",
   then "Recognized as …"), or pick one, or "No band". Import waits until
   there's a choice;

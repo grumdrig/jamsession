@@ -218,7 +218,9 @@ final class ImportModel: ObservableObject {
         let c = Calendar.current.dateComponents([.year, .month, .day], from: date)
         return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
     }
-    var sessionName: String { Importer.sessionName(date: dateString, label: label) }
+    var sessionName: String { Importer.sessionName(date: dateString, band: bandName, label: label) }
+    /// The chosen band's name (none for "No band", or before there's a choice).
+    var bandName: String? { bands.first { $0.id == bandChoice }?.name }
     var canImport: Bool {
         info != nil && copyTask != nil && bandChoice != nil && !importing && !finished && !nameTaken
     }

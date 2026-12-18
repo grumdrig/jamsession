@@ -142,3 +142,11 @@ import Testing
     #expect(Analyzer.bands(library: lib).bands.map(\.name) == ["The Band"])
     #expect(throws: JamError.self) { try DetectParams(["nonsense": 1]) }
 }
+
+@Test func sessionNamesHaveTheBand() {
+    #expect(Importer.sessionName(date: "2025-10-31", band: "Jacks and Aces", label: "room mics") == "2025-10-31-Jacks and Aces room mics")
+    #expect(Importer.sessionName(date: "2025-10-31", band: "Jacks and Aces", label: "") == "2025-10-31-Jacks and Aces")
+    #expect(Importer.sessionName(date: "2025-10-31", band: "Snowmound", label: "snowmound practice") == "2025-10-31-snowmound practice")
+    #expect(Importer.sessionName(date: "2025-10-31", band: nil, label: " practice ") == "2025-10-31-practice")
+    #expect(Importer.sessionName(date: "2025-10-31", label: "") == "2025-10-31")
+}

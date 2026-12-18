@@ -14,9 +14,17 @@ public enum Importer {
     }
 
     /// The session's name: the date, then the label if there is one.
-    public static func sessionName(date: String, label: String) -> String {
+    /// "2025-10-31-Jacks and Aces room mics": the date, the band's name
+    /// (unless the label has it already) and the label.
+    public static func sessionName(date: String, band: String? = nil, label: String) -> String {
         let label = label.trimmingCharacters(in: .whitespaces)
-        return label.isEmpty ? date : "\(date)-\(label)"
+        var parts: [String] = []
+        if let band = band?.trimmingCharacters(in: .whitespaces), !band.isEmpty,
+           label.range(of: band, options: .caseInsensitive) == nil {
+            parts.append(band)
+        }
+        if !label.isEmpty { parts.append(label) }
+        return parts.isEmpty ? date : "\(date)-" + parts.joined(separator: " ")
     }
 
     /// The recording's tracks, name and date, without listening to it (fast).
