@@ -52,9 +52,13 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
         let visibleWidth = scroll.contentView.bounds.width
         if pointsPerSecond == 0 && duration > 0 && visibleWidth > 0 {
             pointsPerSecond = fitZoom
+            fitted = true
             DispatchQueue.main.async { [weak self] in self?.applyTestingDefaults() }
+        } else if fitted && duration > 0 && visibleWidth > 0 && abs(pointsPerSecond - fitZoom) > 1e-9 {
+            pointsPerSecond = fitZoom   // the view changed width while fitted: still fit
+            needsDisplay = true
         }
-        let width = max(visibleWidth, x(duration) + 40)
+        let width = max(visibleWidth, x(duration) + 16)
         let height = max(scroll.contentView.bounds.height, Self.contentHeight(tracks: trackCount))
         controller?.setTimelineHeight(height)
         if frame.size != CGSize(width: width, height: height) {
@@ -62,8 +66,11 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
         }
     }
 
+    /// Whether the whole recording is in view (zoomed to fit): it stays so as the view resizes.
+    private var fitted = false
+
     var fitZoom: Double {
-        let w = (enclosingScrollView?.contentView.bounds.width ?? 800) - 40
+        let w = (enclosingScrollView?.contentView.bounds.width ?? 800) - 16
         return duration > 0 ? max(0.01, Double(w) / duration) : 1
     }
 
@@ -75,6 +82,7 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
         let t = anchor ?? (vis.minX...vis.maxX ~= x(play) ? play : mid)
         let screenX = x(t) - vis.minX
         pointsPerSecond = max(fitZoom, min(400, pps))
+        fitted = pointsPerSecond <= fitZoom * 1.0001
         updateSize()
         scroll(CGPoint(x: max(0, x(t) - screenX), y: vis.minY))
         needsDisplay = true
@@ -466,7 +474,9 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
         var best: (String, Bool, CGFloat)?
         for s in c.session.songs {
             for (isStart, t) in [(true, s.start), (false, s.end)] {
-                let d = abs(x(t) - p.x)
+                // Where a song starts as the one before ends, the side clicked
+                // decides: just after it, the start; just before, the end.
+                let d = abs(x(t) - p.x) - ((isStart ? p.x >= x(t) : p.x < x(t)) ? 0.5 : 0)
                 if d <= Self.edgeSlop && d < (best?.2 ?? .infinity) { best = (s.id, isStart, d) }
             }
         }

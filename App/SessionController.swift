@@ -124,6 +124,7 @@ final class SessionController: ObservableObject {
 
     /// The session changed (an edit, undo or redo): bring playback and the view up to date.
     private func sessionChanged() {
+        objectWillChange.send()   // for the menus, which watch the controller
         applyMix()
         if let id = selectedSongID, session.songIndex(id) == nil { selectedSongID = nil }
         timeline?.needsDisplay = true
@@ -258,16 +259,17 @@ final class SessionController: ObservableObject {
         }
         guard let i, session.songs.indices.contains(i) else { return }
         select(session.songs[i].id, seek: true)
+        if isPlaying { seek(to: session.songs[i].start) }   // to its start, playing or not
     }
 
     /// ← and →: the playhead 5 s back or on; with a song selected, ← goes to
-    /// its start first and → to its end.
+    /// its start first and → to 5 s before its end (to hear it end).
     func nudgePlayhead(_ step: Int) {
         let t = position
         if step < 0, let s = selectedSong, t > s.start + 0.5 {
             seek(to: s.start)
-        } else if step > 0, let s = selectedSong, t < s.end - 0.5 {
-            seek(to: s.end)
+        } else if step > 0, let s = selectedSong, t < s.end - 5.5 {
+            seek(to: max(s.start, s.end - 5))
         } else {
             seek(to: t + 5 * Double(step))
         }
@@ -398,6 +400,13 @@ final class SessionController: ObservableObject {
 
     /// No song selected: the headers and effects are the whole session's again.
     func deselect() { select(nil) }
+
+    /// Nothing selected (song, track, timeline selection): the editing area shows the session.
+    func showSessionEditor() {
+        timeSelection = nil
+        selectTrack(nil)
+        select(nil)
+    }
 
     func selectTrack(_ id: String?) {
         selectedTrackID = id

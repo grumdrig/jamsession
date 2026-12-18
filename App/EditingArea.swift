@@ -9,7 +9,8 @@ import SwiftUI
 /// - a track: its settings for the whole session.
 /// - a song: the song itself: its name, whether it's shared and
 ///   fingerprinted, where it was published, and its levels.
-/// - neither: the session: the album details, loudness and band mix.
+/// - neither: the session: the album details, a summary and the band mix.
+///   (Loudness is in the Publish dialog.)
 /// (The master's settings are always shown, to its left.)
 struct EditingArea: View {
     @ObservedObject var controller: SessionController
@@ -59,7 +60,7 @@ struct EditingArea: View {
                                 HStack(spacing: 8) {
                                     Text("EQ")
                                     advancedToggle(ti)
-                                    Text(controller.editingSongIndex != nil ? "the track's, the same in every song" : "")
+                                    Text(controller.editingSongIndex != nil ? "applies to whole track" : "")
                                         .font(.caption).foregroundStyle(.secondary)
                                     Spacer()
                                     Button("Flat") { controller.resetEQBands(track: ti) }
@@ -129,15 +130,7 @@ struct EditingArea: View {
                     }
                     .frame(width: 400)
                     .controlSize(.small)
-                    VStack(alignment: .leading, spacing: 14) {
-                        GroupBox("Loudness") {
-                            LoudnessSetting(controller: controller, master: s.master)
-                                .padding(4).frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        .frame(width: 260)
-                        .font(.caption).controlSize(.small)
-                        sessionSummary
-                    }
+                    sessionSummary.frame(width: 260)
                     bandGroup
                 }
                 .padding(.bottom, 4)
@@ -352,7 +345,7 @@ struct EditingArea: View {
                                          set: { controller.setAdvancedEQ(track: ti, $0) }))
             .toggleStyle(.switch).controlSize(.mini).font(.caption)
             .help("An eight-band EQ you shape on a graph over the track's spectrum, instead of the three "
-                  + "sliders (the track's, the same in every song: the sliders' song settings don't apply while it's on)")
+                  + "sliders. It applies to the whole track, in every song (the sliders' song settings don't apply while it's on).")
     }
 
     func group<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {

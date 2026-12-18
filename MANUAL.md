@@ -58,10 +58,11 @@ From the top:
 ### Moving around
 
 - Click in the tracks to move the playhead. ← → move it 5 seconds back or
-  on; with a song selected, ← goes to the song's start first and → to its
-  end. Drag along
-  the song lane, or scroll, to see more. = (or +) and - zoom; ⌘0 zooms to fit (again: ten minutes around the
-  playhead). Pinch and scroll work too.
+  on; with a song selected, ← goes to the song's start first and → to 5
+  seconds before its end (to hear it end). Drag along the song lane, or
+  scroll, to see more. = (or +) and - zoom; ⌘0 zooms to fit (again: ten
+  minutes around the playhead). Pinch and scroll work too. Zoomed to fit,
+  the whole recording stays fitted as the window resizes.
 - Follow (the → button, off to begin with) keeps the playhead in view while
   playing.
 
@@ -72,14 +73,17 @@ states, each with its own editing area.
 
 - **Song**: click its title bar (this also moves the playhead to its start,
   unless it's playing: then the music carries on), Tab / ⇧Tab for the next /
-  previous song, or a row in the song list. With no song selected, Tab picks
-  the song the playhead is in, else the next one after it (⇧Tab: before it).
+  previous song (which moves the playhead to its start, playing or not), or a
+  row in the song list. With no song selected, Tab picks the song the
+  playhead is in, else the next one after it (⇧Tab: before it).
   A selected song stands out: everything else is washed out, and the other
   titles are dimmed. Deselect with Esc, a click in a gap of the song lane,
   or a click in the tracks outside the song. Double-click a title to zoom to
   the song, and again to zoom back out (also View > Zoom to Song, ⌘2).
 - **Track**: click its header; click it again, or click below the tracks (or
-  in the master), to deselect it. Its waveform
+  in the master), to deselect it.
+- View > Session Editor (⇧⌘1) deselects everything, so the editing area
+  shows the session. Its waveform
   is drawn yellow (orange in light mode), inside the selected song if
   there is one. Mute, solo and the level slider don't change the selection.
 
@@ -89,7 +93,7 @@ effects are that song's; with none selected, they're the whole session's.
 ### The editing area
 
 - **Nothing selected: the session.** Album details (date, title, album
-  folder, disc, notes), Normalize loudness, a summary with **Move R16
+  folder, disc, notes), a summary with **Move R16
   Recording to Trash…** (once the session's made, it has its own copy of the
   audio; disabled when the recording's gone or its drive isn't connected),
   and the band's default mix.
@@ -151,7 +155,9 @@ Track > Unlink Stereo Pair (or the header's menu) separates them again.
 
 ## Songs
 
-- **Edges**: drag a song's edge in the song lane.
+- **Edges**: drag a song's edge in the song lane. Where one song starts as
+  the one before ends, grab just right of the line for the start, just left
+  for the end.
 - **Add**: drag across the tracks to select a span of time, then Add (or
   Song > Add Song from Selection, ⇧⌘A). Only the part not already in a song
   is used; Add is disabled if there's none.
@@ -211,6 +217,7 @@ writes MP3s:
   to the Trash; other sessions' stay. album.json is updated.
 - **Normalize loudness** (on by default, −14 LUFS) turns each song up or
   down to the same loudness, with a limiter keeping peaks under −1 dBFS.
+  It's saved with the session.
 - **Add fingerprinted songs to the band's song library**, so they're
   recognised in future sessions.
 - Songs fade in and out by their fade settings.
@@ -231,9 +238,10 @@ gives rough levels, pans and sends.
 | Return | Play the selected song |
 | Home | Go to the start |
 | ⌘L | Loop on / off |
-| Tab, ⇧Tab | Next / previous song (from the playhead, with none selected) |
+| Tab, ⇧Tab | Next / previous song, playhead to its start (from the playhead, with none selected) |
 | Esc | Clear the timeline selection, then deselect the song |
-| ← → | Playhead 5 s back / on (first to the selected song's start / end) |
+| ← → | Playhead 5 s back / on (first to the selected song's start / 5 s before its end) |
+| ⇧⌘1 | Session editor (deselect everything) |
 | = or +, - | Zoom in, out (also with ⌘) |
 | ⌘0 | Zoom to fit |
 | ⌘2 | Zoom to the selected song |

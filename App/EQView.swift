@@ -189,9 +189,6 @@ struct AdvancedEQView: View {
                                value: Binding(get: { b.width }, set: { v in edit(k) { $0.width = v } }),
                                range: ParametricEQ.widths)
                 }
-            } else {
-                Text("Click a point to set its band's type, width or to turn it off.")
-                    .foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
         }
