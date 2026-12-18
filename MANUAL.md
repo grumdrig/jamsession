@@ -53,7 +53,8 @@ From the top:
 - **Editing area**, beside the master: what it shows depends on what's
   selected (see below).
 - The **song list** is a sidebar, hidden at first (the sidebar button, or
-  View > Show Sidebar, ⌃⌘S).
+  View > Show Sidebar, ⌃⌘S); the session remembers whether it's shown.
+  Songs left out of the album are grey.
 
 ### Moving around
 
@@ -82,7 +83,7 @@ states, each with its own editing area.
   the song, and again to zoom back out (also View > Zoom to Song, ⌘2).
 - **Track**: click its header; click it again, or click below the tracks (or
   in the master), to deselect it.
-- View > Session Editor (⇧⌘1) deselects everything, so the editing area
+- View > Session Editor (⌘1) deselects everything, so the editing area
   shows the session. Its waveform
   is drawn yellow (orange in light mode), inside the selected song if
   there is one. Mute, solo and the level slider don't change the selection.
@@ -241,7 +242,7 @@ gives rough levels, pans and sends.
 | Tab, ⇧Tab | Next / previous song, playhead to its start (from the playhead, with none selected) |
 | Esc | Clear the timeline selection, then deselect the song |
 | ← → | Playhead 5 s back / on (first to the selected song's start / 5 s before its end) |
-| ⇧⌘1 | Session editor (deselect everything) |
+| ⌘1 | Session editor (deselect everything) |
 | = or +, - | Zoom in, out (also with ⌘) |
 | ⌘0 | Zoom to fit |
 | ⌘2 | Zoom to the selected song |

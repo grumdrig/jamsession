@@ -20,6 +20,8 @@ public struct Session: Codable, Sendable, Equatable {
     public var tracks: [Track] = []
     public var master = MasterMix()
     public var songs: [Song] = []
+    /// Whether the window shows the song list (restored when it's opened).
+    public var showSongList: Bool?
 
     public static let currentFormat = 1
 
@@ -157,6 +159,7 @@ extension Session {
     enum CodingKeys: String, CodingKey {
         case format, name, date, title, notes, band, setup, destination, disc, sources
         case r16Project = "r16_project", created, tracks, master, songs
+        case showSongList = "show_song_list"
     }
 
     public init(from decoder: Decoder) throws {
@@ -179,6 +182,7 @@ extension Session {
         tracks = try c.decodeIfPresent([Track].self, forKey: .tracks) ?? []
         master = try c.decodeIfPresent(MasterMix.self, forKey: .master) ?? MasterMix()
         songs = try c.decodeIfPresent([Song].self, forKey: .songs) ?? []
+        showSongList = try c.decodeIfPresent(Bool.self, forKey: .showSongList)
     }
 }
 

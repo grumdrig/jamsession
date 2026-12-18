@@ -401,6 +401,13 @@ final class SessionController: ObservableObject {
     /// No song selected: the headers and effects are the whole session's again.
     func deselect() { select(nil) }
 
+    /// Remembers whether the song list is shown, in the session (saved, not undoable).
+    func setShowSongList(_ on: Bool) {
+        guard (session.showSongList ?? false) != on else { return }
+        document.session.showSongList = on
+        if let window, let doc = NSDocumentController.shared.document(for: window) { doc.updateChangeCount(.changeDone) }
+    }
+
     /// Nothing selected (song, track, timeline selection): the editing area shows the session.
     func showSessionEditor() {
         timeSelection = nil

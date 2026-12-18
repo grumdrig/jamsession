@@ -5,8 +5,9 @@ import SwiftUI
 struct DocumentWindow: View {
     @ObservedObject var document: SessionDocument
     @StateObject private var controller: SessionController
-    /// The song list starts hidden (the sidebar button or View > Show Sidebar, ⌃⌘S).
-    @State private var columns = NavigationSplitViewVisibility.detailOnly
+    /// The song list (the sidebar button or View > Show Sidebar, ⌃⌘S): shown
+    /// or hidden as it was when the session was saved (hidden at first).
+    @State private var columns: NavigationSplitViewVisibility
     @Environment(\.undoManager) private var undoManager
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
@@ -16,12 +17,14 @@ struct DocumentWindow: View {
         self.document = document
         self.url = url
         _controller = StateObject(wrappedValue: SessionController(document: document, packageURL: url))
+        _columns = State(initialValue: document.session.showSongList == true ? .all : .detailOnly)
     }
 
     var body: some View {
         NavigationSplitView(columnVisibility: $columns) {
             SongList(controller: controller, document: document)
                 .navigationSplitViewColumnWidth(min: 240, ideal: 300, max: 420)
+                .onChange(of: columns) { controller.setShowSongList(columns != .detailOnly) }
         } detail: {
             VStack(spacing: 0) {
                 TransportBar(controller: controller)

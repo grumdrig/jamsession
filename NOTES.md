@@ -83,7 +83,9 @@ offset on the session level, optional replacements for the other settings,
 a mute, and start/end trims. A track's `link` is its stereo partner's ID
 (on both; `Session.partner`, `linkedSetting`: level and pan aren't shared;
 linking pans upper/lower hard left/right); band mixes keep it as an index.
-`TrackMix.advancedEQ` and `eq_bands` (written only once used; nil: flat). Song `fade_in`/`fade_out` (seconds, default 1).
+`TrackMix.advancedEQ` and `eq_bands` (written only once used; nil: flat).
+`show_song_list`: whether the window shows the song list (UI state, saved
+without an undo step via `updateChangeCount`). Song `fade_in`/`fade_out` (seconds, default 1).
 
 ## Code map
 

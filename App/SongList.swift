@@ -39,7 +39,9 @@ struct SongRow: View {
             Text(number.map(String.init) ?? "–")
                 .font(.callout.monospacedDigit()).foregroundStyle(song.share ? .secondary : .tertiary)
                 .frame(width: 22, alignment: .trailing)
-            EditableName(name: song.name, italic: song.nameGuessed, color: song.nameGuessed ? .orange : .primary,
+            // Excluded from the album: grey.
+            EditableName(name: song.name, italic: song.nameGuessed,
+                         color: song.nameGuessed ? .orange.opacity(song.share ? 1 : 0.55) : song.share ? .primary : .secondary,
                          help: "\(song.name)  \(clock(song.start))–\(clock(song.end))  (\(clock(song.length)))",
                          doubleClickEdits: false, editRequested: renaming,
                          editEnded: { controller.listRenamingID = nil }) { controller.rename(song.id, to: $0) }
@@ -48,7 +50,7 @@ struct SongRow: View {
                     .buttonStyle(.borderless).foregroundStyle(.orange)
                     .help("The name is a guess from the song library. Confirm it (⌘K), or type the right one.")
             }
-            Text(clock(song.length)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            Text(clock(song.length)).font(.caption.monospacedDigit()).foregroundStyle(song.share ? .secondary : .tertiary)
                 .fixedSize()
             LightToggle(symbol: "opticaldisc", isOn: song.share, color: .green,
                         help: "Include in album export") { controller.setShare(song.id, !song.share) }

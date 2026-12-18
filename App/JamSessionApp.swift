@@ -132,7 +132,7 @@ struct SessionCommands: Commands {
         }
         CommandGroup(after: .toolbar) {
             Button("Session Editor") { controller?.showSessionEditor() }
-                .keyboardShortcut("1", modifiers: [.command, .shift])
+                .keyboardShortcut("1")
                 .disabled(controller == nil)
                 .help("Deselect everything, so the editing area shows the session's album, loudness and band mix")
             Button("Deselect Song (Esc)") { controller?.deselect() }
