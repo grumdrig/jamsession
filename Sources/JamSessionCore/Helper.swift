@@ -128,6 +128,7 @@ public struct RecordingDescription: Decodable, Sendable {
     public struct Track: Decodable, Sendable {
         public var channel: Int
         public var name: String?
+        public var pan: Float? = nil     // the setup's, e.g. stereo-mics' left and right
         public var partStart: Double
         public var file: String
         public var duration: Double

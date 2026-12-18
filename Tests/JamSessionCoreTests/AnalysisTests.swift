@@ -119,8 +119,8 @@ import Testing
         name: stereo-mics
         use_when: {track_count: 2}
         channels:
-          - {channel: 0, name: mic L, roles: [room]}
-          - {channel: 1, name: mic R, roles: [room]}
+          - {channel: 0, name: mic L, roles: [room], pan: -1}
+          - {channel: 1, name: mic R, roles: [room], pan: 1}
         detection: {roles: [room], extend_db: 18}
         """.write(to: lib.appending(path: "setups/stereo-mics/setup.yaml"), atomically: true, encoding: .utf8)
     let s = try BandSettings.load(band: "The Band", library: lib)
@@ -130,6 +130,12 @@ import Testing
     let m = try BandSettings.load(band: "the-band", setup: "stereo-mics", library: lib)
     #expect(m.name == "The Band" && m.channels.map(\.name) == ["mic L", "mic R"] && m.detectionRoles == ["room"])
     #expect(m.detection.extendDB == 18 && m.detection.activeDB == 10)
+    // The setup's channels go onto the tracks recorded (R16 tracks 7-8), with their pans.
+    let f = m.fitted(to: [7, 6])
+    #expect(f.channels.map(\.channel) == [6, 7] && f.channels.map(\.pan) == [-1, 1])
+    #expect(m.fitted(to: [0, 1]).channels.map(\.channel) == [0, 1] && m.fitted(to: [1, 2, 3]).channels.map(\.channel) == [0, 1])
+    let n = try BandSettings.none(setup: "stereo-mics", library: lib)
+    #expect(n.channels.map(\.name) == ["mic L", "mic R"] && n.setup == "stereo-mics")
     #expect(BandSettings.chooseSetup(tracks: [7, 8], requested: nil, library: lib) == "stereo-mics")
     #expect(BandSettings.chooseSetup(tracks: [1, 2, 3], requested: nil, library: lib) == nil)
     #expect(BandSettings.chooseSetup(tracks: [7, 8], requested: "none", library: lib) == nil)

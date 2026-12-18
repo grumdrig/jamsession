@@ -26,6 +26,12 @@ The audio is copied as FLAC in the background meanwhile. The new session
 has the band's default mix, the songs found, and names guessed from the
 band's song library (in italics with "?" until confirmed).
 
+A recording of just two tracks is taken to be the R16's built-in stereo
+mics (the `stereo-mics` setup, whichever two tracks they were recorded on,
+usually 7 and 8): its tracks are named mic L and mic R and panned left and
+right, and songs are found the way that suits room mics. This works with or
+without a band.
+
 ## The session window
 
 From the top:

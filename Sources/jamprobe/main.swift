@@ -185,6 +185,7 @@ do {
         let (a, t) = try time { try Analyzer.analyze(dirs, band: band) }
         print(String(format: "%.1f s; band %@, setup %@; tried %@", t, a.band ?? "-", a.setup ?? "-",
                      a.bandsTried.map { "\($0.band) \($0.confident)" }.joined(separator: ", ")))
+        for t in a.tracks { print("  track \(t.channel + 1): \(t.name ?? "-")" + (t.pan.map { ", pan \($0)" } ?? "")) }
         for s in a.songs { print(String(format: "  %7.1f-%7.1f %@ (%@)", s.start, s.end, s.name, s.guess)) }
 
     case "compare":

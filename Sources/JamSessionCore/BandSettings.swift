@@ -11,6 +11,7 @@ public struct BandSettings: Sendable {
         public var channel: Int
         public var name: String
         public var roles: [String]
+        public var pan: Float? = nil     // -1 (left) ... 1 (right), for a setup's tracks
     }
 
     /// Thresholds for trusting a song library guess (see SongLibrary.guess).
@@ -50,8 +51,10 @@ public struct BandSettings: Sendable {
     ]
 
     /// Settings with no band: detection uses every track; no song library.
-    public static func none(library: URL = Library.standardURL) throws -> BandSettings {
-        try BandSettings(band: "", raw: defaults, setup: nil, library: library)
+    /// No band's settings: the defaults (with the setup's tracks, if given).
+    public static func none(setup: String? = nil, library: URL = Library.standardURL) throws -> BandSettings {
+        let (raw, setupID) = try withSetup(defaults, setup, library: library)
+        return try BandSettings(band: "", raw: raw, setup: setupID, library: library)
     }
 
     /// The band's settings (with the setup's tracks, if given).
@@ -61,18 +64,19 @@ public struct BandSettings: Sendable {
         guard FileManager.default.fileExists(atPath: file.path) else {
             throw JamError("unknown band \(id) (known: \(listBands(library: library).joined(separator: ", ")))")
         }
-        var raw = deepMerge(defaults, try readYAML(file))
-        var setupID: String?
-        if let setup {
-            let s = slugify(setup)
-            let sfile = library.appending(path: "setups/\(s)/setup.yaml")
-            guard FileManager.default.fileExists(atPath: sfile.path) else { throw JamError("unknown setup \(s)") }
-            var over = try readYAML(sfile)
-            over.removeValue(forKey: "name")
-            raw = deepMerge(raw, over)
-            setupID = s
-        }
+        let (raw, setupID) = try withSetup(deepMerge(defaults, try readYAML(file)), setup, library: library)
         return try BandSettings(band: id, raw: raw, setup: setupID, library: library)
+    }
+
+    /// The settings with the setup's merged over them (but not its name).
+    static func withSetup(_ raw: [String: Any], _ setup: String?, library: URL) throws -> ([String: Any], String?) {
+        guard let setup else { return (raw, nil) }
+        let s = slugify(setup)
+        let sfile = library.appending(path: "setups/\(s)/setup.yaml")
+        guard FileManager.default.fileExists(atPath: sfile.path) else { throw JamError("unknown setup \(s)") }
+        var over = try readYAML(sfile)
+        over.removeValue(forKey: "name")
+        return (deepMerge(raw, over), s)
     }
 
     init(band: String, raw: [String: Any], setup: String?, library: URL) throws {
@@ -83,7 +87,9 @@ public struct BandSettings: Sendable {
         publishDir = (raw["publish_dir"] as? String).map { NSString(string: $0).expandingTildeInPath }
         channels = ((raw["channels"] as? [[String: Any]]) ?? []).compactMap { c in
             guard let ch = Self.int(c["channel"]), let name = c["name"] else { return nil }
-            return Channel(channel: ch, name: "\(name)", roles: (c["roles"] as? [Any])?.map { "\($0)" } ?? [])
+            let pan = (c["pan"] as? Double).map(Float.init) ?? Self.int(c["pan"]).map(Float.init)
+            return Channel(channel: ch, name: "\(name)", roles: (c["roles"] as? [Any])?.map { "\($0)" } ?? [],
+                           pan: pan.map { max(-1, min(1, $0)) })
         }.sorted { $0.channel < $1.channel }
         var det = (raw["detection"] as? [String: Any]) ?? [:]
         detectionRoles = (det.removeValue(forKey: "roles") as? [Any])?.map { "\($0)" } ?? []
@@ -132,6 +138,18 @@ public struct BandSettings: Sendable {
             return name
         }
         return nil
+    }
+
+    /// The settings with their channels renumbered, in order, onto the
+    /// recording's when none of them were recorded but as many tracks were:
+    /// stereo-mics' channels 0-1 are usually R16 tracks 7-8 (channels 6-7).
+    public func fitted(to recorded: [Int]) -> BandSettings {
+        let recorded = recorded.sorted()
+        guard !channels.isEmpty, channels.count == recorded.count,
+              Set(channels.map(\.channel)).isDisjoint(with: recorded) else { return self }
+        var s = self
+        for (i, ch) in recorded.enumerated() { s.channels[i].channel = ch }
+        return s
     }
 
     // MARK: helpers

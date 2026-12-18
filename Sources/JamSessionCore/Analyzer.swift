@@ -30,14 +30,14 @@ public enum Analyzer {
     }
 
     static func describe(_ rec: R16Recording, settings: BandSettings?) -> RecordingDescription {
-        let names = Dictionary((settings?.channels ?? []).map { ($0.channel, $0.name) }, uniquingKeysWith: { a, _ in a })
+        let chans = Dictionary((settings?.channels ?? []).map { ($0.channel, $0) }, uniquingKeysWith: { a, _ in a })
         let f = DateFormatter()
         f.dateFormat = "yyyy-MM-dd"
         let name = rec.defaultName
         var tracks: [RecordingDescription.Track] = []
         for part in rec.parts {
             for ch in part.project.files.keys.sorted() {
-                tracks.append(.init(channel: ch, name: names[ch], partStart: part.start, file: part.project.files[ch]!.path,
+                tracks.append(.init(channel: ch, name: chans[ch]?.name, pan: chans[ch]?.pan, partStart: part.start, file: part.project.files[ch]!.path,
                                     duration: ((part.project.durations[ch] ?? 0) * 1000).rounded() / 1000))
             }
         }
@@ -58,16 +58,18 @@ public enum Analyzer {
         let envelopes = try Self.envelopes(rec)
         var tried: [Analysis.Tried] = []
         var settings: BandSettings?, songs: [Detect.Song], guesses: [SongGuess] = []
+        // Without a band, the setup still names and pans the tracks.
+        let noBand = try BandSettings.none(setup: setup, library: library).fitted(to: rec.channels)
         if band == "none" {
-            songs = try detect(rec, envelopes, try .none(library: library))
+            songs = try detect(rec, envelopes, noBand)
         } else if let band {
-            let s = try BandSettings.load(band: band, setup: setup, library: library)
+            let s = try BandSettings.load(band: band, setup: setup, library: library).fitted(to: rec.channels)
             settings = s
             songs = try detect(rec, envelopes, s)
             if guess { guesses = try guessNames(rec, s, songs) }
         } else {
             let candidates = BandSettings.listBands(library: library)
-                .compactMap { try? BandSettings.load(band: $0, setup: setup, library: library) }
+                .compactMap { try? BandSettings.load(band: $0, setup: setup, library: library).fitted(to: rec.channels) }
                 .filter { !$0.songLibrary.songs().isEmpty }
             var results: [(BandSettings, [Detect.Song], [SongGuess], Int)] = []
             for (k, s) in candidates.enumerated() {
@@ -86,11 +88,11 @@ public enum Analyzer {
             if let top = order.first, best >= 2, best >= 2 * runnerUp {
                 (settings, songs, guesses) = (results[top].0, results[top].1, results[top].2)
             } else {   // not recognised: find the songs with the default settings, no names
-                songs = try detect(rec, envelopes, try .none(library: library))
+                songs = try detect(rec, envelopes, noBand)
             }
         }
         progress(1)
-        let d = describe(rec, settings: settings)
+        let d = describe(rec, settings: settings ?? noBand)
         let out = songs.enumerated().map { i, s -> Analysis.Song in
             let g = i < guesses.count ? guesses[i] : nil
             let level = g?.level ?? "none"

@@ -73,6 +73,7 @@ public enum Importer {
             }
             var track = Session.Track(name: pieces.first?.name ?? "Track \(ch + 1)", channel: ch, clips: clips)
             track.instrument = Session.Instrument.guess(track.name)   // kept if the track's renamed
+            if let pan = pieces.first?.pan { track.mix.pan = pan }
             session.tracks.append(track)
         }
         session.songs = a.songs.map { s in
