@@ -12,6 +12,7 @@ public struct BandMix: Codable, Sendable, Equatable {
         public var name: String
         public var instrument: Session.Instrument?
         public var mix: TrackMix
+        public var link: Int? = nil     // the other half of its stereo pair (an index in tracks)
     }
 
     public var format = 1
@@ -141,30 +142,42 @@ extension Session {
     /// The session's mix as a band default: its tracks in their order, and the master.
     public var bandMix: BandMix {
         var m = BandMix()
-        m.tracks = tracks.map { BandMix.Track(channel: $0.channel, name: $0.name, instrument: $0.instrument, mix: $0.mix) }
+        m.tracks = tracks.indices.map { i in
+            let t = tracks[i]
+            return BandMix.Track(channel: t.channel, name: t.name, instrument: t.instrument, mix: t.mix, link: partner(i))
+        }
         m.master = master
         return m
     }
 
     /// Gives the tracks the band's mix: each track that matches one of the
     /// band's (by channel, else by name) gets its effects and instrument, and
-    /// the tracks are put in the band's order (unmatched ones after). Names
-    /// stay as they are. Returns how many tracks matched.
+    /// the tracks are put in the band's order (unmatched ones after), and
+    /// stereo pairs linked. Names stay as they are. Returns how many tracks matched.
     @discardableResult
     public mutating func apply(_ band: BandMix) -> Int {
         var order: [Int: Int] = [:]   // session track index -> place in the band's order
         var used = Set<Int>()
+        var matched: [Int: String] = [:]   // the band's track index -> session track ID
         for (k, bt) in band.tracks.enumerated() {
             let i = tracks.indices.first { i in !used.contains(i) && bt.channel != nil && tracks[i].channel == bt.channel }
                 ?? tracks.indices.first { i in !used.contains(i) && tracks[i].name.lowercased() == bt.name.lowercased() }
             guard let i else { continue }
             used.insert(i)
             order[i] = k
+            matched[k] = tracks[i].id
             tracks[i].mix = bt.mix
             if let inst = bt.instrument { tracks[i].instrument = inst }
         }
         let indexed = tracks.enumerated().map { (i, t) in (order[i] ?? band.tracks.count + i, t) }
         tracks = indexed.sorted { $0.0 < $1.0 }.map(\.1)
+        for (k, bt) in band.tracks.enumerated() {
+            guard let l = bt.link, let a = matched[k], let b = matched[l],
+                  let i = tracks.firstIndex(where: { $0.id == a }), let j = tracks.firstIndex(where: { $0.id == b }),
+                  partner(i) != j else { continue }
+            unlink(i); unlink(j)
+            tracks[i].link = b; tracks[j].link = a
+        }
         master = band.master
         return used.count
     }

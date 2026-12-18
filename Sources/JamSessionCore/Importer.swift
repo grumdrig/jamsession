@@ -81,6 +81,7 @@ public enum Importer {
         session.sources = a.parts.map(\.dir)
         session.r16Project = a.r16Project
         session.created = Date()
+        var setupPanned: [Int] = []
         for ch in Set(a.tracks.map(\.channel)).sorted() {
             let pieces = a.tracks.filter { $0.channel == ch }
             let clips = pieces.compactMap { t -> Session.Clip? in
@@ -89,8 +90,13 @@ public enum Importer {
             }
             var track = Session.Track(name: pieces.first?.name ?? "Track \(ch + 1)", channel: ch, clips: clips)
             track.instrument = Session.Instrument.guess(track.name)   // kept if the track's renamed
-            if let pan = pieces.first?.pan { track.mix.pan = pan }
+            if let pan = pieces.first?.pan { track.mix.pan = pan; setupPanned.append(session.tracks.count) }
             session.tracks.append(track)
+        }
+        // A stereo pair from the setup (stereo-mics' left and right): linked.
+        if setupPanned.count == 2,
+           session.tracks[setupPanned[0]].mix.pan == -session.tracks[setupPanned[1]].mix.pan {
+            session.link(setupPanned[0], setupPanned[1])
         }
         session.songs = a.songs.map { s in
             var song = Session.Song(name: s.name, start: s.start, end: s.end)

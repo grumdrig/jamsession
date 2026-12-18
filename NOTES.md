@@ -78,7 +78,8 @@ Songs have an ID in snowmound.com's style (10 URL-safe base64 chars),
 written to the MP3 as `TXXX:soundmound_id`; the site keys plays and votes
 by it, so republishing keeps them. A song's per-track `SongTrack`: a level
 offset on the session level, optional replacements for the other settings,
-a mute, and start/end trims. Song `fade_in`/`fade_out` (seconds, default 1).
+a mute, and start/end trims. A track's `link` is its stereo partner's ID
+(on both; `Session.partner`, `linkedValue`); band mixes keep it as an index. Song `fade_in`/`fade_out` (seconds, default 1).
 
 ## Code map
 

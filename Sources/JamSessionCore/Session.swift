@@ -35,6 +35,9 @@ public struct Session: Codable, Sendable, Equatable {
         public var instrument: Instrument?  // nil: guessed from the name
         public var clips: [Clip] = []
         public var mix = TrackMix()
+        /// The other half of a stereo pair this track is linked with (its ID):
+        /// changing one's settings changes the other's.
+        public var link: String?
 
         public init(id: String = makeID(6), name: String, channel: Int? = nil, clips: [Clip] = []) {
             self.id = id; self.name = name; self.channel = channel; self.clips = clips
@@ -180,7 +183,7 @@ extension Session {
 }
 
 extension Session.Track {
-    enum CodingKeys: String, CodingKey { case id, name, channel, instrument, clips, mix }
+    enum CodingKeys: String, CodingKey { case id, name, channel, instrument, clips, mix, link }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -190,6 +193,43 @@ extension Session.Track {
         instrument = try? c.decodeIfPresent(Session.Instrument.self, forKey: .instrument)   // unknown: guess
         clips = try c.decodeIfPresent([Session.Clip].self, forKey: .clips) ?? []
         mix = try c.decodeIfPresent(TrackMix.self, forKey: .mix) ?? TrackMix()
+        link = try c.decodeIfPresent(String.self, forKey: .link)
+    }
+}
+
+// Stereo pairs: two tracks linked so that changing a setting on one changes
+// the other's (the pan mirrored, the level by the same amount, the rest the same).
+extension Session {
+    /// The index of the track linked with track ti, if any.
+    public func partner(_ ti: Int) -> Int? {
+        guard tracks.indices.contains(ti), let id = tracks[ti].link else { return nil }
+        return tracks.firstIndex { $0.id == id && $0.link == tracks[ti].id }
+    }
+
+    /// Links tracks a and b as a stereo pair (unlinking them from any others).
+    /// b takes a's effects, sends and mute; each keeps its level and pan.
+    public mutating func link(_ a: Int, _ b: Int) {
+        guard a != b, tracks.indices.contains(a), tracks.indices.contains(b) else { return }
+        unlink(a); unlink(b)
+        tracks[a].link = tracks[b].id
+        tracks[b].link = tracks[a].id
+        let (gain, pan) = (tracks[b].mix.gainDB, tracks[b].mix.pan)
+        tracks[b].mix = tracks[a].mix
+        tracks[b].mix.gainDB = gain; tracks[b].mix.pan = pan
+    }
+
+    public mutating func unlink(_ ti: Int) {
+        if let p = partner(ti) { tracks[p].link = nil }
+        if tracks.indices.contains(ti) { tracks[ti].link = nil }
+    }
+
+    /// The partner's new value when a linked track's setting goes from
+    /// `old` to `new`: the level moves by the same amount, the pan mirrors.
+    public static func linkedValue(_ key: WritableKeyPath<TrackMix, Float>, old: Float, new: Float,
+                                   partner: Float) -> Float {
+        if key == \TrackMix.gainDB { return partner + (new - old) }
+        if key == \TrackMix.pan { return -new }
+        return new
     }
 }
 

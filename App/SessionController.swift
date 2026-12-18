@@ -261,11 +261,13 @@ final class SessionController: ObservableObject {
     }
 
     /// ← and →: the playhead 5 s back or on; with a song selected, ← goes to
-    /// its start first.
+    /// its start first and → to its end.
     func nudgePlayhead(_ step: Int) {
         let t = position
         if step < 0, let s = selectedSong, t > s.start + 0.5 {
             seek(to: s.start)
+        } else if step > 0, let s = selectedSong, t < s.end - 0.5 {
+            seek(to: s.end)
         } else {
             seek(to: t + 5 * Double(step))
         }
@@ -406,8 +408,11 @@ final class SessionController: ObservableObject {
     /// it if it's already selected.
     func toggleTrack(_ id: String) { selectTrack(selectedTrackID == id ? nil : id) }
 
+    /// Solos or unsolos the track (and its stereo partner).
     func toggleSolo(_ id: String) {
-        if soloed.contains(id) { soloed.remove(id) } else { soloed.insert(id) }
+        guard let ti = session.tracks.firstIndex(where: { $0.id == id }) else { return }
+        let ids = withPartner(ti).map { session.tracks[$0].id }
+        if soloed.contains(id) { soloed.subtract(ids) } else { soloed.formUnion(ids) }
     }
 
     /// Double-clicking a song's title: selects it and zooms to it, or if it's
@@ -483,15 +488,37 @@ final class SessionController: ObservableObject {
         return session.tracks[ti].mix
     }
 
-    /// Changes a setting during a drag (see beginContinuousEdit).
+    /// Changes a setting during a drag (see beginContinuousEdit). A linked
+    /// track's partner follows (see Session.linkedValue).
     func setValue(track ti: Int, _ key: WritableKeyPath<TrackMix, Float>, _ value: Float) {
+        let partner = session.partner(ti).map { p in
+            (p, Session.linkedValue(key, old: mix(track: ti)[keyPath: key], new: value, partner: mix(track: p)[keyPath: key]))
+        }
         if let si = editingSongIndex {
             let id = session.songs[si].id
-            update { $0.setSongValue(song: id, track: ti, key, value) }
+            update { s in
+                s.setSongValue(song: id, track: ti, key, value)
+                if let (p, v) = partner { s.setSongValue(song: id, track: p, key, v) }
+            }
         } else {
-            update { $0.tracks[ti].mix[keyPath: key] = value }
+            update { s in
+                s.tracks[ti].mix[keyPath: key] = value
+                if let (p, v) = partner { s.tracks[p].mix[keyPath: key] = v }
+            }
         }
     }
+
+    /// Track ti and its stereo partner, if it's linked.
+    func withPartner(_ ti: Int) -> [Int] { [ti] + (session.partner(ti).map { [$0] } ?? []) }
+
+    /// Links the track with the one above (-1) or below (1) as a stereo pair.
+    func linkTrack(_ ti: Int, _ direction: Int) {
+        let other = ti + direction
+        guard session.tracks.indices.contains(ti), session.tracks.indices.contains(other) else { return }
+        modify("Link Stereo Pair") { $0.link(ti, other) }
+    }
+
+    func unlinkTrack(_ ti: Int) { modify("Unlink Stereo Pair") { $0.unlink(ti) } }
 
     /// Whether the song in song view has its own value for the setting.
     func overrides(track ti: Int, _ key: WritableKeyPath<TrackMix, Float>) -> Bool {
@@ -503,18 +530,23 @@ final class SessionController: ObservableObject {
     func resetValue(track ti: Int, _ key: WritableKeyPath<TrackMix, Float>) {
         if let si = editingSongIndex {
             let id = session.songs[si].id
-            modify("Use Session Setting") { $0.resetSongValue(song: id, track: ti, key) }
+            modify("Use Session Setting") { s in for t in withPartner(ti) { s.resetSongValue(song: id, track: t, key) } }
+        } else if key == \TrackMix.pan, let p = session.partner(ti) {
+            modify("Reset") { $0.tracks[ti].mix.pan = 0; $0.tracks[p].mix.pan = 0 }
+        } else if key == \TrackMix.gainDB, let p = session.partner(ti) {   // keeps the pair's balance
+            let d = session.tracks[ti].mix.gainDB
+            modify("Reset") { $0.tracks[ti].mix.gainDB = 0; $0.tracks[p].mix.gainDB -= d }
         } else {
-            modify("Reset") { $0.tracks[ti].mix[keyPath: key] = TrackMix()[keyPath: key] }
+            modify("Reset") { s in for t in withPartner(ti) { s.tracks[t].mix[keyPath: key] = TrackMix()[keyPath: key] } }
         }
     }
 
     func setMute(track ti: Int, _ on: Bool) {
         if let si = editingSongIndex {
             let id = session.songs[si].id
-            modify(on ? "Mute in Song" : "Unmute in Song") { $0.setSongMute(song: id, track: ti, on) }
+            modify(on ? "Mute in Song" : "Unmute in Song") { s in for t in withPartner(ti) { s.setSongMute(song: id, track: t, on) } }
         } else {
-            modify(on ? "Mute" : "Unmute") { $0.tracks[ti].mix.mute = on }
+            modify(on ? "Mute" : "Unmute") { s in for t in withPartner(ti) { s.tracks[t].mix.mute = on } }
         }
     }
 

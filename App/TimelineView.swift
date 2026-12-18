@@ -561,7 +561,11 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
             drag = .select(anchor: anchor, startX: startX, moved: moved)
         case .pan: return
         case .trim(let song, let track, let isStart):
-            c.update { $0.setTrim(song: song, track: track, isStart: isStart, to: t) }
+            c.update { s in   // a stereo pair's halves are trimmed together
+                let ti = s.tracks.firstIndex { $0.id == track }
+                let pair = [track] + (ti.flatMap { s.partner($0) }.map { [s.tracks[$0].id] } ?? [])
+                for id in pair { s.setTrim(song: song, track: id, isStart: isStart, to: t) }
+            }
         case .edge(let id, let isStart):
             guard let i = c.session.songIndex(id) else { return }
             let s = c.session.songs[i]

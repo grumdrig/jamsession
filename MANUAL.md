@@ -35,8 +35,8 @@ band's song library (in italics with "?" until confirmed).
 
 A recording of just two tracks is taken to be the R16's built-in stereo
 mics (the `stereo-mics` setup, whichever two tracks they were recorded on,
-usually 7 and 8): its tracks are named mic L and mic R and panned left and
-right, and songs are found the way that suits room mics. This works with or
+usually 7 and 8): its tracks are named mic L and mic R, panned left and
+right and linked as a stereo pair, and songs are found the way that suits room mics. This works with or
 without a band.
 
 ## The session window
@@ -58,7 +58,8 @@ From the top:
 ### Moving around
 
 - Click in the tracks to move the playhead. ← → move it 5 seconds back or
-  on; with a song selected, ← goes to the song's start first. Drag along
+  on; with a song selected, ← goes to the song's start first and → to its
+  end. Drag along
   the song lane, or scroll, to see more. = (or +) and - zoom; ⌘0 zooms to fit (again: ten minutes around the
   playhead). Pinch and scroll work too.
 - Follow (the → button, off to begin with) keeps the playhead in view while
@@ -121,6 +122,17 @@ Sliders change as you drag, and a whole drag is one undo step.
 Mute and solo are in the track headers. Solo is for listening and isn't
 saved. Muted waveforms are grey (and soloing greys out the others); a muted
 selected track is a washed-out yellow.
+
+### Stereo pairs
+
+Control-click a track's header and choose **Link with … as Stereo Pair** to
+pair it with the track above or below (e.g. room mics left and right). The
+other track takes this one's effects and sends; each keeps its level and
+pan. Both headers then show a link icon, and changing either track changes
+both, in the session or a song: the level moves both by the same amount
+(keeping their balance), the pan mirrors (one left, the other right), and
+the other settings, mute, solo and trims are the same for both.
+**Unlink Stereo Pair** in the same menu separates them again.
 
 ## Songs
 
@@ -191,7 +203,7 @@ writes MP3s:
 ## The band's default mix
 
 File > Save Mix as Band Default… saves the session's mix (each track's name,
-instrument, settings and order, and the master) as what the band's new
+instrument, settings, order and stereo pairing, and the master) as what the band's new
 sessions start with. File > Use Band Default Mix applies it to this session
 (one undo step). With nothing saved yet, the band's old REAPER template
 gives rough levels, pans and sends.
@@ -206,7 +218,7 @@ gives rough levels, pans and sends.
 | ⌘L | Loop on / off |
 | Tab, ⇧Tab | Next / previous song (from the playhead, with none selected) |
 | Esc | Clear the timeline selection, then deselect the song |
-| ← → | Playhead 5 s back / on (←: to the selected song's start first) |
+| ← → | Playhead 5 s back / on (first to the selected song's start / end) |
 | = or +, - | Zoom in, out (also with ⌘) |
 | ⌘0 | Zoom to fit |
 | ⌘2 | Zoom to the selected song |

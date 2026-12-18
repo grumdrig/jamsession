@@ -299,7 +299,7 @@ final class ImportModel: ObservableObject {
                         guard gen == self.generation else { return }
                         let percent = "(\(Int(f * 100))%)…"
                         if !self.importing { self.status = "Encoding audio as FLAC \(percent)" }
-                        else if self.status.hasPrefix("Finishing the copy") { self.status = "Finishing the copy \(percent)" }
+                        else if self.status.hasPrefix("Finishing audio encoding") { self.status = "Finishing audio encoding \(percent)" }
                     }
                 })
             }
@@ -392,7 +392,7 @@ final class ImportModel: ObservableObject {
         let album = albumTitle, date = dateString, trash = trashOriginal
         Task {
             do {
-                status = "Finishing the copy…"
+                status = "Finishing audio encoding…"
                 let copies = try await copyTask.value
                 // Waveforms from the source WAVs while the songs are found, so
                 // the new session opens with them drawn.

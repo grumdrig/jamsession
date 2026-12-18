@@ -138,6 +138,12 @@ struct TrackHeader: View {
                 .help("The instrument (click to change)")
                 EditableName(name: track.name, font: .callout.weight(.medium),
                              help: "Double-click to rename") { controller.renameTrack(index, to: $0) }
+                if let p = controller.session.partner(index) {
+                    Image(systemName: "link")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .help("Linked with \(controller.session.tracks[p].name) as a stereo pair: changing one changes "
+                              + "both (Control-click to unlink)")
+                }
             }
             if !controller.hasAudio(track: index) {
                 Text("No audio in this song").font(.caption).foregroundStyle(.secondary)
@@ -190,6 +196,19 @@ struct TrackHeader: View {
         // instrument menu take their own clicks without changing the selection.
         .onTapGesture { controller.toggleTrack(track.id) }
         .opacity(mix.mute || !controller.hasAudio(track: index) ? 0.55 : 1)
+        .contextMenu {
+            if controller.session.partner(index) != nil {
+                Button("Unlink Stereo Pair") { controller.unlinkTrack(index) }
+            } else {
+                let tracks = controller.session.tracks
+                if index > 0 {
+                    Button("Link with \(tracks[index - 1].name) as Stereo Pair") { controller.linkTrack(index, -1) }
+                }
+                if index + 1 < tracks.count {
+                    Button("Link with \(tracks[index + 1].name) as Stereo Pair") { controller.linkTrack(index, 1) }
+                }
+            }
+        }
         .onDrag {
             controller.draggingTrackID = track.id
             return NSItemProvider(object: track.id as NSString)
