@@ -22,7 +22,7 @@ targets:
         CFBundleName: Jam Session
         CFBundleDisplayName: Jam Session
         CFBundleShortVersionString: "0.1"
-        CFBundleVersion: "3"
+        CFBundleVersion: "4"
         CFBundleIconFile: AppIcon
         LSApplicationCategoryType: public.app-category.music
         NSHumanReadableCopyright: ""

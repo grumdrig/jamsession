@@ -17,7 +17,22 @@ func gradient(_ c: CGContext, _ colors: [CGColor], from a: CGPoint, to b: CGPoin
 }
 
 func draw(_ c: CGContext) {
-    // (CoreGraphics: y goes up.) The jar sits in Apple's icon grid, ~824 px of 1024.
+    // (CoreGraphics: y goes up.) A full rounded square in Apple's icon grid
+    // (824 px of 1024): macOS 26 puts any other shape on a grey tile.
+    let tile = CGPath(roundedRect: CGRect(x: 100, y: 100, width: 824, height: 824),
+                      cornerWidth: 185, cornerHeight: 185, transform: nil)
+    c.saveGState()
+    c.addPath(tile); c.clip()
+    gradient(c, [color(0x4f86c0), color(0x1f3d6b)], from: CGPoint(x: 0, y: 924), to: CGPoint(x: 0, y: 100))
+    c.restoreGState()
+    // The jar, drawn on the same 1024 grid, scaled down to sit on the tile.
+    c.saveGState()
+    c.translateBy(x: 512, y: 500); c.scaleBy(x: 0.76, y: 0.76); c.translateBy(x: -512, y: -530)
+    drawJar(c)
+    c.restoreGState()
+}
+
+func drawJar(_ c: CGContext) {
     let body = CGRect(x: 222, y: 112, width: 580, height: 600)
     let bodyPath = CGPath(roundedRect: body, cornerWidth: 120, cornerHeight: 120, transform: nil)
 
