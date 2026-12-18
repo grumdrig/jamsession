@@ -176,6 +176,17 @@ do {
                          t.mix.pan, t.mix.ambience, t.mix.reverb, t.mix.mute ? "  muted" : ""))
         }
 
+    case "analyze":   // analyze <R16 folder>... [--band <band>]: what import finds (Swift only)
+        var dirs: [URL] = [], band: String?
+        var i = 1
+        while i < args.count {
+            if args[i] == "--band", i + 1 < args.count { band = args[i + 1]; i += 2 } else { dirs.append(URL(filePath: args[i])); i += 1 }
+        }
+        let (a, t) = try time { try Analyzer.analyze(dirs, band: band) }
+        print(String(format: "%.1f s; band %@, setup %@; tried %@", t, a.band ?? "-", a.setup ?? "-",
+                     a.bandsTried.map { "\($0.band) \($0.confident)" }.joined(separator: ", ")))
+        for s in a.songs { print(String(format: "  %7.1f-%7.1f %@ (%@)", s.start, s.end, s.name, s.guess)) }
+
     case "compare":
         var dirs: [URL] = [], band: String?
         var i = 1

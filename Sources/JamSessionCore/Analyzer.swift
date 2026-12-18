@@ -147,7 +147,10 @@ public enum Analyzer {
                            progress: @escaping @Sendable (Double) -> Void = { _ in }) throws -> [SongGuess] {
         let lib = s.songLibrary
         guard !lib.songs().isEmpty else { return [] }
-        let pieces = s.channels.map { rec.pieces($0.channel) }.filter { !$0.isEmpty }
+        // The band's tracks, else every track (a setup's channels needn't be
+        // the R16 tracks recorded: stereo-mics' 0-1 can be tracks 7-8).
+        var pieces = s.channels.map { rec.pieces($0.channel) }.filter { !$0.isEmpty }
+        if pieces.isEmpty { pieces = rec.channels.map { rec.pieces($0) }.filter { !$0.isEmpty } }
         guard !pieces.isEmpty else { return [] }
         final class Box: @unchecked Sendable {
             var out: [SongGuess?]; var done = 0; var error: Error?; let lock = NSLock()
