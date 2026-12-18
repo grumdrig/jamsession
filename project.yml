@@ -22,7 +22,8 @@ targets:
         CFBundleName: Jam Session
         CFBundleDisplayName: Jam Session
         CFBundleShortVersionString: "0.1"
-        CFBundleVersion: "2"
+        CFBundleVersion: "3"
+        CFBundleIconFile: AppIcon
         LSApplicationCategoryType: public.app-category.music
         NSHumanReadableCopyright: ""
         CFBundleDocumentTypes:
@@ -47,4 +48,3 @@ targets:
         ENABLE_HARDENED_RUNTIME: NO
         ENABLE_APP_SANDBOX: NO
         COMBINE_HIDPI_IMAGES: YES
-        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon

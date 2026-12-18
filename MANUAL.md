@@ -118,6 +118,11 @@ selected track is a washed-out yellow.
 - **Identify Song** (🔍, or Song > Identify Song) compares the song with the
   band's known songs and lists the closest, with how alike they are (green:
   confident; yellow: maybe). Click one to name the song.
+- **Identify All Songs** (Song menu) does that for every song that's
+  untitled or has a guessed name, as import does: a confident match names
+  the song, a likely one names it as a guess to confirm, and songs you've
+  named are left alone (one undo step). Import only names songs when the
+  band is known (recognised, or picked).
 - **Album export** and **fingerprint** switches (also ⇧⌘E and ⇧⌘F, and the
   lights in the song list). Songs keep their numbers whether they're
   exported or not.

@@ -91,6 +91,12 @@ extension Session {
     }
 
     /// "untitled N", with N one more than any untitled song so far.
+    /// Whether a song still has the name it was given when it was found or
+    /// added ("untitled 4").
+    public static func isUntitled(_ name: String) -> Bool {
+        name.hasPrefix("untitled ") && Int(name.dropFirst(9)) != nil
+    }
+
     public func nextUntitledName() -> String {
         let used = songs.compactMap { s -> Int? in
             guard s.name.hasPrefix("untitled ") else { return nil }

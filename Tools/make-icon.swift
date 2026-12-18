@@ -1,5 +1,5 @@
-// Draws the app icon, a jam jar with music notes on its label, into
-// App/Assets.xcassets/AppIcon.appiconset at every size macOS wants.
+// Draws the app icon, a jam jar with music notes on its label, at every
+// size macOS wants, into App/AppIcon.icns.
 //
 //     swift Tools/make-icon.swift
 import AppKit
@@ -157,18 +157,20 @@ func render(_ size: Int) -> Data {
     return rep.representation(using: .png, properties: [:])!
 }
 
-let dir = URL(fileURLWithPath: "App/Assets.xcassets/AppIcon.appiconset")
+// An iconset of every size, made into App/AppIcon.icns by iconutil. (The
+// asset catalog's app icon came out of this Xcode's actool with only two
+// sizes, so the Dock and ⌘-Tab had none to show.)
+let dir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("AppIcon.iconset")
+try? FileManager.default.removeItem(at: dir)
 try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-var images: [[String: String]] = []
 for pt in [16, 32, 128, 256, 512] {
     for scale in [1, 2] {
-        let name = "icon_\(pt)x\(pt)\(scale == 2 ? "@2x" : "").png"
-        try render(pt * scale).write(to: dir.appendingPathComponent(name))
-        images.append(["idiom": "mac", "size": "\(pt)x\(pt)", "scale": "\(scale)x", "filename": name])
+        try render(pt * scale).write(to: dir.appendingPathComponent("icon_\(pt)x\(pt)\(scale == 2 ? "@2x" : "").png"))
     }
 }
-let contents: [String: Any] = ["images": images, "info": ["version": 1, "author": "xcode"]]
-try JSONSerialization.data(withJSONObject: contents, options: [.prettyPrinted, .sortedKeys])
-    .write(to: dir.appendingPathComponent("Contents.json"))
-try Data(#"{"info":{"version":1,"author":"xcode"}}"#.utf8).write(to: dir.deletingLastPathComponent().appendingPathComponent("Contents.json"))
-print("Wrote \(images.count) images to \(dir.path)")
+let iconutil = Process()
+iconutil.executableURL = URL(fileURLWithPath: "/usr/bin/iconutil")
+iconutil.arguments = ["-c", "icns", "-o", "App/AppIcon.icns", dir.path]
+try iconutil.run()
+iconutil.waitUntilExit()
+print(iconutil.terminationStatus == 0 ? "Wrote App/AppIcon.icns" : "iconutil failed")

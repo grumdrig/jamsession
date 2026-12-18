@@ -126,7 +126,8 @@ Info.plist aren't checked in):
   `ImportView`, `PublishView`.
 
 `Tools/make-icon.swift` draws the app icon (a jam jar with a gingham lid and
-music notes on its label) into `App/Assets.xcassets/AppIcon.appiconset`:
+music notes on its label) into `App/AppIcon.icns` (not an asset catalog:
+this Xcode's actool kept only two of its sizes):
 `swift Tools/make-icon.swift`, then rebuild.
 
 `python/`: musicbiz's code, kept as the reference for the port
@@ -151,7 +152,7 @@ music notes on its label) into `App/Assets.xcassets/AppIcon.appiconset`:
   `-testSolo <track id>`, `-testAlbumInfo YES`, `-testPublish YES`,
   `-testPublishGo YES` with `-publishRoot <folder>`, `-testIdentify YES`,
   `-testKeys YES`, `-testStopAtEnd YES`, `-testSelection YES`,
-  `-testAdd YES`, `-testClose YES`, `-testImport <R16> -importDestination
+  `-testAdd YES`, `-testIdentifyAll YES`, `-testClose YES`, `-testImport <R16> -importDestination
   <dir> [-testImportGo YES]`. Most write `<snapshot>.<name>.txt`.
 - Swift 6 strict concurrency: AppKit callbacks use `MainActor.assumeIsolated`;
   SourceKit shows spurious errors, trust the compiler.

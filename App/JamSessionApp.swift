@@ -79,6 +79,8 @@ struct SessionCommands: Commands {
                 .keyboardShortcut("k")
             Button("Identify Song") { controller?.selectedSongID.map { controller?.identifySong($0) } }
                 .disabled(controller?.selectedSongID == nil || controller?.identifying != nil)
+            Button("Identify All Songs") { controller?.identifyAllSongs() }
+                .disabled(controller == nil || controller?.identifying != nil || controller?.session.band == nil)
             Button(controller?.selectedSongID == nil ? "Suggest Levels for Every Song" : "Suggest Levels for This Song") {
                 controller?.suggestLevels(song: controller?.selectedSongID)
             }

@@ -580,6 +580,61 @@ final class SessionController: ObservableObject {
         }
     }
 
+    /// Identifies every song that's untitled or has a guessed name (songs
+    /// you've named are left alone), as import does: a confident match names
+    /// the song, a likely one names it as a guess to confirm. One undo step.
+    func identifyAllSongs() {
+        guard let packageURL, identifying == nil else { return }
+        let targets = session.songs.indices.filter {
+            session.songs[$0].nameGuessed || Session.isUntitled(session.songs[$0].name)
+        }
+        guard !targets.isEmpty else { status = "Every song has a name you've given it."; return }
+        let requests: [(String, IdentifyRequest)]
+        do {
+            requests = try targets.compactMap { i in
+                try session.identifyRequest(song: i, package: packageURL).map { (session.songs[i].id, $0) }
+            }
+        } catch {
+            status = "Couldn't read the audio: \(error.localizedDescription)"; return
+        }
+        guard !requests.isEmpty else { status = "Pick the session's band to compare with its songs."; return }
+        identifying = "all"
+        status = "Identifying \(requests.count) songs…"
+        Task {
+            defer { identifying = nil }
+            // Four at a time.
+            var results: [(String, IdentifyResult)] = []
+            await withTaskGroup(of: (String, IdentifyResult?).self) { group in
+                var next = 0
+                func add() {
+                    guard next < requests.count else { return }
+                    let (id, req) = requests[next]; next += 1
+                    group.addTask { (id, try? await Analyzer.background { try Analyzer.identify(req) }) }
+                }
+                for _ in 0..<4 { add() }
+                while let (id, r) = await group.next() {
+                    if let r { results.append((id, r)) }
+                    status = "Identifying songs (\(results.count) of \(requests.count))…"
+                    add()
+                }
+            }
+            var named = 0, guessed = 0
+            modify("Identify All Songs") { s in
+                for (id, r) in results {
+                    guard let i = s.songIndex(id), let name = r.guess, r.level != "none",
+                          s.songs[i].nameGuessed || Session.isUntitled(s.songs[i].name) else { continue }
+                    s.songs[i].name = name
+                    s.songs[i].nameGuessed = r.level != "confident"
+                    if r.level == "confident" { named += 1 } else { guessed += 1 }
+                }
+            }
+            let none = results.count - named - guessed
+            status = "Identified \(named) song\(named == 1 ? "" : "s")"
+                + (guessed > 0 ? ", \(guessed) more as guesses to confirm" : "")
+                + (none > 0 ? "; \(none) not recognised" : "") + "."
+        }
+    }
+
     /// The song's number: its place in the session, shared or not (so it
     /// keeps its number if it's shared later).
     func songNumber(_ id: String) -> Int? { session.songIndex(id).map { $0 + 1 } }
@@ -673,6 +728,21 @@ final class SessionController: ObservableObject {
                 try? (log.joined(separator: "\n") + "\n").write(to: URL(filePath: path + ".add.txt"), atomically: true, encoding: .utf8)
                 try? await Task.sleep(for: .seconds(6))
                 try? "status after 6 s: '\(status)'\n".write(to: URL(filePath: path + ".add2.txt"), atomically: true, encoding: .utf8)
+            }
+        }
+        // -testIdentifyAll YES: Identify All Songs, and note the result and names.
+        if UserDefaults.standard.bool(forKey: "testIdentifyAll") {
+            Task {
+                try? await Task.sleep(for: .seconds(1))
+                let before = session.songs.map { $0.name + ($0.nameGuessed ? " ?" : "") }
+                let t0 = Date()
+                identifyAllSongs()
+                try? await Task.sleep(for: .milliseconds(200))
+                while identifying != nil { try? await Task.sleep(for: .milliseconds(100)) }
+                let after = session.songs.map { $0.name + ($0.nameGuessed ? " ?" : "") }
+                let lines = zip(before, after).map { $0 == $1 ? $0 : "\($0) → \($1)" }
+                try? ([String(format: "%.1f s: %@", Date().timeIntervalSince(t0), status)] + lines).joined(separator: "\n")
+                    .write(to: URL(filePath: path + ".identifyall.txt"), atomically: true, encoding: .utf8)
             }
         }
         // -testIdentify YES: identify the selected song, and note what it heard.
