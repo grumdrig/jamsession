@@ -8,11 +8,12 @@ public struct Session: Codable, Sendable, Equatable {
     /// the library files the session's songs under it.
     public var name: String
     public var date: String                 // YYYY-MM-DD
-    public var title: String?               // the album's title
+    public var title: String?               // the album's title (its folder's name too); default: name
     public var notes: String?               // public notes about the recording
     public var band: String?                // band id, e.g. "jacks-and-aces"
     public var setup: String?               // recording setup, e.g. "stereo-mics"
-    public var destination: String?         // album folder in the publish target; default: name
+    /// The album folder it was last published to (moved from if the title changes).
+    public var destination: String?
     public var disc: Int?                   // for albums made of several sessions
     public var sources: [String] = []       // the R16 folders it was imported from
     public var r16Project: String?          // the project name stored on the R16
@@ -24,6 +25,9 @@ public struct Session: Codable, Sendable, Equatable {
     public var showSongList: Bool?
 
     public static let currentFormat = 1
+
+    /// The album's title (and, without the characters folders can't have, its folder's name).
+    public var albumTitle: String { title.flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 } ?? name }
 
     public init(name: String, date: String) {
         self.name = name
@@ -175,6 +179,8 @@ extension Session {
         band = try c.decodeIfPresent(String.self, forKey: .band)
         setup = try c.decodeIfPresent(String.self, forKey: .setup)
         destination = try c.decodeIfPresent(String.self, forKey: .destination)
+        // Before, the title and the album folder were set separately: no title, the folder's name.
+        if title?.isEmpty != false, let d = destination, !d.isEmpty { title = d }
         disc = try c.decodeIfPresent(Int.self, forKey: .disc)
         sources = try c.decodeIfPresent([String].self, forKey: .sources) ?? []
         r16Project = try c.decodeIfPresent(String.self, forKey: .r16Project)

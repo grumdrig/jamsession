@@ -104,9 +104,13 @@ final class PublishModel: ObservableObject {
                 failure = e.localizedDescription
                 running = false
             case .success(let files):
-                record(files, adopted: plan.adopted)
+                record(files, adopted: plan.adopted, folder: { if case .album(let u) = plan.target { u.lastPathComponent } else { nil } }())
                 var summary = "Published \(files.count) song\(files.count == 1 ? "" : "s") to \(plan.target.url.path(percentEncoded: false))"
-                if !plan.trash.isEmpty { summary += "; the \(plan.trash.count) MP3s there before are in the Trash" }
+                if !plan.trash.isEmpty { summary += "; the \(plan.trash.count) MP3s it replaced are in the Trash" }
+                if !plan.earlierFolders.isEmpty {
+                    summary += " Moved from " + plan.earlierFolders.map { "“\($0.lastPathComponent)”" }.joined(separator: ", ")
+                        + " (emptied folders are in the Trash)."
+                }
                 summary += "."
                 if learn { summary += " " + (await learnSongs(package)) }
                 result = summary
@@ -117,9 +121,10 @@ final class PublishModel: ObservableObject {
 
     /// Notes where each song was published, and the IDs taken over from MP3s
     /// musicbiz published (so they keep their plays and votes).
-    private func record(_ files: [String: URL], adopted: [String: String]) {
+    private func record(_ files: [String: URL], adopted: [String: String], folder: String?) {
         let now = Date()
         controller.modify("Publish") { s in
+            if let folder { s.destination = folder }   // where it is now, to move from if the title changes
             for (i, song) in s.songs.enumerated() {
                 if let url = files[song.id] { s.songs[i].published = Session.Published(path: url.path, date: now) }
                 if let id = adopted[song.id] { s.songs[i].id = id }
@@ -213,8 +218,13 @@ struct PublishView: View {
             } else if let plan = model.plan {
                 let unshared = session.songs.count - plan.items.count
                 Text("\(plan.items.count) songs" + (unshared > 0 ? " (\(unshared) not shared)" : "")
-                     + (plan.trash.isEmpty ? "" : "; replaces \(plan.trash.count) MP3s this session published there before"))
+                     + (plan.trash.isEmpty ? "" : "; replaces \(plan.trash.count) MP3s this session published before"))
                     .font(.callout).foregroundStyle(.secondary)
+                if !plan.earlierFolders.isEmpty {
+                    Label("The album moves here from " + plan.earlierFolders.map { "“\($0.lastPathComponent)”" }.joined(separator: ", ")
+                          + " (its new title); a folder left empty goes to the Trash.", systemImage: "folder")
+                        .font(.caption).foregroundStyle(.orange)
+                }
                 List(plan.items) { item in
                     HStack {
                         Text(item.filename).lineLimit(1).truncationMode(.middle)

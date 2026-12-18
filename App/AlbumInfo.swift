@@ -2,7 +2,7 @@ import JamSessionCore
 import SwiftUI
 
 /// The session's album details, saved in the session and used when it's
-/// published: the date, title, album folder, disc and notes.
+/// published: the date, album title (also its folder's name), disc and notes.
 struct AlbumInfoForm: View {
     @ObservedObject var controller: SessionController
     let session: Session
@@ -17,15 +17,17 @@ struct AlbumInfoForm: View {
                 }
             }
             GridRow {
-                Text("Title:").frame(width: 100, alignment: .trailing)
-                SessionTextField(placeholder: session.destination ?? session.name, value: session.title) { v in
+                Text("Album title:").frame(width: 100, alignment: .trailing)
+                SessionTextField(placeholder: session.name, value: session.title) { v in
                     controller.modify("Change Album Title") { $0.title = v }
                 }
+                .help("Also the album folder's name (without / \\ : * ? \" < > |)")
             }
-            GridRow {
-                Text("Album folder:").frame(width: 100, alignment: .trailing)
-                SessionTextField(placeholder: session.name, value: session.destination) { v in
-                    controller.modify("Change Album Folder") { $0.destination = v }
+            let folder = Publisher.folderName(session.albumTitle)
+            if folder != session.albumTitle {
+                GridRow {
+                    Text("")
+                    Text("Folder: \(folder)").font(.caption).foregroundStyle(.secondary)
                 }
             }
             GridRow {

@@ -67,7 +67,8 @@ public enum Album {
     /// album.json after a publish. files: the folder's MP3s from Jam Session
     /// or musicbiz (filename -> session); existing: every file in the folder.
     ///
-    /// Sets the title and notes if given, and the date to the session's date
+    /// Sets the title (only if it differs from the folder's name, which the
+    /// site shows otherwise) and notes if given, and the date to the session's date
     /// if that's newer than the album's. Entries for these files (or for files
     /// no longer there) are replaced by explicit track numbers when the
     /// filenames alone would put the sessions' songs out of order, e.g. two
@@ -76,7 +77,9 @@ public enum Album {
                               existing: Set<String>, date: String?, folder: String,
                               notes: String?) -> [String: Any] {
         var config = config
-        if let title, !title.isEmpty { config["title"] = title }
+        if let title, !title.isEmpty {
+            if title == folder { config.removeValue(forKey: "title") } else { config["title"] = title }
+        }
         if let notes, !notes.isEmpty { config["notes"] = notes }
         if let date {
             let old = (config["date"] as? String) ?? folderDate(folder)

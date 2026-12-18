@@ -39,7 +39,8 @@ public enum Publisher {
         public var artist: String
         public var album: String
         public var items: [Item]
-        public var trash: [URL]         // this session's MP3s now in the folder
+        public var trash: [URL]         // this session's MP3s now in the folder (or in earlier album folders)
+        public var earlierFolders: [URL] = []   // album folders it moves out of (a changed title)
         public var others: [String: String]   // other sessions' MP3s: filename -> session
         public var warnings: [String]
         public var adopted: [String: String] { // song ID -> the ID it takes over
@@ -66,9 +67,30 @@ public enum Publisher {
         return s.isEmpty ? "untitled" : s
     }
 
-    /// The folder in a band's publish folder that a session's album goes to.
+    /// An album folder's name: the title without the characters folders can't
+    /// have (or that the site would trip on).
+    public static func folderName(_ title: String) -> String {
+        let s = title.replacing(/[\/\\:*?"<>|]+/, with: "").replacing(/\s+/, with: " ")
+            .trimmingCharacters(in: .whitespaces)
+        return s.isEmpty ? "untitled" : s
+    }
+
+    /// The folder in a band's publish folder that a session's album goes to: named for its title.
     public static func albumFolder(_ session: Session, in root: URL) -> URL {
-        root.appending(path: safeFilename(session.destination ?? session.name), directoryHint: .isDirectory)
+        root.appending(path: folderName(session.albumTitle), directoryHint: .isDirectory)
+    }
+
+    /// Album folders the session was published to before (under another
+    /// title), next to `folder`: its album moves out of them.
+    static func earlierFolders(_ session: Session, besides folder: URL) -> [URL] {
+        let root = folder.deletingLastPathComponent().standardizedFileURL
+        var names = Set(session.songs.compactMap { $0.published.map { URL(filePath: $0.path).deletingLastPathComponent() } }
+            .filter { $0.deletingLastPathComponent().standardizedFileURL.path == root.path }
+            .map(\.lastPathComponent))
+        if let d = session.destination, !d.isEmpty { names.insert(d) }
+        names.remove(folder.lastPathComponent)
+        return names.sorted().map { root.appending(path: $0, directoryHint: .isDirectory) }
+            .filter { FileManager.default.fileExists(atPath: $0.path) }
     }
 
     /// Works out what publishing would do, changing nothing.
@@ -78,15 +100,28 @@ public enum Publisher {
         let fm = FileManager.default
         let ids = Set(session.songs.map(\.id))
         var mine: [(URL, [String: String])] = [], others: [String: String] = [:], untagged: [String] = []
-        let files = ((try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [])
-            .filter { $0.pathExtension.lowercased() == "mp3" && !$0.lastPathComponent.hasPrefix(".") }
-        for f in files {
+        func mp3s(_ folder: URL) -> [URL] {
+            ((try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [])
+                .filter { $0.pathExtension.lowercased() == "mp3" && !$0.lastPathComponent.hasPrefix(".") }
+        }
+        func isMine(_ t: [String: String]) -> Bool {
+            (t[sessionTag] ?? t[musicbizTag]) == key || t["soundmound_id"].map(ids.contains) == true
+        }
+        for f in mp3s(folder) {
             let t = MP3.tags(f)
             let session = t[sessionTag] ?? t[musicbizTag]
-            if session == key || t["soundmound_id"].map(ids.contains) == true { mine.append((f, t)) }
+            if isMine(t) { mine.append((f, t)) }
             else if let session { others[f.lastPathComponent] = session }
             else if let id = t["soundmound_id"], !id.isEmpty { others[f.lastPathComponent] = "id:\(id)" }
             else { untagged.append(f.lastPathComponent) }
+        }
+        // A changed title: this session's MP3s in the folders it was published to before move here.
+        var earlier: [URL] = []
+        if case .album = target {
+            for old in earlierFolders(session, besides: folder) {
+                let moving = mp3s(old).map { ($0, MP3.tags($0)) }.filter { isMine($0.1) }
+                if !moving.isEmpty { earlier.append(old); mine += moving }
+            }
         }
         if case .album = target, !untagged.isEmpty {
             throw JamError("\(folder.path) has MP3s that don't say which session they're from, so publishing "
@@ -121,9 +156,8 @@ public enum Publisher {
             if song.nameGuessed { warnings.append("“\(song.name)” is a guessed name; confirm it or rename it") }
             if song.name.hasPrefix("untitled") { warnings.append("“\(song.name)” hasn't been named") }
         }
-        let album = (session.title?.isEmpty == false ? session.title! : nil) ?? (session.destination ?? session.name)
-        return Plan(target: target, sessionKey: key, artist: artist, album: album, items: items,
-                    trash: mine.map(\.0), others: others, warnings: warnings)
+        return Plan(target: target, sessionKey: key, artist: artist, album: session.albumTitle, items: items,
+                    trash: mine.map(\.0), earlierFolders: earlier, others: others, warnings: warnings)
     }
 
     public struct Progress: Sendable {
@@ -208,10 +242,16 @@ public enum Publisher {
             var files = plan.others.filter { !$0.value.hasPrefix("id:") }
             for item in plan.items { files[item.filename] = plan.sessionKey }
             let existing = Set((try? fm.contentsOfDirectory(atPath: folder.path)) ?? [])
-            let config = Album.update(try Album.read(folder), files: files, title: session.title,
+            let config = Album.update(try Album.read(folder), files: files, title: session.albumTitle,
                                       existing: existing, date: session.date.count == 10 ? session.date : nil,
                                       folder: folder.lastPathComponent, notes: session.notes)
             try Album.write(config, to: folder)
+        }
+        // Folders the album moved out of: gone, if nothing else is left in them.
+        for old in plan.earlierFolders {
+            let left = ((try? fm.contentsOfDirectory(atPath: old.path)) ?? [])
+                .filter { !$0.hasPrefix(".") && $0 != Album.file }
+            if left.isEmpty { try trash(old) }
         }
         return out
     }

@@ -120,7 +120,7 @@ struct EditingArea: View {
         return VStack(alignment: .leading, spacing: 8) {
             heading {
                 Image(systemName: "waveform")
-                Text(s.title ?? s.destination ?? s.name).font(.headline)
+                Text(s.albumTitle).font(.headline)
             }
             ScrollView(.horizontal) {
                 HStack(alignment: .top, spacing: 14) {

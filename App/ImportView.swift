@@ -414,8 +414,7 @@ final class ImportModel: ObservableObject {
                 }
                 guard gen == generation, let staging else { return }
                 var session = Importer.makeSession(a, copies: copies, name: name, date: date)
-                session.title = album      // filled in, so they can be seen and changed
-                session.destination = album
+                session.title = album      // filled in, so it can be seen and changed
                 // The band's default mix, if one's been saved from Jam Session
                 // (not one read from a REAPER template: its plugins' gains are missing).
                 if let found = try? BandMix.load(band: session.band, setup: session.setup), found.1.isSaved {

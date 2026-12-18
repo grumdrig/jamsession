@@ -157,3 +157,46 @@ func makePackage(_ dir: URL, songs: [(String, Double, Double)], seconds: Double 
         #expect(try peak(wav) < 0.95)
     }
 }
+
+@Test func folderNamesDropWhatFoldersCantHave() {
+    #expect(Publisher.folderName("2025-10-31 cill: my/landlord?") == "2025-10-31 cill mylandlord")
+    #expect(Publisher.folderName(" ?? ") == "untitled")
+    var s = Session(name: "jacks-and-aces-2025-10-31", date: "2025-10-31")
+    #expect(s.albumTitle == "jacks-and-aces-2025-10-31")
+    s.title = "Room Mics"
+    #expect(Publisher.albumFolder(s, in: URL(filePath: "/site")).lastPathComponent == "Room Mics")
+    // album.json has the title only where the folder's name differs.
+    #expect(Album.update(["title": "old"], files: [:], title: "Room Mics", existing: [], date: nil,
+                         folder: "Room Mics", notes: nil)["title"] == nil)
+    #expect(Album.update([:], files: [:], title: "A/B", existing: [], date: nil,
+                         folder: "AB", notes: nil)["title"] as? String == "A/B")
+}
+
+@Test func oldSessionsTakeTheirFolderAsTitle() throws {
+    let json = #"{"name": "x", "date": "2025-01-01", "destination": "2025-01-01 basement"}"#
+    let s = try JSONDecoder().decode(Session.self, from: Data(json.utf8))
+    #expect(s.title == "2025-01-01 basement" && s.destination == "2025-01-01 basement")
+}
+
+@Test(.enabled(if: MP3.ffmpeg != nil)) func aNewTitleMovesTheAlbum() throws {
+    let d = try tempDir()
+    var (pkg, s) = try makePackage(d, songs: [("Red", 0, 2)], seconds: 2)
+    let root = d.appending(path: "site")
+    s.title = "2026-12-16"
+    var plan = try Publisher.plan(s, artist: "B", target: .album(Publisher.albumFolder(s, in: root)))
+    var out = try Publisher.run(plan, session: s, package: pkg, trash: { try FileManager.default.removeItem(at: $0) }) { _ in }
+    s.songs[0].published = Session.Published(path: out[s.songs[0].id]!.path, date: Date())
+    s.destination = "2026-12-16"
+    #expect(try Album.read(root.appending(path: "2026-12-16"))["title"] == nil)
+
+    // Retitled: the MP3 moves to the new folder, and the emptied old one goes.
+    s.title = "2026-12-16 loud: live"
+    let folder = Publisher.albumFolder(s, in: root)
+    #expect(folder.lastPathComponent == "2026-12-16 loud live")
+    plan = try Publisher.plan(s, artist: "B", target: .album(folder))
+    #expect(plan.earlierFolders.map(\.lastPathComponent) == ["2026-12-16"] && plan.trash.count == 1)
+    out = try Publisher.run(plan, session: s, package: pkg, trash: { try FileManager.default.removeItem(at: $0) }) { _ in }
+    #expect(FileManager.default.fileExists(atPath: folder.appending(path: "01 Red.mp3").path))
+    #expect(!FileManager.default.fileExists(atPath: root.appending(path: "2026-12-16").path))
+    #expect(try Album.read(folder)["title"] as? String == "2026-12-16 loud: live")
+}

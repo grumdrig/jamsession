@@ -14,8 +14,8 @@ import window then shows:
 
 - a player with the recording's waveform and the songs it found, so you can
   listen and tell who's playing;
-- **Session Date**. The album's title and folder are filled in with the
-  date and the recording's description (from the folder's name), e.g.
+- **Session Date**. The album title is filled in with the date and the
+  recording's description (from the folder's name), e.g.
   "2025-10-31 jaxprax room mics", and can be changed later in Album Info;
 - **Band**: the band is recognised from its known songs ("Recognizing…",
   then "Recognized as …"), or pick one, or "No band". Import waits until
@@ -93,8 +93,8 @@ effects are that song's; with none selected, they're the whole session's.
 
 ### The editing area
 
-- **Nothing selected: the session.** Album details (date, title, album
-  folder, disc, notes), a summary with **Move R16
+- **Nothing selected: the session.** Album details (date, album title, disc,
+  notes), a summary with **Move R16
   Recording to Trash…** (once the session's made, it has its own copy of the
   audio; disabled when the recording's gone or its drive isn't connected),
   and the band's default mix.
@@ -203,9 +203,16 @@ Messages (and what went wrong) pop up over the timeline and fade away.
 ## Publishing
 
 File > Album Info… (⌥⌘I) edits the album details, which are also in the
-session's editing area and the Publish sheet: date, title, album folder,
-disc (for an album of several sessions; a number, or empty for none) and
-notes.
+session's editing area and the Publish sheet: date, album title, disc (for
+an album of several sessions; a number, or empty for none) and notes.
+
+The **album title** is also the album folder's name, without any of
+/ \ : * ? " < > | (the folder's name shows below the title when it differs).
+album.json carries the title only when it differs from the folder's name.
+Changing the title of a published album moves it: publishing again puts
+its songs in the new folder, moves this session's MP3s out of the old one
+(to the Trash), and puts the old folder in the Trash too if nothing else is
+left in it. The songs keep their IDs, so snowmound.com keeps their plays.
 
 File > Publish… (⇧⌘P) renders every song included in the album export and
 writes MP3s:

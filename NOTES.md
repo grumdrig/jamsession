@@ -71,7 +71,9 @@ can't be kept. Test hooks: `-testSaveLog <file>` (logs each save),
 ## Format
 
 A session is a document package: `session.json` (date, name, band, setup,
-album title/notes/folder/disc, tracks with clips and `TrackMix`, master,
+album title (also the folder's name: `Publisher.folderName`)/notes/disc,
+`destination` (the folder it was last published to, moved out of when the
+title changes; old sessions without a title take it as their title), tracks with clips and `TrackMix`, master,
 songs) and `recording/` (each R16 WAV as a verified FLAC plus the R16's own
 files; `recording/1/`, `2/`… for a recording in parts). Missing keys decode
 to defaults, so old sessions load.
