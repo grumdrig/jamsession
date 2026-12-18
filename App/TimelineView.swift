@@ -502,6 +502,8 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
         window?.makeFirstResponder(self)
         let p = convert(event.locationInWindow, from: nil)
         let t = max(0, min(duration, time(p.x)))
+        // Below the tracks: deselects the track (the playhead still moves).
+        if p.y >= tracksTop + CGFloat(c.session.tracks.count) * Self.trackHeight { c.selectTrack(nil) }
         if p.y >= songTop && p.y < tracksTop {
             if let (id, isStart) = edge(at: p) {
                 c.select(id)

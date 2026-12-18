@@ -7,6 +7,7 @@ import SwiftUI
 /// settings below. A stereo pair shares one EQ.
 struct AdvancedEQView: View {
     @ObservedObject var controller: SessionController
+    @ObservedObject var document: SessionDocument   // so the band's settings below show its changes
     let ti: Int
     @State private var selected: Int?
     @State private var dragging: Int?
@@ -15,7 +16,7 @@ struct AdvancedEQView: View {
     static let size = CGSize(width: 560, height: 170)
     static let colors: [Color] = [.gray, .orange, .yellow, .green, .mint, .cyan, .blue, .purple]
 
-    var track: Session.Track { controller.session.tracks[ti] }
+    var track: Session.Track { document.session.tracks[ti] }
     var bands: [EQBand] { track.mix.bands }
 
     var body: some View {
@@ -162,26 +163,29 @@ struct AdvancedEQView: View {
     // MARK: The selected band
 
     @ViewBuilder var editor: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 6) {
             if let k = selected, bands.indices.contains(k) {
                 let b = bands[k]
-                Circle().fill(Self.colors[k]).frame(width: 9, height: 9)
                 Picker("", selection: Binding(get: { b.kind }, set: { v in change(k, "Change EQ Band Type") { $0.kind = v } })) {
                     ForEach(EQBand.Kind.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
                 .labelsHidden().fixedSize()
+                .overlay(alignment: .leading) {   // the band's colour
+                    Circle().fill(Self.colors[k]).frame(width: 7, height: 7).offset(x: -9)
+                }
+                .padding(.leading, 9)
                 Toggle("On", isOn: Binding(get: { b.on }, set: { v in change(k, v ? "Turn EQ Band On" : "Turn EQ Band Off") { $0.on = v } }))
                     .toggleStyle(.checkbox)
-                bandSlider(k, label: frequencyText(b.frequency), width: 120,
+                bandSlider(k, label: frequencyText(b.frequency), width: 84,
                            value: Binding(get: { log10(b.frequency) }, set: { v in edit(k) { $0.frequency = pow(10, v) } }),
                            range: log10(ParametricEQ.frequencies.lowerBound)...log10(ParametricEQ.frequencies.upperBound))
                 if b.kind.hasGain {
-                    bandSlider(k, label: String(format: "%+.1f dB", b.gainDB), width: 90,
+                    bandSlider(k, label: String(format: "%+.1f dB", b.gainDB), width: 64,
                                value: Binding(get: { b.gainDB }, set: { v in edit(k) { $0.gainDB = (v * 2).rounded() / 2 } }),
                                range: ParametricEQ.gains)
                 }
                 if b.kind.hasWidth {
-                    bandSlider(k, label: String(format: "%.2f oct", b.width), width: 80,
+                    bandSlider(k, label: String(format: "%.2f oct", b.width), width: 52,
                                value: Binding(get: { b.width }, set: { v in edit(k) { $0.width = v } }),
                                range: ParametricEQ.widths)
                 }
@@ -190,9 +194,6 @@ struct AdvancedEQView: View {
                     .foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
-            Button("Flat") { controller.resetEQBands(track: ti) }
-                .disabled(bands == ParametricEQ.defaults)
-                .help("Back to the eight bands, flat")
         }
         .font(.caption)
         .controlSize(.small)
@@ -205,7 +206,7 @@ struct AdvancedEQView: View {
                 if editing { controller.beginContinuousEdit() } else { controller.endContinuousEdit("Change EQ") }
             }
             .frame(width: width)
-            Text(label).monospacedDigit().frame(minWidth: 52, alignment: .leading)
+            Text(label).monospacedDigit().fixedSize()
         }
     }
 

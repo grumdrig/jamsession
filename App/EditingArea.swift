@@ -54,25 +54,33 @@ struct EditingArea: View {
                         }
                         if document.session.tracks[ti].mix.advancedEQ {
                             GroupBox {
-                                VStack(alignment: .leading, spacing: 6) {
-                                    HStack {
-                                        advancedToggle(ti)
-                                        if controller.editingSongIndex != nil {
-                                            Text("the track's, the same in every song")
-                                                .font(.caption).foregroundStyle(.secondary)
-                                        }
-                                    }
-                                    AdvancedEQView(controller: controller, ti: ti)
+                                AdvancedEQView(controller: controller, document: document, ti: ti).padding(4)
+                            } label: {
+                                HStack(spacing: 8) {
+                                    Text("EQ")
+                                    advancedToggle(ti)
+                                    Text(controller.editingSongIndex != nil ? "the track's, the same in every song" : "")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                    Spacer()
+                                    Button("Flat") { controller.resetEQBands(track: ti) }
+                                        .controlSize(.mini).font(.caption)
+                                        .disabled(document.session.tracks[ti].mix.bands == ParametricEQ.defaults)
+                                        .help("Back to the eight bands, flat")
                                 }
-                                .padding(4)
-                            } label: { Text("EQ") }
+                                .frame(width: AdvancedEQView.size.width)
+                            }
                         } else {
-                            group("EQ") {
-                                advancedToggle(ti)
+                            GroupBox {
+                                VStack(alignment: .leading, spacing: 8) {
                                 slider(ti, "High (6 kHz)", \.highDB, -12...12, "dB", centered: true)
                                 slider(ti, "Mid (1 kHz)", \.midDB, -12...12, "dB", centered: true)
                                 slider(ti, "Low (120 Hz)", \.lowDB, -12...12, "dB", centered: true)
+                                }
+                                .padding(4)
+                            } label: {
+                                HStack(spacing: 8) { Text("EQ"); Spacer(); advancedToggle(ti) }.frame(width: 204)
                             }
+                            .frame(width: 220)
                         }
                         group("Dynamics") {
                             slider(ti, "Compression", \.compression, 0...1, "")
@@ -343,8 +351,8 @@ struct EditingArea: View {
         Toggle("Advanced", isOn: Binding(get: { document.session.tracks[ti].mix.advancedEQ },
                                          set: { controller.setAdvancedEQ(track: ti, $0) }))
             .toggleStyle(.switch).controlSize(.mini).font(.caption)
-            .help("An eight-band EQ you shape on a graph over the track's spectrum, instead of the three knobs "
-                  + "(the track's, the same in every song)")
+            .help("An eight-band EQ you shape on a graph over the track's spectrum, instead of the three "
+                  + "sliders (the track's, the same in every song: the sliders' song settings don't apply while it's on)")
     }
 
     func group<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {

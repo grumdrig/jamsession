@@ -18,7 +18,10 @@ struct TrackHeaders: View {
                 TrackHeader(controller: controller, track: track, index: i, mix: controller.mix(track: i))
                     .frame(height: TimelineNSView.trackHeight)
             }
-            Spacer(minLength: 0)
+            Color.clear   // below the tracks: clicking deselects the track
+                .frame(maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .onTapGesture { controller.selectTrack(nil) }
             Color(nsColor: .windowBackgroundColor)   // beside the time ruler
                 .frame(height: TimelineNSView.rulerHeight)
                 .overlay(alignment: .top) { Divider() }
@@ -201,12 +204,8 @@ struct TrackHeader: View {
             if controller.session.partner(index) != nil {
                 Button("Unlink Stereo Pair") { controller.unlinkTrack(index) }
             } else {
-                let tracks = controller.session.tracks
-                if index > 0 {
-                    Button("Link with \(tracks[index - 1].name) as Stereo Pair") { controller.linkTrack(index, -1) }
-                }
-                if index + 1 < tracks.count {
-                    Button("Link with \(tracks[index + 1].name) as Stereo Pair") { controller.linkTrack(index, 1) }
+                if let other = controller.linkNeighbour(index) {
+                    Button("Link with \(controller.session.tracks[other].name) as Stereo Pair") { controller.linkTrack(index) }
                 }
             }
         }

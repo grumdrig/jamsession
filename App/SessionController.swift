@@ -553,9 +553,14 @@ final class SessionController: ObservableObject {
     /// The selected track's index, if any.
     var selectedTrackIndex: Int? { session.tracks.firstIndex { $0.id == selectedTrackID } }
 
-    /// Links the track with the one above (-1) or below (1) as a stereo pair.
-    func linkTrack(_ ti: Int, _ direction: Int) {
-        let other = ti + direction
+    /// The track a track would be linked with: the one below, or for the last, the one above.
+    func linkNeighbour(_ ti: Int) -> Int? {
+        ti + 1 < session.tracks.count ? ti + 1 : ti > 0 ? ti - 1 : nil
+    }
+
+    /// Links the track with its neighbour (linkNeighbour) as a stereo pair.
+    func linkTrack(_ ti: Int) {
+        guard let other = linkNeighbour(ti) else { return }
         guard session.tracks.indices.contains(ti), session.tracks.indices.contains(other) else { return }
         objectWillChange.send()   // for the Track menu, which watches the controller
         modify("Link Stereo Pair") { $0.link(ti, other) }

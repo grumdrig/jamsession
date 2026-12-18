@@ -42,7 +42,7 @@ struct DocumentWindow: View {
                     EditingArea(controller: controller, document: document)
                 }
                 .frame(height: controller.selectedTrackIndex.map { document.session.tracks[$0].mix.advancedEQ } == true
-                       ? 330 : 250)
+                       ? 290 : 250)
             }
         }
         .frame(minWidth: 900, minHeight: 560)

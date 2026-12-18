@@ -78,7 +78,8 @@ states, each with its own editing area.
   titles are dimmed. Deselect with Esc, a click in a gap of the song lane,
   or a click in the tracks outside the song. Double-click a title to zoom to
   the song, and again to zoom back out (also View > Zoom to Song, ⌘2).
-- **Track**: click its header; click it again to deselect it. Its waveform
+- **Track**: click its header; click it again, or click below the tracks (or
+  in the master), to deselect it. Its waveform
   is drawn yellow (orange in light mode), inside the selected song if
   there is one. Mute, solo and the level slider don't change the selection.
 
@@ -112,7 +113,7 @@ Sliders change as you drag, and a whole drag is one undo step.
 
 - **Level** (−36 to +12 dB) and **pan**.
 - **EQ**: high shelf at 6 kHz, bell at 1 kHz, low shelf at 120 Hz, ±12 dB.
-  Or switch on **Advanced** for an eight-band EQ (below).
+  Or switch on **Advanced** (beside the EQ's title) for an eight-band EQ (below).
 - **Compression**: none to heavy, with make-up gain.
 - **Noise gate**: silences the track when it's quiet (hum, bleed); turned
   up, it closes at louder levels, up to −30 dB.
@@ -124,7 +125,8 @@ Sliders change as you drag, and a whole drag is one undo step.
 a high shelf and a high cut (the cuts start off). Drag a band's point across
 for its frequency and up or down for its gain (±18 dB); click one to choose
 its type, turn it on or off, or set its width (bells, in octaves) below the
-graph. Flat puts all eight back. While playing, the track's spectrum is
+graph; click elsewhere on the graph to deselect it. Flat (by the switch)
+puts all eight back. While playing, the track's spectrum is
 drawn behind the curve: grey before the EQ, teal after it, with a line at
 the recent peaks that falls slowly, so bursts like cymbal crashes show.
 The advanced EQ is the track's, the same in every song (a song's low, mid
@@ -137,9 +139,9 @@ selected track is a washed-out yellow.
 
 ### Stereo pairs
 
-Track > Link with Track Above (or Below) as Stereo Pair, or Control-click a
-track's header, pairs the selected track with its neighbour (e.g. room mics
-left and right). The other track takes this one's effects and sends; the
+Track > Link as Stereo Pair, or Control-click a track's header, pairs the
+selected track with the one below it (the last track: the one above), e.g.
+room mics left and right. The other track takes this one's effects and sends; the
 upper one is panned hard left and the lower hard right, and pan isn't shown
 for them. Both headers show a link icon, and selecting either selects both:
 the editing area shows "mic L + mic R", with a level slider for each (each
