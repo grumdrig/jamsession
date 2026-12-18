@@ -5,4 +5,7 @@ cd "$(dirname "$0")"
 xcodegen -q   # quick; picks up new source files
 xcodebuild -project JamSession.xcodeproj -scheme JamSession -configuration Debug \
   -derivedDataPath .build/xcode -quiet build
-open -a "$PWD/.build/xcode/Build/Products/Debug/Jam Session.app" "$@"
+app="$PWD/.build/xcode/Build/Products/Debug/Jam Session.app"
+# A newer bundle date makes macOS re-read the icon (else its cache keeps the old one).
+touch "$app"
+open -a "$app" "$@"
