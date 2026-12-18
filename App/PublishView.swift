@@ -271,6 +271,7 @@ struct SessionTextField: View {
     let placeholder: String
     let value: String?
     var multiline = false
+    var digitsOnly = false
     let commit: (String?) -> Void
     @State private var draft = ""
     @FocusState private var focused: Bool
@@ -284,6 +285,9 @@ struct SessionTextField: View {
             // unless it's being typed over.
             .onChange(of: value) { old, new in
                 if !focused || draft == (old ?? "") { draft = new ?? "" }
+            }
+            .onChange(of: draft) {
+                if digitsOnly, draft.contains(where: { !$0.isASCII || !$0.isNumber }) { draft = draft.filter { $0.isASCII && $0.isNumber } }
             }
             .onChange(of: focused) { if !focused { save() } }
             .onSubmit { save() }

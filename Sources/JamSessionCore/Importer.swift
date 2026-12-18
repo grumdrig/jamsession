@@ -14,17 +14,19 @@ public enum Importer {
     }
 
     /// The session's name: the date, then the label if there is one.
-    /// "2025-10-31-Jacks and Aces room mics": the date, the band's name
-    /// (unless the label has it already) and the label.
-    public static func sessionName(date: String, band: String? = nil, label: String) -> String {
-        let label = label.trimmingCharacters(in: .whitespaces)
-        var parts: [String] = []
-        if let band = band?.trimmingCharacters(in: .whitespaces), !band.isEmpty,
-           label.range(of: band, options: .caseInsensitive) == nil {
-            parts.append(band)
-        }
-        if !label.isEmpty { parts.append(label) }
-        return parts.isEmpty ? date : "\(date)-" + parts.joined(separator: " ")
+    /// The session's (file) name: "2025-10-31 jacks-and-aces", or just the
+    /// date without a band; " 2", " 3"… if that's taken (`taken`).
+    public static func sessionName(date: String, band: String?, taken: (String) -> Bool = { _ in false }) -> String {
+        let base = [date, band].compactMap { $0 }.filter { !$0.isEmpty && $0 != "none" }.joined(separator: " ")
+        var name = base, n = 1
+        while taken(name) { n += 1; name = "\(base) \(n)" }
+        return name
+    }
+
+    /// The album's title and folder: "2025-10-31 jaxprax room mics", or just the date.
+    public static func albumTitle(date: String, description: String) -> String {
+        let d = description.trimmingCharacters(in: .whitespacesAndNewlines)
+        return d.isEmpty ? date : "\(date) \(d)"
     }
 
     /// The recording's tracks, name and date, without listening to it (fast).

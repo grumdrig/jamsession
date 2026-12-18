@@ -144,9 +144,9 @@ import Testing
 }
 
 @Test func sessionNamesHaveTheBand() {
-    #expect(Importer.sessionName(date: "2025-10-31", band: "Jacks and Aces", label: "room mics") == "2025-10-31-Jacks and Aces room mics")
-    #expect(Importer.sessionName(date: "2025-10-31", band: "Jacks and Aces", label: "") == "2025-10-31-Jacks and Aces")
-    #expect(Importer.sessionName(date: "2025-10-31", band: "Snowmound", label: "snowmound practice") == "2025-10-31-snowmound practice")
-    #expect(Importer.sessionName(date: "2025-10-31", band: nil, label: " practice ") == "2025-10-31-practice")
-    #expect(Importer.sessionName(date: "2025-10-31", label: "") == "2025-10-31")
+    #expect(Importer.sessionName(date: "2025-10-31", band: "jacks-and-aces") == "2025-10-31 jacks-and-aces")
+    #expect(Importer.sessionName(date: "2025-10-31", band: "none") == "2025-10-31")
+    #expect(Importer.sessionName(date: "2025-10-31", band: "x") { ["2025-10-31 x", "2025-10-31 x 2"].contains($0) } == "2025-10-31 x 3")
+    #expect(Importer.albumTitle(date: "2025-10-31", description: " jaxprax room mics ") == "2025-10-31 jaxprax room mics")
+    #expect(Importer.albumTitle(date: "2025-10-31", description: "") == "2025-10-31")
 }

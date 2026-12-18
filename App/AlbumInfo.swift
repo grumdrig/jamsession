@@ -30,14 +30,13 @@ struct AlbumInfoForm: View {
             }
             GridRow {
                 Text("Disc:").frame(width: 100, alignment: .trailing)
-                SessionTextField(placeholder: "none (for an album of several sessions: 1, 2…)",
-                                 value: session.disc.map(String.init)) { v in
+                SessionTextField(placeholder: "none", value: session.disc.map(String.init), digitsOnly: true) { v in
                     controller.modify("Change Disc") { $0.disc = v.flatMap { Int($0) }.flatMap { (1...99).contains($0) ? $0 : nil } }
                 }
             }
             GridRow(alignment: .top) {
                 Text("Notes:").frame(width: 100, alignment: .trailing)
-                SessionTextField(placeholder: "shown with the album", value: session.notes, multiline: true) { v in
+                SessionTextField(placeholder: "", value: session.notes, multiline: true) { v in
                     controller.modify("Change Album Notes") { $0.notes = v }
                 }
             }

@@ -14,9 +14,11 @@ import window then shows:
 
 - a player with the recording's waveform and the songs it found, so you can
   listen and tell who's playing;
-- **Session Date** and **Session Name**; the session is saved as the date,
-  the band's name (once there's a band, unless the name has it already) and
-  the name, e.g. "2025-10-31-Jacks and Aces room mics";
+- **Session Date** and **Description** (from the folder's name, e.g.
+  "jaxprax room mics"). The session file is the date and the band, e.g.
+  "2025-10-31 jacks-and-aces.jamsession" (" 2" and so on if there's one
+  already); the album's title and folder are filled in with the date and the
+  description, e.g. "2025-10-31 jaxprax room mics", and can be changed later;
 - **Band**: the band is recognised from its known songs ("Recognizing…",
   then "Recognized as …"), or pick one, or "No band". Import waits until
   there's a choice;
@@ -160,7 +162,8 @@ Messages (and what went wrong) pop up over the timeline and fade away.
 
 File > Album Info… (⌥⌘I) edits the album details, which are also in the
 session's editing area and the Publish sheet: date, title, album folder,
-disc (for an album of several sessions) and notes.
+disc (for an album of several sessions; a number, or empty for none) and
+notes.
 
 File > Publish… (⇧⌘P) renders every song included in the album export and
 writes MP3s:

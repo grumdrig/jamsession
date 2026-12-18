@@ -17,8 +17,8 @@ struct ImportView: View {
             PreviewPlayer(model: model)
             Form {
                 DatePicker("Session Date", selection: $model.date, displayedComponents: .date)
-                LabeledContent("Session Name") {
-                    TextField("", text: $model.label, prompt: Text("optional, e.g. practice"))
+                LabeledContent("Description") {
+                    TextField("", text: $model.label, prompt: Text("optional, e.g. room mics"))
                         .textFieldStyle(.roundedBorder)
                         .frame(maxWidth: 260)
                 }
@@ -43,13 +43,8 @@ struct ImportView: View {
                                 .lineLimit(1).truncationMode(.middle)
                             Button("Choose…") { model.chooseDestination() }
                         }
-                        if model.nameTaken {
-                            Text("There's already a session called \(model.sessionName) there. Give this one a different name.")
-                                .font(.caption).foregroundStyle(.red)
-                        } else {
-                            Text("Will be saved as \(model.sessionName).jamsession")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
+                        Text("Will be saved as \(model.sessionName).jamsession, its album titled “\(model.albumTitle)”")
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 Toggle("Move source recordings to trash after import", isOn: $model.trashOriginal)
@@ -218,14 +213,14 @@ final class ImportModel: ObservableObject {
         let c = Calendar.current.dateComponents([.year, .month, .day], from: date)
         return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
     }
-    var sessionName: String { Importer.sessionName(date: dateString, band: bandName, label: label) }
-    /// The chosen band's name (none for "No band", or before there's a choice).
-    var bandName: String? { bands.first { $0.id == bandChoice }?.name }
-    var canImport: Bool {
-        info != nil && copyTask != nil && bandChoice != nil && !importing && !finished && !nameTaken
+    var sessionName: String {
+        Importer.sessionName(date: dateString, band: bandChoice) { name in
+            FileManager.default.fileExists(atPath: self.destination.appending(path: "\(name).\(SessionPackage.fileExtension)").path)
+        }
     }
-    var nameTaken: Bool {
-        FileManager.default.fileExists(atPath: destination.appending(path: "\(sessionName).\(SessionPackage.fileExtension)").path)
+    var albumTitle: String { Importer.albumTitle(date: dateString, description: label) }
+    var canImport: Bool {
+        info != nil && copyTask != nil && bandChoice != nil && !importing && !finished
     }
 
     /// Asks for the R16 folder(s), then shows the dialog.
@@ -388,7 +383,7 @@ final class ImportModel: ObservableObject {
         failed = false
         player?.pause()
         let gen = generation, urls = folders, auto = autoTask, recognized = recognizedBand
-        let name = sessionName, date = dateString, dest = destination, trash = trashOriginal
+        let name = sessionName, album = albumTitle, date = dateString, dest = destination, trash = trashOriginal
         Task {
             do {
                 status = "Finishing the copy…"
@@ -413,6 +408,8 @@ final class ImportModel: ObservableObject {
                 }
                 guard gen == generation, let staging else { return }
                 var session = Importer.makeSession(a, copies: copies, name: name, date: date)
+                session.title = album      // filled in, so they can be seen and changed
+                session.destination = album
                 // The band's default mix, if one's been saved from Jam Session
                 // (not one read from a REAPER template: its plugins' gains are missing).
                 if let found = try? BandMix.load(band: session.band, setup: session.setup), found.1.isSaved {
