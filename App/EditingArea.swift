@@ -42,13 +42,37 @@ struct EditingArea: View {
                             .foregroundStyle(.secondary).frame(width: 220, alignment: .leading).padding(.top, 20)
                     } else {
                         group("Level") {
-                            slider(ti, "Level", \.gainDB, -36...12, "dB")
-                            slider(ti, "Pan", \.pan, -1...1, "", centered: true)
+                            let pair = controller.withPartner(ti)
+                            if pair.count == 2 {   // a stereo pair: a level each, panned hard left and right
+                                ForEach(pair, id: \.self) { t in
+                                    slider(t, "\(document.session.tracks[t].name) Level", \.gainDB, -36...12, "dB")
+                                }
+                            } else {
+                                slider(ti, "Level", \.gainDB, -36...12, "dB")
+                                slider(ti, "Pan", \.pan, -1...1, "", centered: true)
+                            }
                         }
-                        group("EQ") {
-                            slider(ti, "High (6 kHz)", \.highDB, -12...12, "dB", centered: true)
-                            slider(ti, "Mid (1 kHz)", \.midDB, -12...12, "dB", centered: true)
-                            slider(ti, "Low (120 Hz)", \.lowDB, -12...12, "dB", centered: true)
+                        if document.session.tracks[ti].mix.advancedEQ {
+                            GroupBox {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    HStack {
+                                        advancedToggle(ti)
+                                        if controller.editingSongIndex != nil {
+                                            Text("the track's, the same in every song")
+                                                .font(.caption).foregroundStyle(.secondary)
+                                        }
+                                    }
+                                    AdvancedEQView(controller: controller, ti: ti)
+                                }
+                                .padding(4)
+                            } label: { Text("EQ") }
+                        } else {
+                            group("EQ") {
+                                advancedToggle(ti)
+                                slider(ti, "High (6 kHz)", \.highDB, -12...12, "dB", centered: true)
+                                slider(ti, "Mid (1 kHz)", \.midDB, -12...12, "dB", centered: true)
+                                slider(ti, "Low (120 Hz)", \.lowDB, -12...12, "dB", centered: true)
+                            }
                         }
                         group("Dynamics") {
                             slider(ti, "Compression", \.compression, 0...1, "")
@@ -297,7 +321,8 @@ struct EditingArea: View {
         let track = document.session.tracks[ti]
         return HStack(alignment: .firstTextBaseline, spacing: 8) {
             InstrumentIcon(instrument: track.shownInstrument).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 3 }
-            Text(track.name).font(.headline)
+            Text(controller.withPartner(ti).map { document.session.tracks[$0].name }.joined(separator: " + "))
+                .font(.headline)
             if let si = controller.editingSongIndex {
                 let song = document.session.songs[si]
                 Text("in")
@@ -314,6 +339,14 @@ struct EditingArea: View {
         }
     }
 
+    func advancedToggle(_ ti: Int) -> some View {
+        Toggle("Advanced", isOn: Binding(get: { document.session.tracks[ti].mix.advancedEQ },
+                                         set: { controller.setAdvancedEQ(track: ti, $0) }))
+            .toggleStyle(.switch).controlSize(.mini).font(.caption)
+            .help("An eight-band EQ you shape on a graph over the track's spectrum, instead of the three knobs "
+                  + "(the track's, the same in every song)")
+    }
+
     func group<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
         GroupBox(title) {
             VStack(alignment: .leading, spacing: 8, content: content).padding(4)
@@ -328,7 +361,8 @@ struct EditingArea: View {
             controller: controller, label: label, unit: unit, range: range,
             value: Binding(get: { controller.mix(track: ti)[keyPath: key] },
                            set: { controller.setValue(track: ti, key, $0) }),
-            actionName: "Change \(document.session.tracks[ti].name) \(label)",
+            actionName: label.hasPrefix(document.session.tracks[ti].name) ? "Change \(label)"
+                : "Change \(document.session.tracks[ti].name) \(label)",
             marker: inSong ? document.session.tracks[ti].mix[keyPath: key] : nil,
             overridden: controller.overrides(track: ti, key),
             reset: inSong ? { controller.resetValue(track: ti, key) } : nil,

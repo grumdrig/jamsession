@@ -112,6 +112,7 @@ Sliders change as you drag, and a whole drag is one undo step.
 
 - **Level** (−36 to +12 dB) and **pan**.
 - **EQ**: high shelf at 6 kHz, bell at 1 kHz, low shelf at 120 Hz, ±12 dB.
+  Or switch on **Advanced** for an eight-band EQ (below).
 - **Compression**: none to heavy, with make-up gain.
 - **Noise gate**: silences the track when it's quiet (hum, bleed); turned
   up, it closes at louder levels, up to −30 dB.
@@ -119,20 +120,32 @@ Sliders change as you drag, and a whole drag is one undo step.
   master (small room to cathedral).
 - **Master level**, and a peak limiter so the mix never clips.
 
+**Advanced EQ.** Eight bands on a graph: a low cut, a low shelf, four bells,
+a high shelf and a high cut (the cuts start off). Drag a band's point across
+for its frequency and up or down for its gain (±18 dB); click one to choose
+its type, turn it on or off, or set its width (bells, in octaves) below the
+graph. Flat puts all eight back. While playing, the track's spectrum is
+drawn behind the curve: grey before the EQ, teal after it, with a line at
+the recent peaks that falls slowly, so bursts like cymbal crashes show.
+The advanced EQ is the track's, the same in every song (a song's low, mid
+and high settings don't apply while it's on), and saved in band mixes. The
+editing area grows taller to fit it.
+
 Mute and solo are in the track headers. Solo is for listening and isn't
 saved. Muted waveforms are grey (and soloing greys out the others); a muted
 selected track is a washed-out yellow.
 
 ### Stereo pairs
 
-Control-click a track's header and choose **Link with … as Stereo Pair** to
-pair it with the track above or below (e.g. room mics left and right). The
-other track takes this one's effects and sends; each keeps its level and
-pan. Both headers then show a link icon, and changing either track changes
-both, in the session or a song: the level moves both by the same amount
-(keeping their balance), the pan mirrors (one left, the other right), and
-the other settings, mute, solo and trims are the same for both.
-**Unlink Stereo Pair** in the same menu separates them again.
+Track > Link with Track Above (or Below) as Stereo Pair, or Control-click a
+track's header, pairs the selected track with its neighbour (e.g. room mics
+left and right). The other track takes this one's effects and sends; the
+upper one is panned hard left and the lower hard right, and pan isn't shown
+for them. Both headers show a link icon, and selecting either selects both:
+the editing area shows "mic L + mic R", with a level slider for each (each
+half keeps its own level, to balance them). Every other setting, the EQ,
+mute, solo and trims are the same for both, in the session and in songs.
+Track > Unlink Stereo Pair (or the header's menu) separates them again.
 
 ## Songs
 

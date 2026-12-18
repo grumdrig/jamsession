@@ -198,7 +198,8 @@ extension Session.Track {
 }
 
 // Stereo pairs: two tracks linked so that changing a setting on one changes
-// the other's (the pan mirrored, the level by the same amount, the rest the same).
+// the other's, except the levels (each has its own) and pans (fixed hard left
+// and right: the upper track left).
 extension Session {
     /// The index of the track linked with track ti, if any.
     public func partner(_ ti: Int) -> Int? {
@@ -207,29 +208,33 @@ extension Session {
     }
 
     /// Links tracks a and b as a stereo pair (unlinking them from any others).
-    /// b takes a's effects, sends and mute; each keeps its level and pan.
+    /// b takes a's effects, sends and mute; each keeps its level. The upper
+    /// one is panned hard left, the lower hard right, in every song.
     public mutating func link(_ a: Int, _ b: Int) {
         guard a != b, tracks.indices.contains(a), tracks.indices.contains(b) else { return }
         unlink(a); unlink(b)
         tracks[a].link = tracks[b].id
         tracks[b].link = tracks[a].id
-        let (gain, pan) = (tracks[b].mix.gainDB, tracks[b].mix.pan)
+        let gain = tracks[b].mix.gainDB
         tracks[b].mix = tracks[a].mix
-        tracks[b].mix.gainDB = gain; tracks[b].mix.pan = pan
+        tracks[b].mix.gainDB = gain
+        tracks[min(a, b)].mix.pan = -1
+        tracks[max(a, b)].mix.pan = 1
+        for i in songs.indices {
+            for id in [tracks[a].id, tracks[b].id] {
+                if var t = songs[i].tracks[id], t.pan != nil { t.pan = nil; songs[i].setTrack(id, t) }
+            }
+        }
+    }
+
+    /// Whether a setting is shared by a stereo pair's halves (all but level and pan).
+    public static func linkedSetting(_ key: WritableKeyPath<TrackMix, Float>) -> Bool {
+        key != \TrackMix.gainDB && key != \TrackMix.pan
     }
 
     public mutating func unlink(_ ti: Int) {
         if let p = partner(ti) { tracks[p].link = nil }
         if tracks.indices.contains(ti) { tracks[ti].link = nil }
-    }
-
-    /// The partner's new value when a linked track's setting goes from
-    /// `old` to `new`: the level moves by the same amount, the pan mirrors.
-    public static func linkedValue(_ key: WritableKeyPath<TrackMix, Float>, old: Float, new: Float,
-                                   partner: Float) -> Float {
-        if key == \TrackMix.gainDB { return partner + (new - old) }
-        if key == \TrackMix.pan { return -new }
-        return new
     }
 }
 

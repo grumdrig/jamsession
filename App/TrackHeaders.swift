@@ -120,7 +120,7 @@ struct TrackHeader: View {
     @State private var dragging = false        // the level slider
     @State private var dropTarget = false
 
-    var selected: Bool { controller.selectedTrackID == track.id }
+    var selected: Bool { controller.isSelected(track: track.id) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
@@ -141,8 +141,9 @@ struct TrackHeader: View {
                 if let p = controller.session.partner(index) {
                     Image(systemName: "link")
                         .font(.caption).foregroundStyle(.secondary)
-                        .help("Linked with \(controller.session.tracks[p].name) as a stereo pair: changing one changes "
-                              + "both (Control-click to unlink)")
+                        .help("Linked with \(controller.session.tracks[p].name) as a stereo pair, panned hard "
+                              + (p > index ? "left" : "right") + ": its other settings change with it, "
+                              + "but each has its own level (Control-click to unlink)")
                 }
             }
             if !controller.hasAudio(track: index) {

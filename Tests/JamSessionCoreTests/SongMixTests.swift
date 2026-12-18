@@ -246,13 +246,12 @@ func peak(_ url: URL, from a: Double, to b: Double) throws -> Float {
 @Test func stereoPairsLinkAndFollow() throws {
     var s = Session(name: "x", date: "2025-01-01")
     for n in ["mic L", "mic R", "bass"] { s.tracks.append(Session.Track(name: n)) }
-    s.tracks[0].mix.highDB = -6; s.tracks[0].mix.pan = -1; s.tracks[1].mix.pan = 1; s.tracks[1].mix.gainDB = 2
+    s.tracks[0].mix.highDB = -6; s.tracks[0].mix.pan = 0.3; s.tracks[1].mix.gainDB = 2
     s.link(0, 1)
     #expect(s.partner(0) == 1 && s.partner(1) == 0 && s.partner(2) == nil)
-    #expect(s.tracks[1].mix.highDB == -6 && s.tracks[1].mix.pan == 1 && s.tracks[1].mix.gainDB == 2)
-    #expect(Session.linkedValue(\.gainDB, old: 0, new: -3, partner: 2) == -1)
-    #expect(Session.linkedValue(\.pan, old: -1, new: -0.5, partner: 1) == 0.5)
-    #expect(Session.linkedValue(\.highDB, old: -6, new: -9, partner: -6) == -9)
+    #expect(s.tracks[1].mix.highDB == -6 && s.tracks[1].mix.gainDB == 2)
+    #expect(s.tracks[0].mix.pan == -1 && s.tracks[1].mix.pan == 1)
+    #expect(Session.linkedSetting(\.highDB) && !Session.linkedSetting(\.gainDB) && !Session.linkedSetting(\.pan))
     // Saved in a band mix, and linked again when it's applied.
     var t = Session(name: "y", date: "2025-01-02")
     for n in ["bass", "mic L", "mic R"] { t.tracks.append(Session.Track(name: n)) }

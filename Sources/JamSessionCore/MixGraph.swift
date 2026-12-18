@@ -13,11 +13,21 @@ public struct TrackMix: Codable, Sendable, Equatable {
     public var ambience: Float = 0        // send to the shared ambience (room), 0...1
     public var reverb: Float = 0          // send to the shared reverb (hall), 0...1
     public var mute = false
+    /// The advanced EQ (`eqBands`) instead of the low, mid and high knobs.
+    public var advancedEQ = false
+    public var eqBands: [EQBand]?         // nil: ParametricEQ.defaults (flat)
     public init() {}
+
+    /// The advanced EQ's bands.
+    public var bands: [EQBand] {
+        get { eqBands ?? ParametricEQ.defaults }
+        set { eqBands = newValue == ParametricEQ.defaults ? nil : newValue }
+    }
 
     enum CodingKeys: String, CodingKey {
         case gainDB = "gain_db", pan, lowDB = "low_db", midDB = "mid_db", highDB = "high_db"
         case compression, gate, ambience, reverb, mute
+        case advancedEQ = "advanced_eq", eqBands = "eq_bands"
     }
 
     // Missing keys get their defaults, so older session files still load.
@@ -33,6 +43,18 @@ public struct TrackMix: Codable, Sendable, Equatable {
         ambience = try c.decodeIfPresent(Float.self, forKey: .ambience) ?? 0
         reverb = try c.decodeIfPresent(Float.self, forKey: .reverb) ?? 0
         mute = try c.decodeIfPresent(Bool.self, forKey: .mute) ?? false
+        advancedEQ = try c.decodeIfPresent(Bool.self, forKey: .advancedEQ) ?? false
+        eqBands = try c.decodeIfPresent([EQBand].self, forKey: .eqBands)
+    }
+
+    public func encode(to encoder: Encoder) throws {   // the advanced EQ only if it's been used
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(gainDB, forKey: .gainDB); try c.encode(pan, forKey: .pan)
+        try c.encode(lowDB, forKey: .lowDB); try c.encode(midDB, forKey: .midDB); try c.encode(highDB, forKey: .highDB)
+        try c.encode(compression, forKey: .compression); try c.encode(gate, forKey: .gate)
+        try c.encode(ambience, forKey: .ambience); try c.encode(reverb, forKey: .reverb); try c.encode(mute, forKey: .mute)
+        if advancedEQ { try c.encode(true, forKey: .advancedEQ) }
+        try c.encodeIfPresent(eqBands, forKey: .eqBands)
     }
 }
 
@@ -68,7 +90,8 @@ public struct MasterMix: Codable, Sendable, Equatable {
 final class TrackChain {
     let clips: [(file: AVAudioFile, clip: Recording.Clip)]
     let player = AVAudioPlayerNode()
-    let eq = AVAudioUnitEQ(numberOfBands: 3)
+    /// Bands 0-2: the simple EQ (low, mid, high); 3...: the advanced EQ's.
+    let eq = AVAudioUnitEQ(numberOfBands: 3 + ParametricEQ.defaults.count)
     let comp = AVAudioUnitEffect(audioComponentDescription: AudioComponentDescription(
         componentType: kAudioUnitType_Effect, componentSubType: kAudioUnitSubType_DynamicsProcessor,
         componentManufacturer: kAudioUnitManufacturer_Apple, componentFlags: 0, componentFlagsMask: 0))
@@ -80,7 +103,8 @@ final class TrackChain {
         bands[0].filterType = .lowShelf;  bands[0].frequency = 120
         bands[1].filterType = .parametric; bands[1].frequency = 1000; bands[1].bandwidth = 1.5
         bands[2].filterType = .highShelf; bands[2].frequency = 6000
-        for b in bands { b.bypass = false; b.gain = 0 }
+        for b in bands.prefix(3) { b.bypass = false; b.gain = 0 }
+        for b in bands.dropFirst(3) { b.bypass = true }
     }
 
     var format: AVAudioFormat? { clips.first?.file.processingFormat }
@@ -223,9 +247,15 @@ public final class MixGraph {
     public func apply(_ mix: TrackMix, track i: Int) {
         let t = tracks[i]
         t.eq.globalGain = max(-96, min(24, mix.gainDB))
-        t.eq.bands[0].gain = mix.lowDB
-        t.eq.bands[1].gain = mix.midDB
-        t.eq.bands[2].gain = mix.highDB
+        let simple = !mix.advancedEQ
+        for (k, db) in [mix.lowDB, mix.midDB, mix.highDB].enumerated() {
+            t.eq.bands[k].gain = simple ? db : 0
+            t.eq.bands[k].bypass = !simple
+        }
+        let advanced = mix.bands
+        for k in 3..<t.eq.bands.count {
+            ParametricEQ.configure(t.eq.bands[k], simple || k - 3 >= advanced.count ? nil : advanced[k - 3])
+        }
 
         // Compression amount → threshold down to -30 dB, with makeup gain.
         // The noise gate is the same unit's downward expander: its threshold

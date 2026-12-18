@@ -102,6 +102,16 @@ struct SessionCommands: Commands {
             Button("Previous Song (⇧Tab)") { controller?.selectNeighbour(-1) }
             Button("Next Song (Tab)") { controller?.selectNeighbour(1) }
         }
+        CommandMenu("Track") {
+            let c = controller, ti = c?.selectedTrackIndex
+            let linked = ti.flatMap { c?.session.partner($0) } != nil
+            Button("Link with Track Above as Stereo Pair") { ti.map { c?.linkTrack($0, -1) } }
+                .disabled(ti == nil || ti == 0 || linked)
+            Button("Link with Track Below as Stereo Pair") { ti.map { c?.linkTrack($0, 1) } }
+                .disabled(ti == nil || ti! + 1 >= (c?.session.tracks.count ?? 0) || linked)
+            Button("Unlink Stereo Pair") { ti.map { c?.unlinkTrack($0) } }
+                .disabled(!linked)
+        }
         CommandMenu("Transport") {
             Button("Play / Pause (Space)") { controller?.togglePlay() }
             Button(controller?.loop == true ? "Loop Off" : "Loop On") { controller?.loop.toggle() }

@@ -30,6 +30,8 @@ the work has been the user's hand-testing feedback, round by round.
 - Faster publish: one engine per lane for several songs (each new engine
   re-indexes the FLACs).
 - Drawing song fades on the timeline.
+- Advanced EQ per song (it's per track); dragging a band's width on the
+  graph (it's a slider below).
 - `python/` could go once `jamprobe compare` (Swift vs Python) isn't needed.
 
 ## Where things are
@@ -79,7 +81,9 @@ written to the MP3 as `TXXX:soundmound_id`; the site keys plays and votes
 by it, so republishing keeps them. A song's per-track `SongTrack`: a level
 offset on the session level, optional replacements for the other settings,
 a mute, and start/end trims. A track's `link` is its stereo partner's ID
-(on both; `Session.partner`, `linkedValue`); band mixes keep it as an index. Song `fade_in`/`fade_out` (seconds, default 1).
+(on both; `Session.partner`, `linkedSetting`: level and pan aren't shared;
+linking pans upper/lower hard left/right); band mixes keep it as an index.
+`TrackMix.advancedEQ` and `eq_bands` (written only once used; nil: flat). Song `fade_in`/`fade_out` (seconds, default 1).
 
 ## Code map
 
@@ -87,13 +91,16 @@ a mute, and start/end trims. A track's `link` is its stereo partner's ID
 in Debug, since the number crunching is ~50× slower without):
 
 - Audio: `Recording` (tracks of clips), `MixGraph` (per track player → EQ
-  (carries the level) → AUDynamicsProcessor (compression; its expander is
+  (carries the level; bands 0-2 the simple EQ, 3-10 the advanced one) → AUDynamicsProcessor (compression; its expander is
   the noise gate) → fader, into the master bus and ambience/reverb send
   buses; master bus → peak limiter → main mixer; `TrackMix`, `MasterMix`),
   `Player` (realtime; song levels and fades follow the playhead on a 20 ms
   timer; `region` and `loop` stop or loop playback; `fades` are the selected
   song's), `OfflineRender` (same graph, exact level changes; song fades;
   `SongFade`).
+- `EQ`: `EQBand`, `ParametricEQ` (the bands on Apple's EQ unit; `response`,
+  the drawn curve, checked against the unit in EQTests), `Spectrum` (FFT taps
+  before and after a track's EQ; the controller counts its users).
 - Model: `Session` + `SessionPackage`, `SongEdits` (add/split/merge/delete/
   edges, no overlaps; `freePart`), `SongMix` (`MixPlan`: song spans,
   offsets, trims as silences).
@@ -127,7 +134,7 @@ Info.plist aren't checked in):
   (headers, `MasterHeader`, `EditableName`), `EditingArea` (the four
   states), `Controls` (`LabeledSlider`, `CenteredSlider`, meters with
   `PeakHold`, light toggles, instrument icons), `SongList`, `AlbumInfo`,
-  `ImportView`, `PublishView`.
+  `ImportView`, `PublishView`, `EQView` (the advanced EQ's graph).
 
 `Tools/make-icon.swift` draws the app icon (a jam jar with a gingham lid and
 music notes on its label) into `App/AppIcon.icns` (not an asset catalog:

@@ -41,7 +41,8 @@ struct DocumentWindow: View {
                         .overlay(alignment: .trailing) { Divider() }
                     EditingArea(controller: controller, document: document)
                 }
-                .frame(height: 250)
+                .frame(height: controller.selectedTrackIndex.map { document.session.tracks[$0].mix.advancedEQ } == true
+                       ? 330 : 250)
             }
         }
         .frame(minWidth: 900, minHeight: 560)

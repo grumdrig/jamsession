@@ -213,7 +213,7 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
             let top = tracksTop + CGFloat(ti) * Self.trackHeight
             let lane = NSRect(x: dirty.minX, y: top, width: dirty.width, height: Self.trackHeight)
             guard lane.intersects(dirty) else { continue }
-            if track.id == c.selectedTrackID {
+            if c.isSelected(track: track.id) {
                 NSColor.controlAccentColor.withAlphaComponent(0.08).setFill()
                 lane.fill()
             }
@@ -243,7 +243,7 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
             // Grey where the track is muted (or silenced by another's solo);
             // bright for the selected track, only inside the selected song if there is one.
             let muted = mutedSpans(session, c, track)
-            let bright: Range<CGFloat>? = track.id != c.selectedTrackID ? nil
+            let bright: Range<CGFloat>? = !c.isSelected(track: track.id) ? nil
                 : c.selectedSong.map { x($0.start)..<x($0.end) } ?? (-CGFloat.infinity..<CGFloat.infinity)
             var groups: [Int: [CGRect]] = [:]   // 0 normal, 1 bright, 2 muted, 3 muted and bright
             for r in rects {
