@@ -9,7 +9,9 @@ public enum FLAC {
     static let chunk: AVAudioFrameCount = 1 << 18
 
     /// Encodes `source` (e.g. a WAV) as FLAC at `destination`, keeping its bit depth.
-    public static func encode(_ source: URL, to destination: URL) throws {
+    /// `progress` gets the number of frames in each chunk as it's encoded.
+    public static func encode(_ source: URL, to destination: URL,
+                              progress: (AVAudioFrameCount) -> Void = { _ in }) throws {
         let input = try AVAudioFile(forReading: source, commonFormat: .pcmFormatFloat32, interleaved: false)
         let src = input.fileFormat.settings
         let bits = src[AVLinearPCMBitDepthKey] as? Int ?? 16
@@ -39,6 +41,7 @@ public enum FLAC {
         while input.framePosition < input.length {
             try input.read(into: buffer, frameCount: chunk)
             try check(ExtAudioFileWrite(output!, buffer.frameLength, buffer.audioBufferList), "write")
+            progress(buffer.frameLength)
         }
         let o = output!
         output = nil
@@ -48,7 +51,9 @@ public enum FLAC {
     }
 
     /// Whether two audio files hold exactly the same samples.
-    public static func samplesEqual(_ a: URL, _ b: URL) throws -> Bool {
+    /// `progress` gets the number of frames in each chunk as it's compared.
+    public static func samplesEqual(_ a: URL, _ b: URL,
+                                    progress: (AVAudioFrameCount) -> Void = { _ in }) throws -> Bool {
         let fa = try AVAudioFile(forReading: a, commonFormat: .pcmFormatFloat32, interleaved: false)
         let fb = try AVAudioFile(forReading: b, commonFormat: .pcmFormatFloat32, interleaved: false)
         guard fa.length == fb.length, fa.processingFormat.channelCount == fb.processingFormat.channelCount
@@ -63,6 +68,7 @@ public enum FLAC {
                 if memcmp(ba.floatChannelData![c], bb.floatChannelData![c],
                           Int(ba.frameLength) * MemoryLayout<Float>.size) != 0 { return false }
             }
+            progress(ba.frameLength)
         }
         return true
     }

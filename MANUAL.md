@@ -29,7 +29,7 @@ already; just the date without a band), in the folder you last saved one in
 (at first `~/Music/Jam Session/Sessions`). Cancel goes back to the import
 window. Replacing an existing session moves it to the Trash.
 
-The audio is copied as FLAC in the background meanwhile, showing its progress. The new session
+The audio is copied as FLAC in the background meanwhile, showing how far it has got (the tracks are encoded several at once, and each FLAC is checked against the original). The new session
 has the band's default mix, the songs found, and names guessed from the
 band's song library (in italics with "?" until confirmed).
 

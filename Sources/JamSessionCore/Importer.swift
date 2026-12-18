@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 
 /// Makes a session from R16 project folders, in steps that the import dialog
@@ -50,18 +51,24 @@ public enum Importer {
 
     /// Copies each part into `staging/recording` (or recording/1, recording/2, …).
     /// Returns {original file: its copy, relative to the package}.
-    /// `encoded(done, total)` reports each WAV encoded as FLAC.
+    /// `progress(fraction)` reports how far encoding the WAVs as FLAC (and
+    /// checking the FLACs) has got, each time it passes another percent.
     public static func copy(_ d: RecordingDescription, to staging: URL,
                             log: @escaping @Sendable (String) -> Void = { _ in },
-                            encoded: @escaping @Sendable (Int, Int) -> Void = { _, _ in }) async throws -> [String: String] {
+                            progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> [String: String] {
         var copies: [String: String] = [:]
-        let total = try d.parts.reduce(0) { n, p in try n + RecordingCopy.plan(URL(filePath: p.dir)).filter(\.2).count }
-        let counter = Counter()
-        encoded(0, total)
+        // Each WAV's frames are encoded, then read again to check the FLAC.
+        let frames = try d.parts.reduce(Int64(0)) { n, p in
+            try n + RecordingCopy.plan(URL(filePath: p.dir)).filter(\.2).reduce(Int64(0)) { n, job in
+                n + ((try? AVAudioFile(forReading: job.0).length) ?? 0)
+            }
+        }
+        let meter = ProgressMeter(total: 2 * frames, report: progress)
+        progress(0)
         for (i, part) in d.parts.enumerated() {
             let sub = d.parts.count > 1 ? "\(SessionPackage.recordingDir)/\(i + 1)" : SessionPackage.recordingDir
             let m = try await RecordingCopy.copy(URL(filePath: part.dir), to: staging.appending(path: sub), log: log,
-                                                 encoded: { encoded(counter.next(), total) })
+                                                 progress: { meter.add(Int64($0)) })
             for (orig, rel) in m { copies[orig] = "\(sub)/\(rel)" }
         }
         return copies
@@ -162,10 +169,10 @@ public enum RecordingCopy {
     }
 
     /// Returns {original file path: path of its copy relative to `dest`}.
-    /// `encoded` is called as each WAV is encoded (and verified).
+    /// `progress` gets the frames of each chunk of WAV encoded, then of each checked.
     public static func copy(_ source: URL, to dest: URL,
                             log: @escaping @Sendable (String) -> Void = { _ in },
-                            encoded: @escaping @Sendable () -> Void = {}) async throws -> [String: String] {
+                            progress: @escaping @Sendable (AVAudioFrameCount) -> Void = { _ in }) async throws -> [String: String] {
         let jobs = try plan(source)
         guard jobs.contains(where: { $0.2 || compressed.contains($0.0.pathExtension.lowercased()) }) else {
             throw JamError("\(source.path): no audio files")
@@ -181,9 +188,10 @@ public enum RecordingCopy {
                     let target = dest.appending(path: rel)
                     try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
                     if encode {
-                        try FLAC.encode(src, to: target)
-                        guard try FLAC.samplesEqual(src, target) else { throw JamError("FLAC of \(src.path) doesn't match") }
-                        encoded()
+                        try FLAC.encode(src, to: target, progress: progress)
+                        guard try FLAC.samplesEqual(src, target, progress: progress) else {
+                            throw JamError("FLAC of \(src.path) doesn't match")
+                        }
                     } else {
                         try? fm.removeItem(at: target)
                         try fm.copyItem(at: src, to: target)
@@ -203,9 +211,22 @@ public enum RecordingCopy {
     }
 }
 
-/// A thread-safe count.
-final class Counter: @unchecked Sendable {
-    private var n = 0
+/// Adds up work done from several threads, reporting the fraction done
+/// each time it passes another percent.
+final class ProgressMeter: @unchecked Sendable {
+    private let total: Int64
+    private let report: @Sendable (Double) -> Void
+    private var done: Int64 = 0, percent = 0
     private let lock = NSLock()
-    func next() -> Int { lock.lock(); defer { lock.unlock() }; n += 1; return n }
+    init(total: Int64, report: @escaping @Sendable (Double) -> Void) { self.total = max(1, total); self.report = report }
+    func add(_ n: Int64) {
+        let f: Double? = lock.withLock {
+            done += n
+            let p = Int(min(100, done * 100 / total))
+            guard p > percent else { return nil }
+            percent = p
+            return Double(done) / Double(total)
+        }
+        if let f { report(min(1, f)) }
+    }
 }

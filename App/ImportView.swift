@@ -294,10 +294,12 @@ final class ImportModel: ObservableObject {
             let staging = try Importer.stagingFolder(in: destination)
             self.staging = staging
             let task = Task.detached {
-                try await Importer.copy(d, to: staging, encoded: { done, total in
+                try await Importer.copy(d, to: staging, progress: { f in
                     Task { @MainActor in
-                        guard gen == self.generation, !self.importing else { return }
-                        self.status = "Encoding audio as FLAC (\(done)/\(total))…"
+                        guard gen == self.generation else { return }
+                        let percent = "(\(Int(f * 100))%)…"
+                        if !self.importing { self.status = "Encoding audio as FLAC \(percent)" }
+                        else if self.status.hasPrefix("Finishing the copy") { self.status = "Finishing the copy \(percent)" }
                     }
                 })
             }
