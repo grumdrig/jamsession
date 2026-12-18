@@ -34,7 +34,7 @@ final class SessionController: ObservableObject {
     @Published var showAlbumInfo = false
     /// The timeline's vertical scroll, for the track headers to follow.
     @Published private(set) var scrollY: CGFloat = 0
-    @Published var follow = true            // keep the playhead in view while playing
+    @Published var follow = false           // keep the playhead in view while playing
     /// With a song selected, the track headers and effects show and change
     /// that song's levels, trims and effects; with none, the whole session's.
     var songSelected: Bool { selectedSongID != nil }
@@ -238,15 +238,73 @@ final class SessionController: ObservableObject {
         timeline?.needsDisplay = true
         guard seek, let i = selectedIndex else { return }
         let s = session.songs[i]
-        self.seek(to: s.start)
+        if !isPlaying { self.seek(to: s.start) }   // playing, the music carries on where it is
         timeline?.reveal(s.start, s.end)
     }
 
+    /// Tab and ⇧Tab: the next or previous song; with none selected, the one
+    /// the playhead's in, else the next (or previous) one from the playhead.
     func selectNeighbour(_ step: Int) {
         guard !session.songs.isEmpty else { return }
-        let i = selectedIndex.map { $0 + step } ?? (step > 0 ? 0 : session.songs.count - 1)
-        guard session.songs.indices.contains(i) else { return }
+        let i: Int?
+        if let sel = selectedIndex {
+            i = sel + step
+        } else if let inside = session.songIndex(at: position) {
+            i = inside
+        } else if step > 0 {
+            i = session.songs.firstIndex { $0.start >= position }
+        } else {
+            i = session.songs.lastIndex { $0.end <= position }
+        }
+        guard let i, session.songs.indices.contains(i) else { return }
         select(session.songs[i].id, seek: true)
+    }
+
+    /// ← and →: the playhead 5 s back or on; with a song selected, ← goes to
+    /// its start first.
+    func nudgePlayhead(_ step: Int) {
+        let t = position
+        if step < 0, let s = selectedSong, t > s.start + 0.5 {
+            seek(to: s.start)
+        } else {
+            seek(to: t + 5 * Double(step))
+        }
+        timeline?.reveal(position, position)
+    }
+
+    // MARK: - The R16 recording
+
+    /// The R16 folders the session was imported from that are still there.
+    var sourcesPresent: [URL] {
+        session.sources.map { URL(filePath: $0) }.filter { FileManager.default.fileExists(atPath: $0.path) }
+    }
+
+    /// Moves the R16 folders to the Trash, after asking (the session has its own copy of the audio).
+    func trashSources() {
+        let urls = sourcesPresent
+        guard !urls.isEmpty else { return }
+        let alert = NSAlert()
+        alert.messageText = urls.count == 1 ? "Move the R16 recording to the Trash?" : "Move the \(urls.count) R16 recordings to the Trash?"
+        alert.informativeText = urls.map { $0.path(percentEncoded: false) }.joined(separator: "\n")
+            + "\n\nThis session keeps its own copy of the audio."
+        alert.addButton(withTitle: "Move to Trash")
+        alert.addButton(withTitle: "Cancel")
+        let go = { [weak self] in
+            guard let self else { return }
+            var failed: [String] = []
+            for u in urls {
+                do { try FileManager.default.trashItem(at: u, resultingItemURL: nil) }
+                catch { failed.append("\(u.lastPathComponent): \(error.localizedDescription)") }
+            }
+            self.status = failed.isEmpty ? "Moved the R16 recording to the Trash."
+                                         : "Couldn't move to the Trash: " + failed.joined(separator: "; ")
+            self.objectWillChange.send()
+        }
+        if let window {
+            alert.beginSheetModal(for: window) { r in if r == .alertFirstButtonReturn { MainActor.assumeIsolated { go() } } }
+        } else if alert.runModal() == .alertFirstButtonReturn {
+            go()
+        }
     }
 
     func splitAtPlayhead() {
@@ -646,7 +704,7 @@ final class SessionController: ObservableObject {
         guard let path = UserDefaults.standard.string(forKey: "testSnapshot") else { return }
         if UserDefaults.standard.bool(forKey: "testPublish") { showPublish = true }   // -testPublish YES
         if UserDefaults.standard.bool(forKey: "testAlbumInfo") { showAlbumInfo = true }   // -testAlbumInfo YES
-        // -testKeys YES: hold → for half a second, then =, then Tab twice, and note what moved.
+        // -testKeys YES: → twice, Tab, →, ← twice, Tab, ⇧Tab, and note the playhead and song after each.
         if UserDefaults.standard.bool(forKey: "testKeys") {
             Task {
                 try? await Task.sleep(for: .seconds(2.5))
@@ -659,18 +717,15 @@ final class SessionController: ObservableObject {
                 }
                 @MainActor func state() -> String {
                     guard let tl = timeline else { return "-" }
-                    return String(format: "x %.0f width %.0f pps %.3f song %@", tl.visibleRect.minX, tl.visibleRect.width,
-                                  tl.pointsPerSecond, selectedSong?.name ?? "none")
+                    return String(format: "playhead %.1f, x %.0f, song %@", position, tl.visibleRect.minX,
+                                  selectedSongID.flatMap { songNumber($0) }.map(String.init) ?? "none")
                 }
                 var log = ["start: " + state()]
-                key(124, true); try? await Task.sleep(for: .seconds(0.5)); key(124, false)
-                try? await Task.sleep(for: .seconds(0.2)); log.append("after → 0.5 s: " + state())
-                key(24, true); key(24, false)
-                try? await Task.sleep(for: .seconds(0.2)); log.append("after =: " + state())
-                key(48, true); key(48, false); key(48, true); key(48, false)
-                try? await Task.sleep(for: .seconds(0.2)); log.append("after Tab Tab: " + state())
-                key(48, true, .shift); key(48, false, .shift)
-                try? await Task.sleep(for: .seconds(0.2)); log.append("after ⇧Tab: " + state())
+                for (name, code, flags) in [("→", 124, []), ("→", 124, []), ("Tab", 48, []), ("→", 124, []), ("←", 123, []),
+                                            ("←", 123, []), ("Tab", 48, []), ("⇧Tab", 48, .shift)] as [(String, UInt16, NSEvent.ModifierFlags)] {
+                    key(code, true, flags); key(code, false, flags)
+                    try? await Task.sleep(for: .seconds(0.2)); log.append("after \(name): " + state())
+                }
                 try? log.joined(separator: "\n").write(to: URL(filePath: path + ".keys.txt"), atomically: true, encoding: .utf8)
             }
         }
@@ -842,25 +897,15 @@ final class SessionController: ObservableObject {
         }
     }
 
-    /// Arrow keys held down: ← → pan, smoothly until released.
-    private var heldArrows: Set<UInt16> = []
-    private var arrowTimer: Timer?
-    private var arrowTick = Date()
-
     private func handleKey(_ code: UInt16, _ flags: NSEvent.ModifierFlags, _ eventWindow: NSWindow?,
                            down: Bool, isRepeat: Bool) -> Bool {
-        if (123...124).contains(code) && !down {   // let go of an arrow, wherever focus went
-            heldArrows.remove(code)
-            return false
-        }
         guard down, let window, eventWindow === window, !(window.firstResponder is NSText),
               flags.intersection([.command, .control, .option]).isEmpty else { return false }
         switch code {
         case 49: togglePlay()                                   // space
         case 51, 117: deleteSelected()                          // delete, forward delete
         case 48: selectNeighbour(flags.contains(.shift) ? -1 : 1)   // tab, shift-tab
-        case 123, 124:                                          // ← →
-            if !isRepeat { holdArrow(code) }
+        case 123, 124: nudgePlayhead(code == 123 ? -1 : 1)     // ← →
         case 24, 69: timeline?.zoom(by: 1.5)                    // = or + (and the keypad's +)
         case 27, 78: timeline?.zoom(by: 1 / 1.5)                // - (and the keypad's)
         case 36: if let id = selectedSongID { playSong(id) }    // return
@@ -869,35 +914,6 @@ final class SessionController: ObservableObject {
         default: return false
         }
         return true
-    }
-
-    private func holdArrow(_ code: UInt16) {
-        heldArrows.insert(code)
-        guard arrowTimer == nil else { return }
-        arrowTick = Date()
-        moveForArrows(0.03)   // a tap still moves a little
-        arrowTimer = Timer.scheduledTimer(withTimeInterval: 1 / 60, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                let now = Date(), dt = now.timeIntervalSince(self.arrowTick)
-                self.arrowTick = now
-                // A key let go while the window wasn't listening: stop.
-                if self.window?.isKeyWindow != true { self.heldArrows = [] }
-                if self.heldArrows.isEmpty {
-                    self.arrowTimer?.invalidate()
-                    self.arrowTimer = nil
-                } else {
-                    self.moveForArrows(dt)
-                }
-            }
-        }
-    }
-
-    /// Pans at most of a view's width a second.
-    private func moveForArrows(_ dt: Double) {
-        guard let tl = timeline else { return }
-        let pan = (heldArrows.contains(124) ? 1.0 : 0) - (heldArrows.contains(123) ? 1.0 : 0)
-        if pan != 0 { tl.pan(by: pan * dt * 0.8 * tl.visibleRect.width) }
     }
 }
 

@@ -132,6 +132,14 @@ struct EditingArea: View {
                 if let band = controller.bandMixOwner { Text(band).fontWeight(.semibold) }
                 Text("\(s.songs.count) songs, \(shared) shared")
                 Text("\(s.tracks.count) tracks, \(clock(controller.duration)) recorded")
+                let present = controller.sourcesPresent
+                Button("Move R16 Recording to Trash…") { controller.trashSources() }
+                    .disabled(present.isEmpty)
+                    .controlSize(.small)
+                    .padding(.top, 4)
+                    .help(present.isEmpty ? "The R16 recording isn't there any more (or its drive isn't connected)."
+                                          : "Moves " + present.map { $0.path(percentEncoded: false) }.joined(separator: ", ")
+                                            + " to the Trash. The session keeps its own copy of the audio.")
             }
             .foregroundStyle(.secondary)
             .padding(4)

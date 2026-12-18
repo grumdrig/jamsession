@@ -54,19 +54,22 @@ From the top:
 
 ### Moving around
 
-- Click in the tracks to move the playhead. ← → pan (smoothly while held);
-  = (or +) and - zoom; ⌘0 zooms to fit (again: ten minutes around the
+- Click in the tracks to move the playhead. ← → move it 5 seconds back or
+  on; with a song selected, ← goes to the song's start first. Drag along
+  the song lane, or scroll, to see more. = (or +) and - zoom; ⌘0 zooms to fit (again: ten minutes around the
   playhead). Pinch and scroll work too.
-- Drag along the song lane to scroll.
-- Follow (the → button) keeps the playhead in view while playing.
+- Follow (the → button, off to begin with) keeps the playhead in view while
+  playing.
 
 ### Selecting
 
 Two things can be selected, a **song** and a **track**, which gives four
 states, each with its own editing area.
 
-- **Song**: click its title bar (this also moves the playhead to its start),
-  Tab / ⇧Tab for the next / previous song, or a row in the song list.
+- **Song**: click its title bar (this also moves the playhead to its start,
+  unless it's playing: then the music carries on), Tab / ⇧Tab for the next /
+  previous song, or a row in the song list. With no song selected, Tab picks
+  the song the playhead is in, else the next one after it (⇧Tab: before it).
   A selected song stands out: everything else is washed out, and the other
   titles are dimmed. Deselect with Esc, a click in a gap of the song lane,
   or a click in the tracks outside the song. Double-click a title to zoom to
@@ -81,8 +84,10 @@ effects are that song's; with none selected, they're the whole session's.
 ### The editing area
 
 - **Nothing selected: the session.** Album details (date, title, album
-  folder, disc, notes), Normalize loudness, a summary, and the band's
-  default mix.
+  folder, disc, notes), Normalize loudness, a summary with **Move R16
+  Recording to Trash…** (once the session's made, it has its own copy of the
+  audio; disabled when the recording's gone or its drive isn't connected),
+  and the band's default mix.
 - **A song: the song.** A header, "Song 13 [name] 🔍 3:45": double-click
   the name (or Song > Rename Song, ⌘R) to rename it; 🔍 identifies it (below);
   Confirm accepts a guessed name. Below: **Fade In** and **Fade Out** (0–5 s,
@@ -196,9 +201,9 @@ gives rough levels, pans and sends.
 | Return | Play the selected song |
 | Home | Go to the start |
 | ⌘L | Loop on / off |
-| Tab, ⇧Tab | Next / previous song |
+| Tab, ⇧Tab | Next / previous song (from the playhead, with none selected) |
 | Esc | Clear the timeline selection, then deselect the song |
-| ← → | Pan (hold) |
+| ← → | Playhead 5 s back / on (←: to the selected song's start first) |
 | = or +, - | Zoom in, out (also with ⌘) |
 | ⌘0 | Zoom to fit |
 | ⌘2 | Zoom to the selected song |

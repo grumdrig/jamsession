@@ -153,7 +153,7 @@ this Xcode's actool kept only two of its sizes):
   it), `-testZoom <pts/s>`, `-testTime <s>`, `-testTrack <track id>`,
   `-testSolo <track id>`, `-testAlbumInfo YES`, `-testPublish YES`,
   `-testPublishGo YES` with `-publishRoot <folder>`, `-testIdentify YES`,
-  `-testKeys YES`, `-testStopAtEnd YES`, `-testSelection YES`,
+  `-testKeys YES` (arrows and Tab; writes `.keys.txt`), `-testStopAtEnd YES`, `-testSelection YES`,
   `-testAdd YES`, `-testIdentifyAll YES`, `-testClose YES`, `-testImport <R16> -importDestination
   <dir> [-testImportGo YES]`. Most write `<snapshot>.<name>.txt`.
 - Swift 6 strict concurrency: AppKit callbacks use `MainActor.assumeIsolated`;

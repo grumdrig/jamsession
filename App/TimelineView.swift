@@ -593,7 +593,7 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
                 // Clicking a title selects the song and moves the playhead to its start.
                 c.select(song)
                 c.timeSelection = nil
-                c.seek(to: c.session.songs[i].start)
+                if !c.isPlaying { c.seek(to: c.session.songs[i].start) }
             } else {
                 c.select(nil)
             }
