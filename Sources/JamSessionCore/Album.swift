@@ -30,8 +30,8 @@ public enum Album {
         }
     }
 
-    /// files: filename -> session. Sessions one after another (by disc, then
-    /// session name, which starts with its date), each in its own track order.
+    /// files: filename -> session ("band/name"). Sessions one after another
+    /// (by disc, then session, whose name has its date), each in its own track order.
     static func wantedOrder(_ files: [String: String]) -> [String] {
         files.keys.sorted { a, b in
             let (da, ta) = parseTrack(a), (db, tb) = parseTrack(b)

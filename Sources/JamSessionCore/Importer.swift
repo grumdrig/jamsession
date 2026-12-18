@@ -13,13 +13,12 @@ public enum Importer {
         }
     }
 
-    /// The session's name: the date, then the label if there is one.
-    /// The session's (file) name: "2025-10-31 jacks-and-aces", or just the
-    /// date without a band; " 2", " 3"… if that's taken (`taken`).
+    /// The session's default (file) name: "jacks-and-aces-2025-10-31", or
+    /// just the date without a band; "-2", "-3"… if that's taken (`taken`).
     public static func sessionName(date: String, band: String?, taken: (String) -> Bool = { _ in false }) -> String {
-        let base = [date, band].compactMap { $0 }.filter { !$0.isEmpty && $0 != "none" }.joined(separator: " ")
+        let base = [band, date].compactMap { $0 }.filter { !$0.isEmpty && $0 != "none" }.joined(separator: "-")
         var name = base, n = 1
-        while taken(name) { n += 1; name = "\(base) \(n)" }
+        while taken(name) { n += 1; name = "\(base)-\(n)" }
         return name
     }
 
@@ -118,15 +117,14 @@ public enum Importer {
         log("analyzing \(dirs.map(\.lastPathComponent).joined(separator: " + ")) ...")
         let a = try await analyze(dirs, band: options.band, setup: options.setup)
         if let b = a.bandName { log("band: \(b)") } else { log("band not recognised") }
-        let name = options.name ?? a.sessionName
+        let name = options.name ?? sessionName(date: a.date, band: a.band)
         if FileManager.default.fileExists(atPath: parent.appending(path: "\(name).\(SessionPackage.fileExtension)").path) {
             throw JamError("\(name).\(SessionPackage.fileExtension) already exists")
         }
         let staging = try stagingFolder(in: parent)
         do {
             let copies = try await copy(a.description, to: staging, log: log)
-            let package = try finish(staging: staging, session: makeSession(a, copies: copies, name: name,
-                                                                             date: String(name.prefix(10))),
+            let package = try finish(staging: staging, session: makeSession(a, copies: copies, name: name, date: a.date),
                                      into: parent)
             log("\(a.songs.count) songs; wrote \(package.path)")
             return package

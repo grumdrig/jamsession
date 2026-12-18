@@ -14,19 +14,22 @@ import window then shows:
 
 - a player with the recording's waveform and the songs it found, so you can
   listen and tell who's playing;
-- **Session Date** and **Description** (from the folder's name, e.g.
-  "jaxprax room mics"). The session file is the date and the band, e.g.
-  "2025-10-31 jacks-and-aces.jamsession" (" 2" and so on if there's one
-  already); the album's title and folder are filled in with the date and the
-  description, e.g. "2025-10-31 jaxprax room mics", and can be changed later;
+- **Session Date**. The album's title and folder are filled in with the
+  date and the recording's description (from the folder's name), e.g.
+  "2025-10-31 jaxprax room mics", and can be changed later in Album Info;
 - **Band**: the band is recognised from its known songs ("Recognizing…",
   then "Recognized as …"), or pick one, or "No band". Import waits until
   there's a choice;
-- **Save in**: where the session goes (default `~/Music/Jam Session/Sessions`);
 - **Move source recordings to trash after import** (off by default; the
   session keeps everything needed to rebuild the R16 folder).
 
-The audio is copied as FLAC in the background meanwhile. The new session
+Import asks where to save the session, starting with the band and the date,
+e.g. "jacks-and-aces-2025-10-31.jamsession" ("-2" and so on if there's one
+already; just the date without a band), in the folder you last saved one in
+(at first `~/Music/Jam Session/Sessions`). Cancel goes back to the import
+window. Replacing an existing session moves it to the Trash.
+
+The audio is copied as FLAC in the background meanwhile, showing its progress. The new session
 has the band's default mix, the songs found, and names guessed from the
 band's song library (in italics with "?" until confirmed).
 

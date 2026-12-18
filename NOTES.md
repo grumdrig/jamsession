@@ -41,7 +41,8 @@ the work has been the user's hand-testing feedback, round by round.
   over `config.yaml`'s defaults. **Live data**, copied from
   `~/src/musicbiz/bands` and `setups` on 2026-12-17; musicbiz keeps its
   own copy, and the two drift apart.
-- Sessions: default import destination `~/Music/Jam Session/Sessions`.
+- Sessions: the import Save panel starts in `~/Music/Jam Session/Sessions`,
+  then wherever the last import was saved (`importDestination`).
 - Test recording `~/src/musicbiz/PROJ000` (R16, 7 tracks, 2 h 14 min,
   Jacks and Aces): read only, never trash it.
 - `/tmp/jamprobe`: throwaway test sessions and scripts (`bin/snap.sh`
@@ -155,7 +156,7 @@ this Xcode's actool kept only two of its sizes):
   `-testPublishGo YES` with `-publishRoot <folder>`, `-testIdentify YES`,
   `-testKeys YES` (arrows and Tab; writes `.keys.txt`), `-testStopAtEnd YES`, `-testSelection YES`,
   `-testAdd YES`, `-testIdentifyAll YES`, `-testClose YES`, `-testImport <R16> -importDestination
-  <dir> [-testImportGo YES]`. Most write `<snapshot>.<name>.txt`.
+  <dir> [-testImportGo YES]` (Go skips the Save panel: `<dir>/<band>-<date>`). Most write `<snapshot>.<name>.txt`.
 - Swift 6 strict concurrency: AppKit callbacks use `MainActor.assumeIsolated`;
   SourceKit shows spurious errors, trust the compiler.
 - macOS's FLAC decoder indexes a file on its first seek (reading it all):

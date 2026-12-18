@@ -3,9 +3,9 @@ import JamSessionCore
 import SwiftUI
 
 /// The import dialog, shown after choosing R16 folder(s) in the Open dialog.
-/// While you set the date, name, band and where to save it (listening to the
-/// recording to tell which band it is), the recording is copied as FLAC and
-/// the band is recognised, in the background.
+/// While you set the date and band (listening to the recording to tell which
+/// band it is), the recording is copied as FLAC and the band is recognised, in
+/// the background. Import asks where to save the session.
 struct ImportView: View {
     @ObservedObject var model: ImportModel
     @Environment(\.dismissWindow) private var dismissWindow
@@ -17,11 +17,6 @@ struct ImportView: View {
             PreviewPlayer(model: model)
             Form {
                 DatePicker("Session Date", selection: $model.date, displayedComponents: .date)
-                LabeledContent("Description") {
-                    TextField("", text: $model.label, prompt: Text("optional, e.g. room mics"))
-                        .textFieldStyle(.roundedBorder)
-                        .frame(maxWidth: 260)
-                }
                 LabeledContent("Band") {
                     HStack(spacing: 10) {
                         Picker(selection: Binding(get: { model.bandChoice },
@@ -34,17 +29,6 @@ struct ImportView: View {
                         .pickerStyle(.menu)
                         .fixedSize()
                         Text(model.recognition).font(.callout).foregroundStyle(.secondary)
-                    }
-                }
-                LabeledContent("Save in") {
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack {
-                            Text(model.destination.path(percentEncoded: false))
-                                .lineLimit(1).truncationMode(.middle)
-                            Button("Choose…") { model.chooseDestination() }
-                        }
-                        Text("Will be saved as \(model.sessionName).jamsession, its album titled “\(model.albumTitle)”")
-                            .font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 Toggle("Move source recordings to trash after import", isOn: $model.trashOriginal)
@@ -154,13 +138,15 @@ final class ImportModel: ObservableObject {
     @Published var folders: [URL] = []
     @Published var info: RecordingDescription?
     @Published var date = Date()
-    @Published var label = ""
+    /// The recording's description (from its folder's name), for the album's title and folder.
+    var label = ""
     @Published var bandChoice: String?          // a band id, "none", or nil (not chosen yet)
     var bandChosenByUser = false
     @Published private(set) var recognizedBand: String?
     @Published private(set) var songCount: Int?
     @Published var bands: [Band] = []
-    @Published var destination: URL
+    /// Where the Save panel starts, and the partial copy is made: the folder last saved in.
+    var destination: URL
     @Published var trashOriginal = false
     @Published var recognition = "" { didSet { testLog(recognition) } }
     @Published var status = "" { didSet { testLog(status) } }
@@ -319,7 +305,7 @@ final class ImportModel: ObservableObject {
             Task {
                 let ok = (try? await task.value) != nil
                 guard gen == generation, !importing else { return }
-                if ok { status = "Encoded the audio as FLAC." } else { fail("Encoding the audio as FLAC failed.") }
+                if ok { status = "" } else { fail("Encoding the audio as FLAC failed.") }
             }
         } catch {
             fail("Can't copy to \(destination.path): \(error.localizedDescription)")
@@ -365,25 +351,43 @@ final class ImportModel: ObservableObject {
         objectWillChange.send()
     }
 
-    func chooseDestination() {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
+    /// Asks where to save the session (the band-date name to start with); nil if cancelled.
+    /// With -testImportGo, the destination folder and that name without asking.
+    private func chooseSaveLocation() -> URL? {
+        let ext = SessionPackage.fileExtension
+        if UserDefaults.standard.bool(forKey: "testImportGo") {
+            return destination.appending(path: "\(sessionName).\(ext)")
+        }
+        let panel = NSSavePanel()
+        panel.title = "Save the Imported Session"
+        panel.prompt = "Import"
+        panel.allowedContentTypes = [.jamSession]
         panel.canCreateDirectories = true
         panel.directoryURL = destination
-        if panel.runModal() == .OK, let url = panel.url {
-            destination = url
-            UserDefaults.standard.set(url.path, forKey: "importDestination")
+        panel.nameFieldStringValue = "\(sessionName).\(ext)"
+        guard panel.runModal() == .OK, let url = panel.url else { return nil }
+        let parent = url.deletingLastPathComponent()
+        if parent.standardizedFileURL != destination.standardizedFileURL {
+            destination = parent
+            UserDefaults.standard.set(parent.path, forKey: "importDestination")
         }
+        return url
     }
 
     func startImport() {
+        guard copyTask != nil, bandChoice != nil else { return }
+        player?.pause()
+        guard let url = chooseSaveLocation() else { return }   // cancelled: back to the dialog
+        if NSDocumentController.shared.documents.contains(where: { $0.fileURL?.standardizedFileURL == url.standardizedFileURL }) {
+            fail("\(url.lastPathComponent) is open; close it to replace it, or import under another name.")
+            return
+        }
         guard let copyTask, let choice = bandChoice else { return }
         importing = true
         failed = false
-        player?.pause()
         let gen = generation, urls = folders, auto = autoTask, recognized = recognizedBand
-        let name = sessionName, album = albumTitle, date = dateString, dest = destination, trash = trashOriginal
+        let name = url.deletingPathExtension().lastPathComponent, dest = url.deletingLastPathComponent()
+        let album = albumTitle, date = dateString, trash = trashOriginal
         Task {
             do {
                 status = "Finishing the copy…"
@@ -414,6 +418,10 @@ final class ImportModel: ObservableObject {
                 // (not one read from a REAPER template: its plugins' gains are missing).
                 if let found = try? BandMix.load(band: session.band, setup: session.setup), found.1.isSaved {
                     session.apply(found.0)
+                }
+                // Replacing a session (the Save panel asked): the old one goes to the Trash.
+                if FileManager.default.fileExists(atPath: url.path) {
+                    try FileManager.default.trashItem(at: url, resultingItemURL: nil)
                 }
                 let package = try Importer.finish(staging: staging, session: session, into: dest)
                 self.staging = nil
