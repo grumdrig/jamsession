@@ -21,14 +21,6 @@ the work has been the user's hand-testing feedback, round by round.
 - **Effects quality** (Apple's EQ, dynamics processor, reverbs, the
   noise gate on real tracks, the master limiter's colour): the controls
   work; nobody has judged the sound in earnest.
-- **The sessions drive** (/Volumes/Showbiz) is exFAT (checked
-  2026-12-17), which has no hard links: saving a session there copies its
-  whole recording into the new package each time (a 300 MB test file took
-  0.4 s; a 2 GB session would take seconds per autosave and briefly need
-  twice the space). On the internal (APFS) disk the unchanged files are
-  hard-linked and a save takes milliseconds. A fix, if sessions are to live
-  there: write session.json in place ourselves rather than letting the
-  document system rewrite the package.
 - Only checked by snapshots and test hooks, not by hand: dragging out a
   timeline selection, the song-lane drag, title clicks, the rename-width
   rule, click-away ending a name edit, the centred sliders, ⌘R.
@@ -57,6 +49,21 @@ the work has been the user's hand-testing feedback, round by round.
 - App: bundle id `com.grumdrig.jamsession`; UserDefaults `lastSession`,
   `recentSessions`, `importDestination`. Caches in
   `~/Library/Caches/JamSession` (peaks, loudness).
+
+## Saving
+
+Saving in place writes only `session.json` into the existing package
+(atomically), from a hook in NSDocument's `writeSafely` on SwiftUI's
+document class (`DocumentSettings` in SessionDocument.swift; Versions are
+off there too). Before, the document system wrote a whole new package and
+swapped it in, which on the exFAT sessions drive (/Volumes/Showbiz, no hard
+links) copied the recording on every autosave. Save As, Duplicate, or a
+package without `recording/` go the usual way. Checked on the internal disk
+and on Showbiz (2026-12-17): the package and FLACs stay the same files, the
+edit is saved, nothing asks. `NSDocumentSuppressTempVersionStoreWarning`
+stops macOS warning, when a session on exFAT closes, that old versions
+can't be kept. Test hooks: `-testSaveLog <file>` (logs each save),
+`-testNoQuickSave YES` (the old way), `-testSaveTwice YES`.
 
 ## Format
 

@@ -152,6 +152,9 @@ final class AppState {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
         UserDefaults.standard.set(false, forKey: "NSShowAppCentricOpenPanelInsteadOfUntitledFile")
+        // Don't warn, when closing a session on a drive without version storage
+        // (exFAT), that its old versions won't be kept: we don't keep them anywhere.
+        UserDefaults.standard.set(true, forKey: "NSDocumentSuppressTempVersionStoreWarning")
         // Sessions save themselves, without Versions (see DocumentSettings),
         // set as soon as there's a session document to find SwiftUI's class from.
         NotificationCenter.default.addObserver(forName: NSWindow.didUpdateNotification, object: nil, queue: .main) { n in

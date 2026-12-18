@@ -698,6 +698,28 @@ final class SessionController: ObservableObject {
             }
             try? rep.representation(using: .png, properties: [:])?.write(to: URL(filePath: path))
             let edited = window?.isDocumentEdited ?? false
+            // -testSaveTwice YES: three edits, each autosaved, then a plain save;
+            // note any sheet (e.g. "changed by another application").
+            if UserDefaults.standard.bool(forKey: "testSaveTwice"), let window,
+               let doc = NSDocumentController.shared.document(for: window) {
+                var log: [String] = []
+                for k in 1...3 {
+                    modify("Test Edit \(k)") { $0.notes = "test edit \(k)" }
+                    try? await Task.sleep(for: .milliseconds(400))
+                    await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+                        doc.autosave(withImplicitCancellability: false) { e in
+                            log.append("autosave \(k): \(e.map { "\($0)" } ?? "ok")"); done.resume()
+                        }
+                    }
+                    try? await Task.sleep(for: .milliseconds(1200))
+                }
+                modify("Test Edit 4") { $0.notes = "test edit 4" }
+                try? await Task.sleep(for: .milliseconds(400))
+                doc.save(nil)
+                try? await Task.sleep(for: .seconds(1.5))
+                log.append("sheet: \(window.attachedSheet != nil), edited \(doc.isDocumentEdited), json-only saves \(DocumentSettings.savesInPlace.value)")
+                try? (log.joined(separator: "\n") + "\n").write(to: URL(filePath: path + ".save2.txt"), atomically: true, encoding: .utf8)
+            }
             // -testClose YES: make an edit, try to close, and note whether it asks.
             if UserDefaults.standard.bool(forKey: "testClose"), let window {
                 modify("Test Edit") { $0.notes = "test edit" }
@@ -713,7 +735,7 @@ final class SessionController: ObservableObject {
                     .write(to: URL(filePath: path + ".undo.txt"), atomically: true, encoding: .utf8)
                 window.performClose(nil)
                 try? await Task.sleep(for: .seconds(1))
-                try? "asked to save: \(window.attachedSheet != nil), autosaves in place: \(NSDocumentController.shared.documents.map { type(of: $0).autosavesInPlace })\n"
+                try? "asked to save: \(window.attachedSheet != nil), autosaves in place: \(NSDocumentController.shared.documents.map { type(of: $0).autosavesInPlace }), json-only saves: \(DocumentSettings.savesInPlace.value)\n"
                     .write(to: URL(filePath: path + ".close.txt"), atomically: true, encoding: .utf8)
             }
             try? "edited \(edited), undo: \(undoManager?.undoActionName ?? "-")\n"
