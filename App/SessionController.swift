@@ -180,6 +180,16 @@ final class SessionController: ObservableObject {
         undoManager.setActionName(actionName)
     }
 
+    /// Records something done outside the session that can't be undone
+    /// (publishing). Saved, not undoable; and the earlier undo steps go, as
+    /// each restores a whole session from before it (undoing one would lose
+    /// where the songs were published, and the IDs taken over).
+    func recordIrreversible(_ change: (inout Session) -> Void) {
+        change(&document.session)
+        undoManager?.removeAllActions()
+        if let window, let doc = NSDocumentController.shared.document(for: window) { doc.updateChangeCount(.changeDone) }
+    }
+
     /// For changes made continuously (dragging a slider or an edge): call
     /// begin when it starts and end when it's done, to make one undo step.
     func beginContinuousEdit() {

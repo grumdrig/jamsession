@@ -13,6 +13,7 @@ struct JamSessionApp: App {
         .restorationBehavior(.disabled)
         .windowResizability(.contentSize)
         .windowStyle(.hiddenTitleBar)
+        .commandsRemoved()   // not in the Window menu: it comes and goes by itself
 
         DocumentGroup(newDocument: { SessionDocument() }) { file in
             DocumentWindow(document: file.document, url: file.fileURL)
@@ -31,6 +32,7 @@ struct JamSessionApp: App {
         .defaultLaunchBehavior(UserDefaults.standard.string(forKey: "testImport") != nil ? .presented : .suppressed)
         .restorationBehavior(.disabled)   // it only makes sense after choosing a recording
         .windowResizability(.contentSize)
+        .commandsRemoved()   // not in the Window menu: File > Import Recording… opens it
     }
 }
 

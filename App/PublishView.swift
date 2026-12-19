@@ -123,7 +123,7 @@ final class PublishModel: ObservableObject {
     /// musicbiz published (so they keep their plays and votes).
     private func record(_ files: [String: URL], adopted: [String: String], folder: String?) {
         let now = Date()
-        controller.modify("Publish") { s in
+        controller.recordIrreversible { s in
             if let folder { s.destination = folder }   // where it is now, to move from if the title changes
             for (i, song) in s.songs.enumerated() {
                 if let url = files[song.id] { s.songs[i].published = Session.Published(path: url.path, date: now) }

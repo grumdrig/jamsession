@@ -230,6 +230,10 @@ writes MP3s:
   recognised in future sessions.
 - Songs fade in and out by their fade settings.
 
+Publishing can't be undone, and it clears Edit > Undo's history (undoing an
+earlier step would also forget where the songs were published, which the next
+publish needs to replace them).
+
 ## The band's default mix
 
 File > Save Mix as Band Default… saves the session's mix (each track's name,
