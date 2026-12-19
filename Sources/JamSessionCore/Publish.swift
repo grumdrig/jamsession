@@ -25,7 +25,7 @@ public enum Publisher {
         public var songID: String
         public var songIndex: Int
         public var number: String       // "08", or "2-08" on disc 2
-        public var title: String        // repeats numbered: "FAFO (take 2)"
+        public var title: String        // the song's name (repeats aren't numbered: the filename has the song's number)
         public var filename: String
         /// The ID it's published with: the song's, or one it takes over from an
         /// MP3 musicbiz published (so it keeps that song's plays and votes).
@@ -48,8 +48,9 @@ public enum Publisher {
         }
     }
 
-    /// Titles with repeats numbered: ["FAFO", "Red", "fafo"] -> ["FAFO (take 1)", "Red", "fafo (take 2)"].
-    public static func titles(_ names: [String]) -> [String] {
+    /// Titles with repeats numbered, as musicbiz published them (to find its MP3s):
+    /// ["FAFO", "Red", "fafo"] -> ["FAFO (take 1)", "Red", "fafo (take 2)"].
+    public static func musicbizTitles(_ names: [String]) -> [String] {
         let key = { (n: String) in n.lowercased().split(separator: " ").joined(separator: " ") }
         var counts: [String: Int] = [:]
         for n in names { counts[key(n), default: 0] += 1 }
@@ -130,7 +131,8 @@ public enum Publisher {
         }
 
         let shared = session.songs.indices.filter { session.songs[$0].share }
-        let names = titles(shared.map { session.songs[$0].name })
+        let names = shared.map { session.songs[$0].name.trimmingCharacters(in: .whitespaces) }
+        let musicbizNames = musicbizTitles(shared.map { session.songs[$0].name })
         var items: [Item] = [], used = Set(others.keys), warnings: [String] = []
         // MP3s musicbiz published for this session, by title, for their IDs.
         var legacy: [String: URL] = [:]
@@ -146,7 +148,7 @@ public enum Publisher {
             if used.contains(filename) { throw JamError("\(folder.path) already has \(filename) from another session") }
             used.insert(filename)
             var siteID = song.id
-            if song.published == nil, let old = legacy.removeValue(forKey: names[k]), let id = try? MP3.siteID(old) {
+            if song.published == nil, let old = legacy.removeValue(forKey: musicbizNames[k]), let id = try? MP3.siteID(old) {
                 siteID = id
             }
             let replaces = mine.first { $0.1["soundmound_id"] == siteID }?.0.lastPathComponent

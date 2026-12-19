@@ -3,8 +3,8 @@ import Foundation
 import Testing
 @testable import JamSessionCore
 
-@Test func takesAreNumbered() {
-    #expect(Publisher.titles(["FAFO", "Red", "fafo "]) == ["FAFO (take 1)", "Red", "fafo (take 2)"])
+@Test func musicbizNumberedTakes() {
+    #expect(Publisher.musicbizTitles(["FAFO", "Red", "fafo "]) == ["FAFO (take 1)", "Red", "fafo (take 2)"])
     #expect(Publisher.safeFilename("AC/DC: what?") == "AC_DC_ what_")
 }
 
@@ -62,17 +62,17 @@ func makePackage(_ dir: URL, songs: [(String, Double, Double)], seconds: Double 
                    tags: [("title", "Wax"), (Publisher.sessionTag, "testband/2026-12-01")])
 
     var plan = try Publisher.plan(s, artist: "The Band", target: .album(folder))
-    #expect(plan.items.map(\.filename) == ["01 Red (take 1).mp3", "02 Red (take 2).mp3", "03 Wax (2026-12-16).mp3"])
+    #expect(plan.items.map(\.filename) == ["01 Red.mp3", "02 Red.mp3", "03 Wax (2026-12-16).mp3"])
     #expect(plan.trash.isEmpty && plan.others == ["03 Wax.mp3": "testband/2026-12-01"])
     var trashed: [String] = []
     let out = try Publisher.run(plan, session: s, package: pkg, trash: {
         trashed.append($0.lastPathComponent); try FileManager.default.removeItem(at: $0)
     }) { _ in }
     #expect(out.count == 3)
-    let t = MP3.tags(folder.appending(path: "02 Red (take 2).mp3"))
-    #expect(t["TIT2"] == "Red (take 2)" && t["TPE1"] == "The Band" && t["TALB"] == "2026-12-16")
+    let t = MP3.tags(folder.appending(path: "02 Red.mp3"))
+    #expect(t["TIT2"] == "Red" && t["TPE1"] == "The Band" && t["TALB"] == "2026-12-16")
     #expect(t["soundmound_id"] == s.songs[1].id && t[Publisher.sessionTag] == "testband/2026-12-16")
-    #expect(try MP3.siteID(folder.appending(path: "02 Red (take 2).mp3")) == s.songs[1].id)
+    #expect(try MP3.siteID(folder.appending(path: "02 Red.mp3")) == s.songs[1].id)
     let album = try Album.read(folder)
     #expect(album["notes"] as? String == "loud" && album["date"] == nil)   // the folder name has the date
 
@@ -80,8 +80,8 @@ func makePackage(_ dir: URL, songs: [(String, Double, Double)], seconds: Double 
     s.songs[1].share = false
     s.songs[0].name = "Blue"
     plan = try Publisher.plan(s, artist: "The Band", target: .album(folder))
-    #expect(Set(plan.trash.map(\.lastPathComponent)) == ["01 Red (take 1).mp3", "02 Red (take 2).mp3", "03 Wax (2026-12-16).mp3"])
-    #expect(plan.items.first?.replaces == "01 Red (take 1).mp3")
+    #expect(Set(plan.trash.map(\.lastPathComponent)) == ["01 Red.mp3", "02 Red.mp3", "03 Wax (2026-12-16).mp3"])
+    #expect(plan.items.first?.replaces == "01 Red.mp3")
     _ = try Publisher.run(plan, session: s, package: pkg, trash: {
         trashed.append($0.lastPathComponent); try FileManager.default.removeItem(at: $0)
     }) { _ in }
