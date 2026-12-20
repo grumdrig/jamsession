@@ -176,6 +176,31 @@ extension Session {
         songs[i].setTrack(tid, t)
     }
 
+    /// Switches the 8-band EQ on or off in a song (following the session when they agree).
+    public mutating func setSongAdvancedEQ(song id: String, track ti: Int, _ on: Bool) {
+        guard let i = songIndex(id) else { return }
+        let tid = tracks[ti].id
+        var t = songs[i].tracks[tid] ?? SongTrack()
+        t.advancedEQ = on == tracks[ti].mix.advancedEQ ? nil : on
+        songs[i].setTrack(tid, t)
+    }
+
+    /// Sets the 8-band EQ's bands in a song (following the session when they agree).
+    public mutating func setSongEQBands(song id: String, track ti: Int, _ bands: [EQBand]) {
+        guard let i = songIndex(id) else { return }
+        let tid = tracks[ti].id
+        var t = songs[i].tracks[tid] ?? SongTrack()
+        t.eqBands = bands == tracks[ti].mix.bands ? nil : bands
+        songs[i].setTrack(tid, t)
+    }
+
+    /// Back to the session's 8-band EQ (its bands, and on or off) in a song.
+    public mutating func resetSongEQ(song id: String, track ti: Int) {
+        guard let i = songIndex(id), var t = songs[i].tracks[tracks[ti].id] else { return }
+        t.advancedEQ = nil; t.eqBands = nil
+        songs[i].setTrack(tracks[ti].id, t)
+    }
+
     public mutating func resetTrims(song id: String, track: String) {
         guard let i = songIndex(id), var t = songs[i].tracks[track] else { return }
         t.start = nil; t.end = nil

@@ -17,7 +17,12 @@ struct AdvancedEQView: View {
     static let colors: [Color] = [.red, .orange, .yellow, .green, .mint, .cyan, .blue, .purple]
 
     var track: Session.Track { document.session.tracks[ti] }
-    var bands: [EQBand] { track.mix.bands }
+    /// The bands being edited: overriding a song, the song's.
+    var bands: [EQBand] { controller.mix(track: ti).bands }
+    /// Overriding a song with its own bands: the session's, drawn faintly behind.
+    var sessionBands: [EQBand]? {
+        controller.songEditing && bands != track.mix.bands ? track.mix.bands : nil
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -69,7 +74,7 @@ struct AdvancedEQView: View {
     // MARK: The graph
 
     var graph: some View {
-        let size = Self.size, level = Float(track.mix.gainDB)
+        let size = Self.size, level = Float(controller.mix(track: ti).gainDB)
         return TimelineView(.periodic(from: .now, by: 1 / 30)) { _ in
             Canvas { ctx, sz in
                 let w = sz.width, h = sz.height
@@ -118,6 +123,14 @@ struct AdvancedEQView: View {
                         if px == 0 { p.move(to: pt) } else { p.addLine(to: pt) }
                     }
                     ctx.stroke(p, with: .color(Self.colors[k].opacity(0.7)), style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
+                }
+                if let sb = sessionBands {   // the session's curve, for comparison
+                    var p = Path()
+                    for px in stride(from: CGFloat(0), through: w, by: 2) {
+                        let pt = CGPoint(x: px, y: Self.y(ParametricEQ.response(sb, at: Self.frequency(px, w)), h))
+                        if px == 0 { p.move(to: pt) } else { p.addLine(to: pt) }
+                    }
+                    ctx.stroke(p, with: .color(.secondary.opacity(0.8)), style: StrokeStyle(lineWidth: 1.5, dash: [5, 3]))
                 }
                 var curve = Path()
                 for px in stride(from: CGFloat(0), through: w, by: 2) {
@@ -236,6 +249,7 @@ struct AdvancedEQView: View {
 /// points (filled when on). Clicking it opens the editor.
 struct MiniEQ: View {
     let bands: [EQBand]
+    var sessionBands: [EQBand]? = nil   // overriding a song: the session's, faintly
     static let size = CGSize(width: 150, height: 58)
 
     var body: some View {
@@ -243,6 +257,14 @@ struct MiniEQ: View {
             let w = sz.width, h = sz.height
             ctx.fill(Path(CGRect(x: 0, y: AdvancedEQView.y(0, h), width: w, height: 0.5)),
                      with: .color(.secondary.opacity(0.5)))
+            if let sb = sessionBands {
+                var p = Path()
+                for px in stride(from: CGFloat(0), through: w, by: 1.5) {
+                    let pt = CGPoint(x: px, y: AdvancedEQView.y(ParametricEQ.response(sb, at: AdvancedEQView.frequency(px, w)), h))
+                    if px == 0 { p.move(to: pt) } else { p.addLine(to: pt) }
+                }
+                ctx.stroke(p, with: .color(.secondary.opacity(0.8)), style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
+            }
             var curve = Path()
             for px in stride(from: CGFloat(0), through: w, by: 1.5) {
                 let pt = CGPoint(x: px, y: AdvancedEQView.y(ParametricEQ.response(bands, at: AdvancedEQView.frequency(px, w)), h))

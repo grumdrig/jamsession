@@ -43,15 +43,15 @@ struct TrackHeaders: View {
     }
 }
 
-/// Beside the song lane: Override global settings, and what the track
-/// headers and editor are showing and changing: the active song's own
-/// settings ("for [song]"), or the whole session's.
+/// Beside the song lane: the Override for checkbox, and under it what the
+/// track headers and editor are showing and changing: the active song's own
+/// settings (the song's name), or the whole session's ("Session").
 struct SongLaneHeader: View {
     @ObservedObject var controller: SessionController
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Toggle("Override global settings", isOn: $controller.overrideSongs)
+            Toggle("Override for", isOn: $controller.overrideSongs)
                 .toggleStyle(.checkbox)
                 .font(.callout)
                 .help("Change the settings of the song the playhead's in (its levels, mutes, pans, effects and "
@@ -59,7 +59,6 @@ struct SongLaneHeader: View {
             HStack(spacing: 4) {
                 if let si = controller.editingSongIndex {
                     let song = controller.session.songs[si]
-                    Text("for").foregroundStyle(.secondary)
                     Text(song.name).italic(song.nameGuessed).lineLimit(1)
                         .padding(.horizontal, 7).padding(.vertical, 1)
                         .foregroundStyle(.black.opacity(0.85))

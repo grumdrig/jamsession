@@ -121,6 +121,10 @@ public struct Session: Codable, Sendable, Equatable {
         public var ambience: Float?
         public var reverb: Float?
         public var mute: Bool?
+        /// The 8-band EQ on or off in this song (nil: as in the session).
+        public var advancedEQ: Bool?
+        /// The 8-band EQ's bands in this song (nil: the session's).
+        public var eqBands: [EQBand]?
         public init() {}
 
         /// The track's mix in this song, given its session mix.
@@ -129,6 +133,8 @@ public struct Session: Codable, Sendable, Equatable {
             m.gainDB += gainDB
             for (k, o) in Self.overrides { if let v = self[keyPath: o] { m[keyPath: k] = v } }
             if let mute { m.mute = mute }
+            if let advancedEQ { m.advancedEQ = advancedEQ }
+            if let eqBands { m.bands = eqBands }
             return m
         }
 
@@ -274,6 +280,7 @@ extension Session.SongTrack {
     enum CodingKeys: String, CodingKey {
         case gainDB = "gain_db", start, end, pan, lowDB = "low_db", midDB = "mid_db", highDB = "high_db"
         case compression, gate, ambience, reverb, mute
+        case advancedEQ = "advanced_eq", eqBands = "eq_bands"
     }
 
     public init(from decoder: Decoder) throws {
@@ -290,6 +297,8 @@ extension Session.SongTrack {
         ambience = try c.decodeIfPresent(Float.self, forKey: .ambience)
         reverb = try c.decodeIfPresent(Float.self, forKey: .reverb)
         mute = try c.decodeIfPresent(Bool.self, forKey: .mute)
+        advancedEQ = try c.decodeIfPresent(Bool.self, forKey: .advancedEQ)
+        eqBands = try c.decodeIfPresent([EQBand].self, forKey: .eqBands)
     }
 }
 

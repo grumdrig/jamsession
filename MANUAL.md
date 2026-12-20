@@ -101,8 +101,8 @@ deselects the track and clears the timeline selection. A selected track's
 waveform is drawn yellow (orange in light mode). Mute, solo, the level
 slider and the pan knob don't change the selection.
 
-**Override global settings** (the checkbox above the track headers): when
-it's on and a song is active, it reads "for [the song]", and the track
+**Override for** (the checkbox above the track headers): when it's on and
+a song is active, the song's name shows under it, and the track
 headers' mute, level and pan, the trims and the effects are that song's.
 The track headers and editor are tinted in the song's colour, and each
 level slider and pan knob has a tick at the session's setting; everything
@@ -157,8 +157,13 @@ a knob for its width (bells, in octaves). Dragging an off band's point turns
 it on. Click elsewhere on the graph to deselect it. Flat puts all eight back. While playing, the track's spectrum is
 drawn behind the curve: grey before the EQ, teal after it, with a line at
 the recent peaks that falls slowly, so bursts like cymbal crashes show.
-The 8-band EQ is the track's, the same in every song (a song's low, mid
-and high settings don't apply while it's on), and saved in band mixes. While
+With Override on, the 8-band switch and the bands are the song's own: the
+switch and its label turn orange where the song differs from the session,
+the session's curve is drawn dashed behind the song's (in the pop-up and
+the picture), and **↺ Session's** (or Session's in the pop-up) goes back to
+the session's 8-band EQ. A song switched to the 8-band EQ keeps its three
+knob settings, for when it's switched off again. Only the session's
+8-band EQ is saved in band mixes. While
 it's on, the track editor shows a small picture of it (its curve and its
 bands' points) in place of the knobs. It's edited in a pop-up, which opens
 when you switch 8-band on, or when you click the picture. Its

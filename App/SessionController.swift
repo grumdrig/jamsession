@@ -29,7 +29,7 @@ final class SessionController: ObservableObject {
     @Published private(set) var activeSongID: String? {
         didSet { if oldValue != activeSongID { updateFocus(); timeline?.needsDisplay = true } }
     }
-    /// "Override global settings": the track headers and the track editor show
+    /// "Override for": the track headers and the track editor show
     /// and change the active song's own settings (else the whole session's).
     @Published var overrideSongs = false
     /// A span of the timeline, dragged out in the lanes: playing starts at its
@@ -47,7 +47,7 @@ final class SessionController: ObservableObject {
     /// The timeline's vertical scroll, for the track headers to follow.
     @Published private(set) var scrollY: CGFloat = 0
     @Published var follow = false           // keep the playhead in view while playing
-    /// Whether edits are the active song's own (Override global settings, in a song).
+    /// Whether edits are the active song's own (Override for, in a song).
     var songEditing: Bool { editingSongIndex != nil }
 
     /// Overriding a song: a wash of its colour, for the track headers and editor.
@@ -562,17 +562,45 @@ final class SessionController: ObservableObject {
 
     // MARK: - Advanced EQ (the track's, the same in every song)
 
+    /// The 8-band EQ on or off (overriding a song: in that song).
     func setAdvancedEQ(track ti: Int, _ on: Bool) {
-        modify(on ? "Use Advanced EQ" : "Use Simple EQ") { s in for t in withPartner(ti) { s.tracks[t].mix.advancedEQ = on } }
+        let name = on ? "Use 8-Band EQ" : "Use 3-Band EQ"
+        if let si = editingSongIndex {
+            let id = session.songs[si].id
+            modify(name + " in Song") { s in for t in withPartner(ti) { s.setSongAdvancedEQ(song: id, track: t, on) } }
+        } else {
+            modify(name) { s in for t in withPartner(ti) { s.tracks[t].mix.advancedEQ = on } }
+        }
     }
 
-    /// Changes the advanced EQ's bands during a drag (see beginContinuousEdit).
+    /// Changes the 8-band EQ's bands during a drag (see beginContinuousEdit);
+    /// overriding a song, that song's.
     func setEQBands(track ti: Int, _ bands: [EQBand]) {
-        update { s in for t in withPartner(ti) { s.tracks[t].mix.bands = bands } }
+        if let si = editingSongIndex {
+            let id = session.songs[si].id
+            update { s in for t in withPartner(ti) { s.setSongEQBands(song: id, track: t, bands) } }
+        } else {
+            update { s in for t in withPartner(ti) { s.tracks[t].mix.bands = bands } }
+        }
     }
 
     func resetEQBands(track ti: Int) {
-        modify("Flatten EQ") { s in for t in withPartner(ti) { s.tracks[t].mix.bands = ParametricEQ.defaults } }
+        beginContinuousEdit()
+        setEQBands(track: ti, ParametricEQ.defaults)
+        endContinuousEdit("Flatten EQ")
+    }
+
+    /// Overriding a song: whether it has its own 8-band EQ (on or off, or bands).
+    func overridesEQ(track ti: Int) -> Bool {
+        guard let si = editingSongIndex, let t = session.songs[si].tracks[session.tracks[ti].id] else { return false }
+        return t.advancedEQ != nil || t.eqBands != nil
+    }
+
+    /// Overriding a song: back to the session's 8-band EQ in it.
+    func resetSongEQ(track ti: Int) {
+        guard let si = editingSongIndex else { return }
+        let id = session.songs[si].id
+        modify("Use Session EQ") { s in for t in withPartner(ti) { s.resetSongEQ(song: id, track: t) } }
     }
 
     /// The live spectrum being shown, and how many views show it (a view

@@ -68,8 +68,13 @@ struct TrackEditor: View {
 
     // MARK: EQ
 
+    /// The mix being shown: overriding a song, the song's.
+    var mix: TrackMix { controller.mix(track: ti) }
+    /// Overriding a song with its own 8-band bands: the session's, for comparison.
+    var sessionBands: [EQBand]? { controller.songEditing && mix.bands != track.mix.bands ? track.mix.bands : nil }
+
     /// "EQ" and the 8-band switch, at the left of its three knobs, or with
-    /// the advanced EQ on, of Edit (its pop-up).
+    /// the 8-band EQ on, of a small picture of it (click: its pop-up).
     var eqGroup: some View {
         GroupBox {
             HStack(alignment: .center, spacing: 10) {
@@ -77,11 +82,14 @@ struct TrackEditor: View {
                     Text("EQ").font(.headline)
                     advancedToggle
                 }
-                if track.mix.advancedEQ {
-                    Button { controller.advancedEQOpen = true } label: { MiniEQ(bands: track.mix.bands) }
-                        .buttonStyle(.plain)
-                        .popover(isPresented: $controller.advancedEQOpen, arrowEdge: .bottom) { advancedEditor }
-                        .help("The 8-band EQ, the same in every song: click to shape it")
+                if mix.advancedEQ {
+                    Button { controller.advancedEQOpen = true } label: {
+                        MiniEQ(bands: mix.bands, sessionBands: sessionBands)
+                    }
+                    .buttonStyle(.plain)
+                    .popover(isPresented: $controller.advancedEQOpen, arrowEdge: .bottom) { advancedEditor }
+                    .help(controller.songEditing ? "The 8-band EQ in this song (dashed: the session's): click to shape it"
+                          : "The 8-band EQ: click to shape it")
                 } else {
                     HStack(alignment: .top, spacing: 6) {
                         knob("120 Hz", \.lowDB, -12...12, centered: true, help: "Low: a shelf at 120 Hz")
@@ -96,29 +104,56 @@ struct TrackEditor: View {
     }
 
     var advancedToggle: some View {
-        VStack(alignment: .leading, spacing: 2) {
-        Text("8-band").font(.caption)
-        Toggle("8-band", isOn: Binding(get: { track.mix.advancedEQ },
-                                         set: { v in
-                                             controller.setAdvancedEQ(track: ti, v)
-                                             if v { controller.advancedEQOpen = true }   // straight into its editor
-                                         }))
-            .toggleStyle(.switch).controlSize(.mini).labelsHidden()
+        let overridden = controller.overridesEQ(track: ti)
+        return VStack(alignment: .leading, spacing: 2) {
+            Text("8-band").font(.caption)
+                .padding(.horizontal, overridden ? 3 : 0)
+                .background(overridden ? Color.orange.opacity(0.35) : .clear, in: RoundedRectangle(cornerRadius: 3))
+            Toggle("8-band", isOn: Binding(get: { mix.advancedEQ },
+                                           set: { v in
+                                               controller.setAdvancedEQ(track: ti, v)
+                                               if v { controller.advancedEQOpen = true }   // straight into its editor
+                                           }))
+                .toggleStyle(.switch).controlSize(.mini).labelsHidden()
+                .tint(overridden ? .orange : nil)
+            if overridden {
+                Button("↺ Session's") { controller.resetSongEQ(track: ti) }
+                    .buttonStyle(.borderless).controlSize(.mini)
+                    .help("Back to the session's 8-band EQ (on or off, and its bands) in this song")
+            }
         }
-            .help("An eight-band EQ you shape on a graph over the track's spectrum, instead of the three "
-                  + "knobs. It applies to the whole track, in every song (the knobs' song settings don't apply while it's on).")
+        .help("An eight-band EQ you shape on a graph over the track's spectrum, instead of the three knobs"
+              + (controller.songEditing ? ". In this song (orange: it differs from the session's; the song "
+                 + "keeps its three knob settings for when it's off)." : "."))
     }
 
-    /// The advanced EQ's pop-up: closed by its ✕, Esc, or clicking away.
+    /// The 8-band EQ's pop-up: closed by its ✕, Esc, or clicking away.
     var advancedEditor: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Text("8-band EQ: \(track.name)").font(.headline)
-                Text("applies to the whole track").font(.caption).foregroundStyle(.secondary)
+                if let si = controller.editingSongIndex {
+                    let song = document.session.songs[si]
+                    Text("in").foregroundStyle(.secondary)
+                    Text(song.name).lineLimit(1)
+                        .padding(.horizontal, 8).padding(.vertical, 1)
+                        .foregroundStyle(.black.opacity(0.85))
+                        .background(Capsule().fill(Color(nsColor: TimelineNSView.songColor(si, song))))
+                    if sessionBands != nil {
+                        Text("dashed: the session's").font(.caption).foregroundStyle(.secondary)
+                    }
+                } else {
+                    Text("the whole session").font(.caption).foregroundStyle(.secondary)
+                }
                 Spacer()
+                if controller.overridesEQ(track: ti) {
+                    Button("Session's") { controller.resetSongEQ(track: ti) }
+                        .controlSize(.small)
+                        .help("Back to the session's 8-band EQ in this song")
+                }
                 Button("Flat") { controller.resetEQBands(track: ti) }
                     .controlSize(.small)
-                    .disabled(track.mix.bands == ParametricEQ.defaults)
+                    .disabled(mix.bands == ParametricEQ.defaults)
                     .help("Back to the eight bands, flat")
                 Button { controller.advancedEQOpen = false } label: {
                     Image(systemName: "xmark.circle.fill").font(.system(size: 14)).foregroundStyle(.secondary)
