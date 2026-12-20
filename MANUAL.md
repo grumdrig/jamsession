@@ -118,7 +118,7 @@ slider and the pan knob don't change the selection.
 
 **Song override** (the checkbox above the track headers): when it's on and
 a song is active, the song's name shows under it, and the track
-headers' mute, level and pan, the trims and the effects are that song's.
+headers' mute, level and pan and the effects are that song's.
 The track headers (with the song's name above them) are outlined in the
 song's colour, and each
 level slider and pan knob has a tick at the session's setting; everything
@@ -228,9 +228,10 @@ Track > Unlink Stereo Pair (or the header's menu) separates them again.
   goes out). A song left out of the album has its title in a desaturated
   version of its colour. Songs keep their numbers whether they're
   exported or not.
-- **Trims**: with Song override on, drag the handles at the song's edges in a
-  track's lane to cut a late start or noodling at the end, for that track in
-  that song. The cut part is washed out.
+- **Trims**: in the active song, each track's lane has a handle at each end
+  (a blue [ and ]); drag one in to cut a late start or noodling at the end,
+  for that track in that song (Song override needn't be on: trims are
+  always the song's). The cut part is washed out.
 - **Suggest Levels** (Song menu, or the song's Levels box) sets a song's track
   levels to bring it back to the session's usual balance; with no song
   active, the menu item does every song. Song > Reset All Track Edits puts

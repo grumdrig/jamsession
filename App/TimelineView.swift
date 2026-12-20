@@ -355,12 +355,16 @@ final class TimelineNSView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
                 NSAttributedString(string: String(format: "%+.1f dB", g), attributes: attrs)
                     .draw(at: NSPoint(x: x(r.lowerBound) + 5, y: top + Self.trackHeight - 16))
             }
-            if c.editingSongIndex == i {
+            if c.activeIndex == i {   // the active song's trim handles: [ at the start, ] at the end
                 NSColor.controlAccentColor.setFill()
                 for t in [r.lowerBound, r.upperBound] {
-                    let hx = x(t) + (t == r.lowerBound ? 0 : -3)
-                    NSBezierPath(roundedRect: NSRect(x: hx, y: top + 6, width: 3, height: Self.trackHeight - 13),
-                                 xRadius: 1.5, yRadius: 1.5).fill()
+                    let start = t == r.lowerBound
+                    let bar = NSRect(x: x(t) + (start ? 0 : -3), y: top + 5, width: 3, height: Self.trackHeight - 11)
+                    let tabX = start ? bar.minX : bar.maxX - 8
+                    let path = NSBezierPath(roundedRect: bar, xRadius: 1, yRadius: 1)
+                    path.append(NSBezierPath(roundedRect: NSRect(x: tabX, y: bar.minY, width: 8, height: 3), xRadius: 1, yRadius: 1))
+                    path.append(NSBezierPath(roundedRect: NSRect(x: tabX, y: bar.maxY - 3, width: 8, height: 3), xRadius: 1, yRadius: 1))
+                    path.fill()
                 }
             }
         }
@@ -736,9 +740,9 @@ final class TimelineNSView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
         return best.map { ($0.0, $0.1) }
     }
 
-    /// With Song override, the active song's trim handle under the point: (track id, isStart).
+    /// The active song's trim handle under the point: (track id, isStart).
     private func trimHandle(at p: NSPoint) -> (String, Bool)? {
-        guard let c = controller, let i = c.editingSongIndex, p.y >= lanesTop, p.y < rulerTop else { return nil }
+        guard let c = controller, let i = c.activeIndex, p.y >= lanesTop, p.y < rulerTop else { return nil }
         guard let ti = trackIndex(at: p.y) else { return nil }
         let id = c.session.tracks[ti].id
         let r = c.session.trim(song: i, track: id)
@@ -808,8 +812,8 @@ final class TimelineNSView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
                 drag = .pan(startX: event.locationInWindow.x, startScroll: visibleRect.minX,
                             song: nil, moved: false)
             }
-        } else if let si = c.editingSongIndex {
-            // Clicking a lane only moves the playhead (or trims).
+        } else if let si = c.activeIndex {
+            // In the active song: a trim handle, else the playhead moves.
             if let (tid, isStart) = trimHandle(at: p) {
                 let song = c.session.songs[si].id
                 c.beginContinuousEdit()
