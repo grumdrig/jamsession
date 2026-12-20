@@ -35,14 +35,19 @@ struct DocumentWindow: View {
                         .overlay(alignment: .top) { StatusToast(status: controller.status) }
                 }
                 // The selected track's settings, below it, across the headers and the timeline.
+                // Between the song lane and the ruler, scrolling with the tracks.
                 .overlay(alignment: .topLeading) {
                     if let after = controller.editorAfterIndex, let ti = controller.selectedTrackIndex {
-                        TrackEditor(controller: controller, document: document, ti: ti)
-                            .offset(y: TimelineNSView.songHeight + CGFloat(after + 1) * TimelineNSView.trackHeight
-                                       - controller.scrollY)
+                        Color.clear
+                            .overlay(alignment: .topLeading) {
+                                TrackEditor(controller: controller, document: document, ti: ti)
+                                    .offset(y: CGFloat(after + 1) * TimelineNSView.trackHeight - controller.scrollY)
+                            }
+                            .clipped()
+                            .padding(.top, TimelineNSView.songHeight)
+                            .padding(.bottom, TimelineNSView.rulerHeight)
                     }
                 }
-                .clipped()
                 .frame(minHeight: 200)
                 Divider()
                 MasterBar(controller: controller, document: document)

@@ -10,7 +10,6 @@ struct TrackEditor: View {
     @ObservedObject var controller: SessionController
     @ObservedObject var document: SessionDocument
     let ti: Int
-    @State private var showAdvancedEQ = false
 
     var track: Session.Track { document.session.tracks[ti] }
 
@@ -24,7 +23,7 @@ struct TrackEditor: View {
                     .foregroundStyle(.secondary).padding(.top, 20)
             } else {
                 eqGroup
-                knobGroup("Dynamics") {
+                knobGroup {
                     knob("Compression", \.compression, 0...1, help: "None to heavy, with make-up gain",
                          activity: { controller.dynamicsActivity(ti).compressing },
                          activityHelp: "Lit while the compressor is turning the track down")
@@ -34,14 +33,14 @@ struct TrackEditor: View {
                          activity: { controller.dynamicsActivity(ti).gating },
                          activityHelp: "Lit while the gate is closed, silencing the track")
                 }
-                knobGroup("Sends") {
+                knobGroup {
                     knob("Ambience", \.ambience, 0...1, help: "How much goes to the master's ambience room")
                     knob("Reverb", \.reverb, 0...1, help: "How much goes to the master's reverb room")
                 }
             }
             Spacer(minLength: 0)
         }
-        .padding(.vertical, 8)
+        .padding(.vertical, 6)
         .frame(height: TimelineNSView.editorHeight, alignment: .top)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color(nsColor: .windowBackgroundColor))
@@ -84,31 +83,33 @@ struct TrackEditor: View {
 
     // MARK: EQ
 
-    @ViewBuilder var eqGroup: some View {
+    /// "EQ" and the Advanced switch, at the left of its three knobs, or with
+    /// the advanced EQ on, of Edit (its pop-up).
+    var eqGroup: some View {
         GroupBox {
-            if track.mix.advancedEQ {
+            HStack(alignment: .center, spacing: 10) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Button("Edit Advanced EQ…") { showAdvancedEQ = true }
-                        .popover(isPresented: $showAdvancedEQ, arrowEdge: .bottom) { advancedEditor }
-                    Text("Eight bands, the same in every song")
-                        .font(.caption).foregroundStyle(.secondary)
-                    Button("Flat") { controller.resetEQBands(track: ti) }
-                        .controlSize(.small)
-                        .disabled(track.mix.bands == ParametricEQ.defaults)
-                        .help("Back to the eight bands, flat")
+                    Text("EQ").font(.headline)
+                    advancedToggle
                 }
-                .padding(4)
-                .frame(width: 200, alignment: .leading)
-            } else {
-                HStack(alignment: .top, spacing: 6) {
-                    knob("120 Hz", \.lowDB, -12...12, centered: true, help: "Low: a shelf at 120 Hz")
-                    knob("1 kHz", \.midDB, -12...12, centered: true, help: "Mid: a bell at 1 kHz")
-                    knob("6 kHz", \.highDB, -12...12, centered: true, help: "High: a shelf at 6 kHz")
+                if track.mix.advancedEQ {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Button("Edit") { controller.advancedEQOpen = true }
+                            .popover(isPresented: $controller.advancedEQOpen, arrowEdge: .bottom) { advancedEditor }
+                            .help("Shape the advanced EQ on its graph")
+                        Text("Eight bands, the same\nin every song")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    .frame(width: 140, alignment: .leading)
+                } else {
+                    HStack(alignment: .top, spacing: 6) {
+                        knob("120 Hz", \.lowDB, -12...12, centered: true, help: "Low: a shelf at 120 Hz")
+                        knob("1 kHz", \.midDB, -12...12, centered: true, help: "Mid: a bell at 1 kHz")
+                        knob("6 kHz", \.highDB, -12...12, centered: true, help: "High: a shelf at 6 kHz")
+                    }
                 }
-                .padding(4)
             }
-        } label: {
-            HStack(spacing: 8) { Text("EQ"); Spacer(); advancedToggle }
+            .padding(4)
         }
         .fixedSize()
     }
@@ -117,13 +118,14 @@ struct TrackEditor: View {
         Toggle("Advanced", isOn: Binding(get: { track.mix.advancedEQ },
                                          set: { v in
                                              controller.setAdvancedEQ(track: ti, v)
-                                             if v { showAdvancedEQ = true }   // straight into its editor
+                                             if v { controller.advancedEQOpen = true }   // straight into its editor
                                          }))
             .toggleStyle(.switch).controlSize(.mini).font(.caption)
             .help("An eight-band EQ you shape on a graph over the track's spectrum, instead of the three "
                   + "knobs. It applies to the whole track, in every song (the knobs' song settings don't apply while it's on).")
     }
 
+    /// The advanced EQ's pop-up: closed by its ✕, Esc, or clicking away.
     var advancedEditor: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
@@ -134,6 +136,12 @@ struct TrackEditor: View {
                     .controlSize(.small)
                     .disabled(track.mix.bands == ParametricEQ.defaults)
                     .help("Back to the eight bands, flat")
+                Button { controller.advancedEQOpen = false } label: {
+                    Image(systemName: "xmark.circle.fill").font(.system(size: 14)).foregroundStyle(.secondary)
+                }
+                .buttonStyle(.borderless)
+                .keyboardShortcut(.cancelAction)
+                .help("Close (Esc)")
             }
             .frame(width: AdvancedEQView.size.width)
             AdvancedEQView(controller: controller, document: document, ti: ti)
@@ -143,8 +151,8 @@ struct TrackEditor: View {
 
     // MARK: knobs
 
-    func knobGroup<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
-        GroupBox(title) {
+    func knobGroup<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        GroupBox {
             HStack(alignment: .top, spacing: 6, content: content).padding(4)
         }
         .fixedSize()

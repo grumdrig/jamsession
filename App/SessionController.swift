@@ -32,6 +32,11 @@ final class SessionController: ObservableObject {
     @Published var loop = false { didSet { player?.loop = loop } }
     @Published var showPublish = false
     @Published var showSessionSettings = false
+    /// The selected track's advanced EQ pop-up. Closing it makes the window
+    /// key again (the pop-up took the keys, which greyed the window's controls).
+    @Published var advancedEQOpen = false {
+        didSet { if oldValue && !advancedEQOpen { DispatchQueue.main.async { self.window?.makeKey() } } }
+    }
     /// The timeline's vertical scroll, for the track headers to follow.
     @Published private(set) var scrollY: CGFloat = 0
     @Published var follow = false           // keep the playhead in view while playing
@@ -428,6 +433,7 @@ final class SessionController: ObservableObject {
     }
 
     func selectTrack(_ id: String?) {
+        if id != selectedTrackID { advancedEQOpen = false }
         selectedTrackID = id
         timeline?.needsDisplay = true
     }
@@ -1033,7 +1039,9 @@ final class SessionController: ObservableObject {
         case 24, 69: timeline?.zoom(by: 1.5)                    // = or + (and the keypad's +)
         case 27, 78: timeline?.zoom(by: 1 / 1.5)                // - (and the keypad's)
         case 36: if let id = selectedSongID { playSong(id) }    // return
-        case 53 where timeSelection != nil: timeSelection = nil   // escape: the timeline selection,
+        case 53 where advancedEQOpen: advancedEQOpen = false     // escape: a pop-up,
+        case 53 where timeline?.closePopover() == true: break
+        case 53 where timeSelection != nil: timeSelection = nil   // the timeline selection,
         case 53 where songSelected: deselect()                 // then the song
         default: return false
         }

@@ -11,33 +11,33 @@ struct TrackHeaders: View {
     static let width: CGFloat = 220
 
     var body: some View {
+        // The song lane's header and the space beside the ruler stay put;
+        // the tracks' headers scroll with the tracks between them.
         VStack(spacing: 0) {
             SongLaneHeader(controller: controller)
                 .frame(height: TimelineNSView.songHeight)
-            ForEach(Array(document.session.tracks.enumerated()), id: \.element.id) { i, track in
-                TrackHeader(controller: controller, track: track, index: i, mix: controller.mix(track: i))
-                    .frame(height: TimelineNSView.trackHeight)
-                if controller.editorAfterIndex == i {
-                    Color.clear.frame(height: TimelineNSView.editorHeight)   // under the track editor
+            VStack(spacing: 0) {
+                ForEach(Array(document.session.tracks.enumerated()), id: \.element.id) { i, track in
+                    TrackHeader(controller: controller, track: track, index: i, mix: controller.mix(track: i))
+                        .frame(height: TimelineNSView.trackHeight)
+                    if controller.editorAfterIndex == i {
+                        Color.clear.frame(height: TimelineNSView.editorHeight)   // under the track editor
+                    }
                 }
+                Color.clear   // below the tracks: clicking deselects the track
+                    .frame(height: 2000)
+                    .contentShape(Rectangle())
+                    .onTapGesture { controller.selectTrack(nil) }
             }
-            Color.clear   // below the tracks: clicking deselects the track
-                .frame(maxHeight: .infinity)
-                .contentShape(Rectangle())
-                .onTapGesture { controller.selectTrack(nil) }
+            .offset(y: -controller.scrollY)
+            // minHeight 0: stay the space's height, top-aligned, rather than overflowing it.
+            .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
+            .clipped()
             Color(nsColor: .windowBackgroundColor)   // beside the time ruler
                 .frame(height: TimelineNSView.rulerHeight)
                 .overlay(alignment: .top) { Divider() }
         }
-        .frame(width: Self.width, height: max(controller.timelineHeight,
-                                              TimelineNSView.contentHeight(tracks: document.session.tracks.count,
-                                                                            editor: controller.editorAfterIndex != nil)))
-        .offset(y: -controller.scrollY)
-        // minHeight 0: when the tracks are taller than the view, stay the
-        // view's height, top-aligned, rather than overflowing it (which
-        // centred the column, out of line with the lanes).
-        .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
-        .clipped()
+        .frame(width: Self.width)
         .background(Color(nsColor: .windowBackgroundColor))
         .overlay(alignment: .trailing) { Divider() }
     }
@@ -75,9 +75,9 @@ struct SelectedHeaderStyle: ViewModifier {
     }
 }
 
-/// The master, along the bottom: the whole mix's meter and level (under the
-/// track headers), the rooms the tracks' ambience and reverb sends go to,
-/// and Session Settings.
+/// The master, along the bottom: its meter (under the track headers), then
+/// the whole mix's level, the rooms the tracks' ambience and reverb sends go
+/// to, and Session Settings.
 struct MasterBar: View {
     @ObservedObject var controller: SessionController
     @ObservedObject var document: SessionDocument
@@ -85,21 +85,30 @@ struct MasterBar: View {
     var body: some View {
         let master = document.session.master
         HStack(spacing: 16) {
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 4) {   // under the track headers: what it is, and its meter
                 HStack(spacing: 6) {
                     Image(systemName: "slider.vertical.3").frame(width: 20)
                     Text("Master").font(.callout.weight(.semibold))
                 }
                 MeterBar(controller: controller, track: nil)
-                LabeledSlider(controller: controller, label: "Level", unit: "dB", range: -24...0,
-                              value: Binding(get: { master.gainDB },
-                                             set: { v in controller.update { $0.master.gainDB = v } }),
-                              actionName: "Change Master Level")
-                    .help("The level of the whole mix")
             }
             .padding(.horizontal, 8)
             .frame(width: TrackHeaders.width)
             .overlay(alignment: .trailing) { Divider() }
+            HStack(spacing: 6) {
+                Text("Level")
+                Slider(value: Binding(get: { master.gainDB }, set: { v in controller.update { $0.master.gainDB = v } }),
+                       in: -24...0) { editing in
+                    if editing { controller.beginContinuousEdit() } else { controller.endContinuousEdit("Change Master Level") }
+                }
+                .frame(width: 140)
+                Text(String(format: "%+.1f dB", master.gainDB)).monospacedDigit().foregroundStyle(.secondary)
+                    .frame(width: 52, alignment: .leading)
+                    .onTapGesture(count: 2) {   // back to 0 dB
+                        controller.modify("Reset Master Level") { $0.master.gainDB = 0 }
+                    }
+            }
+            .help("The level of the whole mix (double-click the value for 0 dB)")
             Picker("Ambience", selection: Binding(get: { master.ambienceRoom },
                                                   set: { v in controller.modify("Change Ambience Room") { $0.master.ambienceRoom = v } })) {
                 ForEach(reverbRooms, id: \.1) { Text($0.0).tag($0.1) }
@@ -150,7 +159,8 @@ struct TrackHeader: View {
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                 .help("The instrument (click to change)")
                 EditableName(name: track.name, font: .callout.weight(.medium),
-                             help: "Double-click to rename") { controller.renameTrack(index, to: $0) }
+                             help: "Double-click to rename",
+                             singleClick: { controller.toggleTrack(track.id) }) { controller.renameTrack(index, to: $0) }
             }
             if !controller.hasAudio(track: index) {
                 Text("No audio in this song").font(.caption).foregroundStyle(.secondary)
@@ -224,7 +234,9 @@ struct TrackHeader: View {
         .contentShape(Rectangle())
         // Not simultaneous: the mute and solo buttons, the slider and the
         // instrument menu take their own clicks without changing the selection.
-        .onTapGesture { controller.toggleTrack(track.id) }
+        .onTapGesture {   // not the second click of a double-click (renaming)
+            if (NSApp.currentEvent?.clickCount ?? 1) < 2 { controller.toggleTrack(track.id) }
+        }
         .opacity(mix.mute || !controller.hasAudio(track: index) ? 0.55 : 1)
         .contextMenu {
             if controller.session.partner(index) != nil {
@@ -270,6 +282,8 @@ struct EditableName: View {
     /// Starts editing when it becomes true (e.g. from a Rename menu item).
     var editRequested = false
     var editEnded: () -> Void = {}
+    /// A single click on the name (it takes the click from the views around it).
+    var singleClick: (() -> Void)?
     let commit: (String) -> Void
     @State private var editing = false
     @State private var draft = ""
@@ -292,7 +306,12 @@ struct EditableName: View {
                     .truncationMode(.tail)
                     .frame(maxWidth: fill ? .infinity : nil, alignment: .leading)
                     .contentShape(Rectangle())
-                    .simultaneousGesture(TapGesture(count: 2).onEnded { if doubleClickEdits { editing = true } })
+                    // The click count rather than a double-tap gesture, which would hold up
+                    // single clicks around it (selecting a track) until a second click could come.
+                    .simultaneousGesture(TapGesture().onEnded {
+                        if (NSApp.currentEvent?.clickCount ?? 1) >= 2 { if doubleClickEdits { editing = true } }
+                        else { singleClick?() }
+                    })
                     .help(help)
             }
         }

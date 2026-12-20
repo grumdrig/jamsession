@@ -9,69 +9,6 @@ let reverbRooms: [(String, Int)] = [
     ("Cathedral", .cathedral),
 ].map { ($0.0, $0.1.rawValue) }
 
-/// A slider whose whole drag is one undo step. Double-click the value to reset it.
-/// In song view, `marker` marks the session's value, and when the song has its
-/// own value (`overridden`), the label is highlighted and ↺ goes back to the session's.
-struct LabeledSlider: View {
-    let controller: SessionController
-    let label: String
-    let unit: String
-    let range: ClosedRange<Float>
-    @Binding var value: Float
-    var actionName: String?
-    var marker: Float?
-    var overridden = false
-    var reset: (() -> Void)?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 4) {
-                Text(label).font(.caption)
-                    .foregroundStyle(overridden ? Color.accentColor : .primary)
-                    .fontWeight(overridden ? .semibold : .regular)
-                Spacer()
-                if overridden, let reset, let marker {
-                    Button(action: reset) { Image(systemName: "arrow.uturn.backward") }
-                        .buttonStyle(.borderless).controlSize(.mini)
-                        .help("Back to the session's setting (\(format(marker)))")
-                }
-                Text(format(value))
-                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                    .onTapGesture(count: 2) {
-                        if let reset { reset(); return }
-                        controller.beginContinuousEdit()
-                        value = range.contains(0) ? 0 : range.lowerBound
-                        controller.endContinuousEdit("Reset \(label)")
-                    }
-            }
-            Slider(value: $value, in: range) { editing in
-                if editing { controller.beginContinuousEdit() }
-                else { controller.endContinuousEdit(actionName ?? "Change \(label)") }
-            }
-            .controlSize(.small)
-            .overlay(alignment: .bottomLeading) {
-                if let marker {
-                    GeometryReader { g in
-                        let inset: CGFloat = 7
-                        let f = CGFloat((max(range.lowerBound, min(range.upperBound, marker)) - range.lowerBound)
-                                        / (range.upperBound - range.lowerBound))
-                        Image(systemName: "triangle.fill").resizable().frame(width: 7, height: 5)
-                            .foregroundStyle(.secondary)
-                            .position(x: inset + f * (g.size.width - 2 * inset), y: g.size.height + 2)
-                    }
-                    .allowsHitTesting(false)
-                    .help("The session's setting")
-                }
-            }
-        }
-    }
-
-    func format(_ v: Float) -> String {
-        unit.isEmpty ? String(format: "%.2f", v)
-            : String(format: unit == "dB" ? "%+.1f %@" : "%.1f %@", v, unit)
-    }
-}
-
 /// A small toggle button with an icon and a light that's lit when it's on.
 struct LightToggle<Icon: View>: View {
     let isOn: Bool

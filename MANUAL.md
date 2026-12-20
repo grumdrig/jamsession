@@ -49,11 +49,12 @@ From the top:
   much as fits. The first line has the name, then 🔍 (Identify Song: the
   matches pop up from it; click one to name the song) and ⓘ (the song's
   info: below), and the length at the right. The second line has the fades,
-  a knob at the left for the fade in and one at the right for the fade out,
-  each with its time, and in the middle two lights you can click: album
-  export (a ring with a dot) and fingerprint. Fades go from 0 to 3 s and
-  are 1 s by default. Turn a fade knob by dragging up or down (Option:
-  finely), or double-click it for 1 s.
+  "In [slider] 1.0s" at the left and "Out [slider] 1.0s" at the right, and
+  in the middle two lights you can click: album export (a ring with a dot)
+  and fingerprint. Fades go from 0 to 3 s and are 1 s by default; click or
+  drag along a fade's slider, or double-click it for 1 s. The song lane and
+  the time ruler stay in view; only the tracks scroll up and down between
+  them.
 - **Tracks**: a header per track on the left (instrument, name, mute, solo,
   level, pan knob, meter) and its waveform, under the time ruler. Turn the
   pan knob by dragging up (right) or down (left); double-click it to centre
@@ -61,8 +62,9 @@ From the top:
   (90: hard left or right). A stereo pair has a link icon and L or R there instead.
 - **Track editor**: the selected track's settings open below it (below
   both halves of a stereo pair), across the window (see below).
-- **Master**, along the bottom: the whole mix's meter and level, the rooms
-  the tracks' ambience and reverb go to, and **Session Settings…** (also
+- **Master**, along the bottom: its meter (under the track headers), the
+  whole mix's level (double-click the value for 0 dB), the rooms the
+  tracks' ambience and reverb go to, and **Session Settings…** (also
   File > Session Settings…, ⌥⌘I): the album details (date, album title,
   disc, notes) and loudness, a summary with **Move R16 Recording to
   Trash…** (once the session's made, it has its own copy of the audio;
@@ -154,8 +156,9 @@ drawn behind the curve: grey before the EQ, teal after it, with a line at
 the recent peaks that falls slowly, so bursts like cymbal crashes show.
 The advanced EQ is the track's, the same in every song (a song's low, mid
 and high settings don't apply while it's on), and saved in band mixes. It's
-edited in a pop-up, which opens when you switch Advanced on, and from **Edit
-Advanced EQ…** in the track editor when it's already on (with Flat there too).
+edited in a pop-up, which opens when you switch Advanced on (beside "EQ" at
+the left of the track editor), and from **Edit** when it's already on. Its
+✕, Esc, or a click outside it closes it.
 
 Mute and solo are in the track headers. Solo is for listening and isn't
 saved. Muted waveforms are grey (and soloing greys out the others); a muted
@@ -270,7 +273,7 @@ gives rough levels, pans and sends.
 | Home | Go to the start |
 | ⌘L | Loop on / off |
 | Tab, ⇧Tab | Next / previous song, playhead to its start (from the playhead, with none selected) |
-| Esc | Clear the timeline selection, then deselect the song |
+| Esc | Close a pop-up, else clear the timeline selection, else deselect the song |
 | ← → | Playhead 5 s back / on (first to the selected song's start / 5 s before its end) |
 | = or +, - | Zoom in, out (also with ⌘) |
 | ⌘0 | Zoom to fit |
