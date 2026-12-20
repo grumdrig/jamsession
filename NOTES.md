@@ -169,7 +169,7 @@ this Xcode's actool kept only two of its sizes):
   sidebar comes out blank). Also pass `-ApplePersistenceIgnoreState YES`.
   Never take a full-screen screenshot.
 - Test options: `-testSelect <song number>` (playhead to its start, making it
-  active), `-testOverride YES` (Override for on), `-testSongView YES` (zoom to
+  active), `-testOverride YES` (Song override on), `-testSongView YES` (zoom to
   it), `-testZoom <pts/s>`, `-testTime <s>`, `-testTrack <track id>`,
   `-testSolo <track id>`, `-testEQBand <n>` (selects an 8-band EQ band), `-testSessionSettings YES`, `-testPublish YES`,
   `-testPublishGo YES` with `-publishRoot <folder>`, `-testIdentify YES`,

@@ -43,15 +43,15 @@ struct TrackHeaders: View {
     }
 }
 
-/// Beside the song lane: the Override for checkbox, and under it what the
-/// track headers and editor are showing and changing: the active song's own
-/// settings (the song's name), or the whole session's ("Session").
+/// Beside the song lane: the Song override checkbox, and under it, when
+/// it's on and a song is active, the song whose own settings the track
+/// headers and editor are showing and changing.
 struct SongLaneHeader: View {
     @ObservedObject var controller: SessionController
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Toggle("Override for", isOn: $controller.overrideSongs)
+            Toggle("Song override", isOn: $controller.overrideSongs)
                 .toggleStyle(.checkbox)
                 .font(.callout)
                 .help("Change the settings of the song the playhead's in (its levels, mutes, pans, effects and "
@@ -63,8 +63,6 @@ struct SongLaneHeader: View {
                         .padding(.horizontal, 7).padding(.vertical, 1)
                         .foregroundStyle(.black.opacity(0.85))
                         .background(Capsule().fill(Color(nsColor: TimelineNSView.songColor(si, song))))
-                } else {
-                    Text("Session").foregroundStyle(.secondary)
                 }
             }
             .font(.callout)
@@ -186,7 +184,6 @@ struct TrackHeader: View {
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
         .frame(maxHeight: .infinity)
-        .background(controller.songTint)   // overriding a song: its colour
         .modifier(SelectedHeaderStyle(selected: selected))
         .overlay(alignment: .bottom) {   // none above the track editor: one with it
             if controller.editorAfterIndex != index { Divider() }

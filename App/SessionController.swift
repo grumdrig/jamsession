@@ -29,7 +29,7 @@ final class SessionController: ObservableObject {
     @Published private(set) var activeSongID: String? {
         didSet { if oldValue != activeSongID { updateFocus(); timeline?.needsDisplay = true } }
     }
-    /// "Override for": the track headers and the track editor show
+    /// "Song override": the track headers and the track editor show
     /// and change the active song's own settings (else the whole session's).
     @Published var overrideSongs = false
     /// A span of the timeline, dragged out in the lanes: playing starts at its
@@ -47,13 +47,13 @@ final class SessionController: ObservableObject {
     /// The timeline's vertical scroll, for the track headers to follow.
     @Published private(set) var scrollY: CGFloat = 0
     @Published var follow = false           // keep the playhead in view while playing
-    /// Whether edits are the active song's own (Override for, in a song).
+    /// Whether edits are the active song's own (Song override, in a song).
     var songEditing: Bool { editingSongIndex != nil }
 
-    /// Overriding a song: a wash of its colour, for the track headers and editor.
-    var songTint: Color {
-        guard let si = editingSongIndex else { return .clear }
-        return Color(nsColor: TimelineNSView.songColor(si, session.songs[si])).opacity(0.25)
+    /// Overriding a song: its colour, outlining the track headers.
+    var songOutline: Color? {
+        guard let si = editingSongIndex else { return nil }
+        return Color(nsColor: TimelineNSView.songColor(si, session.songs[si]))
     }
     @Published var selectedTrackID: String?
     /// Soloed tracks (playback only; not saved).

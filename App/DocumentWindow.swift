@@ -48,6 +48,16 @@ struct DocumentWindow: View {
                             .padding(.bottom, TimelineNSView.rulerHeight)
                     }
                 }
+                // Overriding a song: the headers (and the song's name above them)
+                // outlined in its colour, over the track editor too.
+                .overlay(alignment: .topLeading) {
+                    if let color = controller.songOutline {
+                        RoundedRectangle(cornerRadius: 3).strokeBorder(color, lineWidth: 3)
+                            .frame(width: TrackHeaders.width)
+                            .padding(.bottom, TimelineNSView.rulerHeight)
+                            .allowsHitTesting(false)
+                    }
+                }
                 .frame(minHeight: 200)
             }
         }

@@ -298,7 +298,7 @@ final class TimelineNSView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
             NSRect(x: x(s.end) - 1, y: tracksTop, width: 1, height: rulerTop - tracksTop).fill()
         }
 
-        // The song whose settings are being changed (Override) stands out:
+        // The song whose settings are being changed (Song override) stands out:
         // everything else is washed out, and its edges are drawn strong.
         if let i = c.editingSongIndex {
             let s = session.songs[i], h = rulerTop - tracksTop
@@ -736,7 +736,7 @@ final class TimelineNSView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
         return best.map { ($0.0, $0.1) }
     }
 
-    /// With Override, the active song's trim handle under the point: (track id, isStart).
+    /// With Song override, the active song's trim handle under the point: (track id, isStart).
     private func trimHandle(at p: NSPoint) -> (String, Bool)? {
         guard let c = controller, let i = c.editingSongIndex, p.y >= lanesTop, p.y < rulerTop else { return nil }
         guard let ti = trackIndex(at: p.y) else { return nil }

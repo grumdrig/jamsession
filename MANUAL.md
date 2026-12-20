@@ -101,14 +101,15 @@ deselects the track and clears the timeline selection. A selected track's
 waveform is drawn yellow (orange in light mode). Mute, solo, the level
 slider and the pan knob don't change the selection.
 
-**Override for** (the checkbox above the track headers): when it's on and
+**Song override** (the checkbox above the track headers): when it's on and
 a song is active, the song's name shows under it, and the track
 headers' mute, level and pan, the trims and the effects are that song's.
-The track headers and editor are tinted in the song's colour, and each
+The track headers (with the song's name above them) are outlined in the
+song's colour, and each
 level slider and pan knob has a tick at the session's setting; everything
 outside the song is washed out and the selected track's
 waveform is yellow only inside it. Off, or with no song active (the
-playhead between songs), it reads "Session", and they're the whole
+playhead between songs), no song is named, and they're the whole
 session's.
 
 ### A song's info
@@ -123,8 +124,8 @@ title (or Song > Rename Song, ⌘R).
 A selected track's settings open below it: knobs for the EQ (120 Hz, 1 kHz,
 6 kHz), compression and noise gate, and the ambience and reverb sends
 (level and pan are in the track's header). The area under the track's
-header is shaded with it, as one. With Override on, they're the active
-song's settings (tinted in the song's colour). A song follows
+header is shaded with it, as one. With Song override on, they're the active
+song's settings. A song follows
 the session's setting until you change it there; a tick on a knob's arc
 marks the session's setting, the label turns highlighted (and the arc
 orange) when the song has its own, and ↺ goes back to the session's.
@@ -157,7 +158,7 @@ a knob for its width (bells, in octaves). Dragging an off band's point turns
 it on. Click elsewhere on the graph to deselect it. Flat puts all eight back. While playing, the track's spectrum is
 drawn behind the curve: grey before the EQ, teal after it, with a line at
 the recent peaks that falls slowly, so bursts like cymbal crashes show.
-With Override on, the 8-band switch and the bands are the song's own: the
+With Song override on, the 8-band switch and the bands are the song's own: the
 switch and its label turn orange where the song differs from the session,
 the session's curve is drawn dashed behind the song's (in the pop-up and
 the picture), and **↺ Session's** (or Session's in the pop-up) goes back to
@@ -212,7 +213,7 @@ Track > Unlink Stereo Pair (or the header's menu) separates them again.
   goes out). A song left out of the album has its title in a desaturated
   version of its colour. Songs keep their numbers whether they're
   exported or not.
-- **Trims**: with Override on, drag the handles at the song's edges in a
+- **Trims**: with Song override on, drag the handles at the song's edges in a
   track's lane to cut a late start or noodling at the end, for that track in
   that song. The cut part is washed out.
 - **Suggest Levels** (Song menu, or the song's Levels box) sets a song's track
