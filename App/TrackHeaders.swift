@@ -90,64 +90,6 @@ struct SelectedHeaderStyle: ViewModifier {
     }
 }
 
-/// The master, along the bottom: its meter (under the track headers), then
-/// the whole mix's level, the rooms the tracks' ambience and reverb sends go
-/// to, and Session Settings.
-struct MasterBar: View {
-    @ObservedObject var controller: SessionController
-    @ObservedObject var document: SessionDocument
-
-    var body: some View {
-        let master = document.session.master
-        HStack(spacing: 16) {
-            VStack(alignment: .leading, spacing: 4) {   // under the track headers: what it is, and its meter
-                HStack(spacing: 6) {
-                    Image(systemName: "slider.vertical.3").frame(width: 20)
-                    Text("Master").font(.callout.weight(.semibold))
-                }
-                MeterBar(controller: controller, track: nil)
-            }
-            .padding(.horizontal, 8)
-            .frame(width: TrackHeaders.width)
-            .overlay(alignment: .trailing) { Divider() }
-            HStack(spacing: 6) {
-                Text("Level")
-                Slider(value: Binding(get: { master.gainDB }, set: { v in controller.update { $0.master.gainDB = v } }),
-                       in: -24...0) { editing in
-                    if editing { controller.beginContinuousEdit() } else { controller.endContinuousEdit("Change Master Level") }
-                }
-                .frame(width: 140)
-                Text(String(format: "%+.1f dB", master.gainDB)).monospacedDigit().foregroundStyle(.secondary)
-                    .frame(width: 52, alignment: .leading)
-                    .onTapGesture(count: 2) {   // back to 0 dB
-                        controller.modify("Reset Master Level") { $0.master.gainDB = 0 }
-                    }
-            }
-            .help("The level of the whole mix (double-click the value for 0 dB)")
-            Picker("Ambience", selection: Binding(get: { master.ambienceRoom },
-                                                  set: { v in controller.modify("Change Ambience Room") { $0.master.ambienceRoom = v } })) {
-                ForEach(reverbRooms, id: \.1) { Text($0.0).tag($0.1) }
-            }
-            .fixedSize()
-            .help("The room the tracks' ambience sends go to")
-            Picker("Reverb", selection: Binding(get: { master.reverbRoom },
-                                                set: { v in controller.modify("Change Reverb Room") { $0.master.reverbRoom = v } })) {
-                ForEach(reverbRooms, id: \.1) { Text($0.0).tag($0.1) }
-            }
-            .fixedSize()
-            .help("The room the tracks' reverb sends go to")
-            Spacer()
-            Button("Session Settings…") { controller.showSessionSettings = true }
-                .help("The album details, loudness, a summary of the session, and the band's default mix (⌥⌘I)")
-                .padding(.trailing, 12)
-        }
-        .font(.caption)
-        .controlSize(.small)
-        .padding(.vertical, 6)
-        .background(Color(nsColor: .windowBackgroundColor))
-    }
-}
-
 struct TrackHeader: View {
     @ObservedObject var controller: SessionController
     let track: Session.Track
@@ -198,6 +140,9 @@ struct TrackHeader: View {
                 }
                 .controlSize(.mini)
                 .tint(controller.overrides(track: index, \.gainDB) ? .orange : nil)
+                .overlay(alignment: .bottomLeading) {   // overriding a song: a tick at the session's level
+                    if controller.songEditing { SliderTick(fraction: CGFloat((track.mix.gainDB + 36) / 48)) }
+                }
                 .help((controller.songEditing ? "Level in this song: " : "Level: ")
                       + String(format: "%+.1f dB", mix.gainDB)
                       + (controller.overrides(track: index, \.gainDB) ? " (differs from the session's; orange)" : ""))
@@ -226,6 +171,7 @@ struct TrackHeader: View {
                     Knob(controller: controller,
                          value: Binding(get: { mix.pan }, set: { controller.setValue(track: index, \.pan, $0) }),
                          range: -1...1, centered: true, tint: overridden ? .orange : .accentColor,
+                         marker: controller.songEditing ? track.mix.pan : nil,
                          size: Self.knobSize, actionName: "Change \(track.name) Pan", format: Knob.panText,
                          reset: { controller.resetValue(track: index, \.pan) })
                         .frame(height: 20)   // the arc can reach over the rows above and below
@@ -241,6 +187,7 @@ struct TrackHeader: View {
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
         .frame(maxHeight: .infinity)
+        .background(controller.songTint)   // overriding a song: its colour
         .modifier(SelectedHeaderStyle(selected: selected))
         .overlay(alignment: .bottom) {   // none above the track editor: one with it
             if controller.editorAfterIndex != index { Divider() }
@@ -282,6 +229,21 @@ struct TrackHeader: View {
         guard let id = controller.draggingTrackID,
               let from = controller.session.tracks.firstIndex(where: { $0.id == id }) else { return .top }
         return from < index ? .bottom : .top
+    }
+}
+
+/// A tick under a small slider at a value (as a fraction of its range): the session's level.
+struct SliderTick: View {
+    let fraction: CGFloat
+    var body: some View {
+        GeometryReader { g in
+            let inset: CGFloat = 6
+            let x = inset + max(0, min(1, fraction)) * (g.size.width - 2 * inset)
+            Capsule().fill(Color.primary.opacity(0.8))
+                .frame(width: 1.5, height: 5)
+                .offset(x: x - 0.75, y: g.size.height - 1)
+        }
+        .allowsHitTesting(false)
     }
 }
 

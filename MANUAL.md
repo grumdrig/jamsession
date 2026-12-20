@@ -43,8 +43,15 @@ without a band.
 
 From the top:
 
-- **Transport bar**: play/pause (Space), loop, the time, go to start, Split,
-  Add, zoom out, zoom in, zoom to fit, and follow the playhead.
+- **Transport bar**: the master level (the whole mix, with its meter under
+  the slider; double-click the value for 0 dB), play/pause (Space), loop,
+  the time, go to start, Split, Add, zoom out, zoom in, zoom to fit, follow
+  the playhead, and at the right **Session Settings…** (also File > Session
+  Settings…, ⌥⌘I): the album details (date, album title, disc, notes) and
+  loudness, the rooms the tracks' ambience and reverb sends go to, a
+  summary with **Move R16 Recording to Trash…** (once the session's made,
+  it has its own copy of the audio; disabled when the recording's gone or
+  its drive isn't connected), and the band's default mix.
 - **Song lane**: a coloured title bar per song, two lines high, showing as
   much as fits. The first line has the name, then 🔍 (Identify Song: the
   matches pop up from it; click one to name the song) and ⓘ (the song's
@@ -63,14 +70,6 @@ From the top:
   (90: hard left or right). A stereo pair has a link icon and L or R there instead.
 - **Track editor**: the selected track's settings open below it (below
   both halves of a stereo pair), across the window (see below).
-- **Master**, along the bottom: its meter (under the track headers), the
-  whole mix's level (double-click the value for 0 dB), the rooms the
-  tracks' ambience and reverb go to, and **Session Settings…** (also
-  File > Session Settings…, ⌥⌘I): the album details (date, album title,
-  disc, notes) and loudness, a summary with **Move R16 Recording to
-  Trash…** (once the session's made, it has its own copy of the audio;
-  disabled when the recording's gone or its drive isn't connected), and the
-  band's default mix.
 - The **song list** is a sidebar, hidden at first (the sidebar button, or
   View > Show Sidebar, ⌃⌘S); the session remembers whether it's shown.
   Songs left out of the album are grey.
@@ -97,15 +96,17 @@ becomes active as the playhead reaches it. Double-click a title to zoom to
 the song, and again to zoom back out (also View > Zoom to Song, ⌘2).
 
 A **track** is selected by clicking its header; click it again, or click
-below the tracks (or in the master), to deselect it. View > Deselect All
+below the tracks, to deselect it. View > Deselect All
 deselects the track and clears the timeline selection. A selected track's
 waveform is drawn yellow (orange in light mode). Mute, solo, the level
 slider and the pan knob don't change the selection.
 
 **Override global settings** (the checkbox above the track headers): when
 it's on and a song is active, it reads "for [the song]", and the track
-headers' mute, level and pan, the trims and the effects are that song's;
-everything outside the song is washed out and the selected track's
+headers' mute, level and pan, the trims and the effects are that song's.
+The track headers and editor are tinted in the song's colour, and each
+level slider and pan knob has a tick at the session's setting; everything
+outside the song is washed out and the selected track's
 waveform is yellow only inside it. Off, or with no song active (the
 playhead between songs), it reads "Session", and they're the whole
 session's.
@@ -143,9 +144,9 @@ setting). Knobs and sliders change as you drag, and a whole drag is one undo ste
 - **Noise gate**: silences the track when it's quiet (hum, bleed); turned
   up, it closes at louder levels, up to −30 dB. Its light is lit while it's
   closed (silencing the track).
-- **Ambience** and **reverb** (under Sends): sends to two shared rooms, chosen in the
-  master (small room to cathedral).
-- **Master level**, and a peak limiter so the mix never clips.
+- **Ambience** and **reverb** (under Sends): sends to two shared rooms, chosen in
+  Session Settings (small room to cathedral).
+- **Master level** (in the transport bar), and a peak limiter so the mix never clips.
 
 **8-band EQ.** Eight bands on a graph: a low cut, a low shelf, four bells,
 a high shelf and a high cut (the cuts start off). Drag a band's point across
@@ -230,7 +231,7 @@ Messages (and what went wrong) pop up over the timeline and fade away.
 
 ## Publishing
 
-File > Session Settings… (⌥⌘I, or the button in the master) edits the album
+File > Session Settings… (⌥⌘I, or the button at the right of the transport bar) edits the album
 details, which are also in the Publish sheet: date, album title, disc (for
 an album of several sessions; a number, or empty for none) and notes.
 

@@ -18,6 +18,7 @@ struct TrackEditor: View {
             // Under the track's header, part of it: selected, as it is.
             Color.clear
                 .modifier(SelectedHeaderStyle(selected: true))
+                .background(songTint)
                 .background(Color(nsColor: .windowBackgroundColor))
                 .frame(width: TrackHeaders.width)
                 .overlay(alignment: .trailing) { line(vertical: true) }
@@ -63,11 +64,7 @@ struct TrackEditor: View {
             .frame(width: vertical ? 1 : nil, height: vertical ? nil : 1)
     }
 
-    /// A wash of the selected song's colour.
-    var songTint: Color {
-        guard let si = controller.editingSongIndex else { return .clear }
-        return Color(nsColor: TimelineNSView.songColor(si, document.session.songs[si])).opacity(0.12)
-    }
+    var songTint: Color { controller.songTint }
 
     // MARK: EQ
 

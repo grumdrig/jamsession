@@ -136,8 +136,9 @@ Info.plist aren't checked in):
   timeline selection, undoable
   edits via `modify` and `begin/endContinuousEdit`, keys, click-away, test
   hooks), `TimelineView` (AppKit: song lane, lanes, ruler, mouse),
-  `DocumentWindow` (layout, transport bar, `StatusToast`), `TrackHeaders`
-  (headers, `MasterBar`, `EditableName`), `TrackEditor` (the selected
+  `DocumentWindow` (layout, transport bar with the master level and
+  Session Settings…, `StatusToast`), `TrackHeaders`
+  (headers, `SliderTick`, `EditableName`), `TrackEditor` (the selected
   track's settings, overlaid below it; the timeline leaves
   `editorHeight` for it), `SongInfo` (the song's ⓘ pop-up and Identify's
   matches, shown as NSPopovers from the song's title), `Controls`

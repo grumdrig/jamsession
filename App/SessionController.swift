@@ -49,6 +49,12 @@ final class SessionController: ObservableObject {
     @Published var follow = false           // keep the playhead in view while playing
     /// Whether edits are the active song's own (Override global settings, in a song).
     var songEditing: Bool { editingSongIndex != nil }
+
+    /// Overriding a song: a wash of its colour, for the track headers and editor.
+    var songTint: Color {
+        guard let si = editingSongIndex else { return .clear }
+        return Color(nsColor: TimelineNSView.songColor(si, session.songs[si])).opacity(0.25)
+    }
     @Published var selectedTrackID: String?
     /// Soloed tracks (playback only; not saved).
     @Published var soloed: Set<String> = [] { didSet { applyMix(); timeline?.needsDisplay = true } }

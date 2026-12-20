@@ -27,7 +27,7 @@ struct DocumentWindow: View {
                 .onChange(of: columns) { controller.setShowSongList(columns != .detailOnly) }
         } detail: {
             VStack(spacing: 0) {
-                TransportBar(controller: controller)
+                TransportBar(controller: controller, document: document)
                 Divider()
                 HStack(spacing: 0) {
                     TrackHeaders(controller: controller, document: document)
@@ -49,8 +49,6 @@ struct DocumentWindow: View {
                     }
                 }
                 .frame(minHeight: 200)
-                Divider()
-                MasterBar(controller: controller, document: document)
             }
         }
         .frame(minWidth: 900, minHeight: 560)
@@ -82,9 +80,12 @@ struct DocumentWindow: View {
 
 struct TransportBar: View {
     @ObservedObject var controller: SessionController
+    @ObservedObject var document: SessionDocument
 
     var body: some View {
         HStack(spacing: 10) {
+            masterLevel
+            Divider().frame(height: 18)
             // Only the clock is redrawn as it plays: buttons redrawn many times
             // a second can miss clicks.
             Button { controller.togglePlay() } label: {
@@ -129,6 +130,10 @@ struct TransportBar: View {
             Toggle(isOn: $controller.follow) { Image(systemName: "arrow.right.to.line") }
                 .toggleStyle(.button).help("Follow the playhead while playing")
             Spacer()
+            Button("Session Settings…") { controller.showSessionSettings = true }
+                .buttonStyle(.bordered)
+                .help("The album details, loudness, the rooms the tracks' sends go to, a summary of the "
+                      + "session, and the band's default mix (⌥⌘I)")
         }
         .buttonStyle(.borderless)
         .padding(.horizontal, 10)
@@ -136,6 +141,31 @@ struct TransportBar: View {
     }
 }
 
+
+extension TransportBar {
+    /// The master: the whole mix's level, with its meter below the slider.
+    var masterLevel: some View {
+        let master = document.session.master
+        return HStack(spacing: 6) {
+            Image(systemName: "speaker.wave.2").foregroundStyle(.secondary)
+            VStack(spacing: 2) {
+                Slider(value: Binding(get: { master.gainDB }, set: { v in controller.update { $0.master.gainDB = v } }),
+                       in: -24...0) { editing in
+                    if editing { controller.beginContinuousEdit() } else { controller.endContinuousEdit("Change Master Level") }
+                }
+                .controlSize(.small)
+                MeterBar(controller: controller, track: nil)
+            }
+            .frame(width: 110)
+            Text(String(format: "%+.1f dB", master.gainDB)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                .frame(width: 50, alignment: .leading)
+                .onTapGesture(count: 2) {   // back to 0 dB
+                    controller.modify("Reset Master Level") { $0.master.gainDB = 0 }
+                }
+        }
+        .help("Master level: the whole mix (double-click the value for 0 dB)")
+    }
+}
 
 /// The controller's message, popped up over the timeline; it fades away when
 /// the message is cleared.

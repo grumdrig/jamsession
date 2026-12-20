@@ -96,6 +96,7 @@ struct SessionSettingsSheet: View {
                 }
                 .frame(width: 470)
                 VStack(alignment: .leading, spacing: 14) {
+                    roomsGroup
                     sessionSummary
                     bandGroup
                 }
@@ -111,6 +112,34 @@ struct SessionSettingsSheet: View {
             }
         }
         .padding(18)
+    }
+
+    /// The rooms the tracks' ambience and reverb sends go to.
+    var roomsGroup: some View {
+        let master = document.session.master
+        return GroupBox("Rooms") {
+            Grid(alignment: .leading, verticalSpacing: 6) {
+                GridRow {
+                    Text("Ambience").gridColumnAlignment(.trailing)
+                    Picker("Ambience", selection: Binding(get: { master.ambienceRoom },
+                                                          set: { v in controller.modify("Change Ambience Room") { $0.master.ambienceRoom = v } })) {
+                        ForEach(reverbRooms, id: \.1) { Text($0.0).tag($0.1) }
+                    }
+                    .labelsHidden()
+                    .help("The room the tracks' ambience sends go to")
+                }
+                GridRow {
+                    Text("Reverb")
+                    Picker("Reverb", selection: Binding(get: { master.reverbRoom },
+                                                        set: { v in controller.modify("Change Reverb Room") { $0.master.reverbRoom = v } })) {
+                        ForEach(reverbRooms, id: \.1) { Text($0.0).tag($0.1) }
+                    }
+                    .labelsHidden()
+                    .help("The room the tracks' reverb sends go to")
+                }
+            }
+            .padding(4)
+        }
     }
 
     /// What the session is: the band, the songs, and how long.
