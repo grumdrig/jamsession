@@ -141,13 +141,6 @@ struct TrackHeader: View {
                 .help("The instrument (click to change)")
                 EditableName(name: track.name, font: .callout.weight(.medium),
                              help: "Double-click to rename") { controller.renameTrack(index, to: $0) }
-                if let p = controller.session.partner(index) {
-                    Image(systemName: "link")
-                        .font(.caption).foregroundStyle(.secondary)
-                        .help("Linked with \(controller.session.tracks[p].name) as a stereo pair, panned hard "
-                              + (p > index ? "left" : "right") + ": its other settings change with it, "
-                              + "but each has its own level (Control-click to unlink)")
-                }
             }
             if !controller.hasAudio(track: index) {
                 Text("No audio in this song").font(.caption).foregroundStyle(.secondary)
@@ -183,7 +176,17 @@ struct TrackHeader: View {
                             .fixedSize()
                     }
                 }
-                if controller.session.partner(index) == nil {   // a stereo pair is panned hard left and right
+                if let p = controller.session.partner(index) {   // in the knob's place: panned hard left or right
+                    HStack(spacing: 1) {
+                        Image(systemName: "link")
+                        Text(p > index ? "L" : "R").fontWeight(.semibold)
+                    }
+                    .font(.caption2).foregroundStyle(.secondary)
+                    .frame(width: PanKnob.size, height: PanKnob.size)
+                    .help("Linked with \(controller.session.tracks[p].name) as a stereo pair, panned hard "
+                          + (p > index ? "left" : "right") + ": its other settings change with it, "
+                          + "but each has its own level (Control-click to unlink)")
+                } else {
                     let overridden = controller.overrides(track: index, \.pan)
                     PanKnob(controller: controller,
                             value: Binding(get: { mix.pan }, set: { controller.setValue(track: index, \.pan, $0) }),

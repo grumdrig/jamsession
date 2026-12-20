@@ -317,7 +317,7 @@ struct PanKnob: View {
     static let travel: CGFloat = 150   // points of drag from hard left to hard right
 
     static func format(_ v: Float) -> String {
-        let p = Int((abs(v) * 100).rounded())
+        let p = Int((abs(v) * 90).rounded())   // like an angle: 90 is hard left or right
         return p == 0 ? "C" : (v < 0 ? "L" : "R") + " \(p)"
     }
 
@@ -329,8 +329,8 @@ struct PanKnob: View {
                 .overlay(Circle().strokeBorder(Color.secondary.opacity(0.5), lineWidth: 0.5))
                 .shadow(color: .black.opacity(0.2), radius: 0.5, y: 0.5)
             Arc(from: 0, to: Double(v) * sweep)
-                .stroke(tint, style: StrokeStyle(lineWidth: 2, lineCap: .round))
-                .padding(1)
+                .stroke(tint, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                .padding(1.5)
             Capsule().fill(Color.primary)
                 .frame(width: 2, height: Self.size / 2 - 3)
                 .offset(y: -(Self.size / 4) + 0.5)

@@ -49,7 +49,8 @@ From the top:
 - **Tracks**: a header per track on the left (instrument, name, mute, solo,
   level, pan knob, meter) and its waveform, under the time ruler. Turn the
   pan knob by dragging up (right) or down (left); double-click it to centre
-  it (in a song, to the session's pan). A stereo pair has no knob.
+  it (in a song, to the session's pan). While turning, it shows L or R 1–90
+  (90: hard left or right). A stereo pair has a link icon and L or R there instead.
 - **Master**, below the track headers: the whole mix's meter and level, and
   the rooms the tracks' ambience and reverb go to.
 - **Editing area**, beside the master: what it shows depends on what's
