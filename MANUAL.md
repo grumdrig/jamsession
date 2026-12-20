@@ -45,7 +45,8 @@ From the top:
 
 - **Transport bar**: the master level (the whole mix, with its meter under
   the slider; double-click the value for 0 dB), play/pause (Space), loop,
-  the time, go to start, Split, Add, zoom out, zoom in, zoom to fit, follow
+  the time, go to start, Split, Add, zoom out, zoom in, zoom to fit, zoom
+  to the active song, follow
   the playhead, and at the right **Session Settings…** (also File > Session
   Settings…, ⌥⌘I): the album details (date, album title, disc, notes) and
   loudness, the rooms the tracks' ambience and reverb sends go to, a
@@ -78,8 +79,9 @@ From the top:
 
 - Click in the tracks to move the playhead. ← → move it to the previous or
   next song start or point 5 seconds before a song's end (to hear it end).
-  Tab / ⇧Tab move it to the next / previous song's start. Click a song's
-  title to move it to the song's start (playing or not). Drag along the song lane, or
+  Tab / ⇧Tab move it to the next / previous song's start, zoomed to the
+  song. Click a song's title to move it to the song's start (playing or
+  not); if the song wasn't active, it's zoomed to as well. Drag along the song lane, or
   scroll, to see more. = (or +) and - zoom; ⌘0 zooms to fit (again: ten
   minutes around the playhead). Pinch and scroll work too. Zoomed to fit,
   the whole recording stays fitted as the window resizes.
@@ -92,8 +94,9 @@ Songs aren't selected: the song the playhead is in is the **active** song.
 Its band in the tracks is a little brighter and the other titles are dimmed.
 Clicking a title, Tab / ⇧Tab, ← →, or a row in the song list moves the
 playhead into a song and so makes it active; while playing, each song
-becomes active as the playhead reaches it. Double-click a title to zoom to
-the song, and again to zoom back out (also View > Zoom to Song, ⌘2).
+becomes active as the playhead reaches it. Zoom to the active song with
+the toolbar's zoom-to-song button (beside zoom to fit), or View > Zoom to
+Song (⌘2).
 
 A **track** is selected by clicking its header; click it again, or click
 below the tracks, to deselect it. View > Deselect All
@@ -285,7 +288,7 @@ gives rough levels, pans and sends.
 | Return | Play the active song from its start |
 | Home | Go to the start |
 | ⌘L | Loop on / off |
-| Tab, ⇧Tab | Playhead to the next / previous song's start |
+| Tab, ⇧Tab | Playhead to the next / previous song's start, zoomed to it |
 | Esc | Close a pop-up, else clear the timeline selection |
 | ← → | Playhead to the previous / next song start or 5 s before a song's end |
 | = or +, - | Zoom in, out (also with ⌘) |

@@ -137,6 +137,9 @@ struct TransportBar: View {
                 .help("Zoom in (⌘=)")
             Button { controller.timeline?.zoomToFit() } label: { Image(systemName: "arrow.left.and.right.square") }
                 .help("Zoom to fit (⌘0)")
+            Button { controller.zoomToSong() } label: { Image(systemName: "arrow.right.and.line.vertical.and.arrow.left") }
+                .disabled(controller.activeSongID == nil)
+                .help("Zoom to the song the playhead's in (⌘2)")
             Toggle(isOn: $controller.follow) { Image(systemName: "arrow.right.to.line") }
                 .toggleStyle(.button).help("Follow the playhead while playing")
             Spacer()

@@ -799,8 +799,7 @@ final class TimelineNSView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
                     beginRename(song.id)             // double-click a song's name to rename it
                     drag = .none
                 } else if event.clickCount == 2 {
-                    c.toggleZoom(song.id)            // double-click the title: zoom to the song and back
-                    drag = .none
+                    drag = .none                     // the first click did it all
                 } else {
                     drag = .pan(startX: event.locationInWindow.x, startScroll: visibleRect.minX,
                                 song: song.id, moved: false)
@@ -887,8 +886,9 @@ final class TimelineNSView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
             c.endContinuousEdit(isStart ? "Trim \(name) Start" : "Trim \(name) End")
         case .pan(_, _, let song, let moved):
             guard !moved else { break }
-            // Clicking a title moves the playhead to the song's start (making it active).
-            if let song { c.goToSong(song) }
+            // Clicking a title moves the playhead to the song's start (making it
+            // active); a song that wasn't active is zoomed to as well.
+            if let song { if song == c.activeSongID { c.goToSong(song) } else { c.zoomToSong(song) } }
         }
         drag = .none
         needsDisplay = true

@@ -281,7 +281,8 @@ final class SessionController: ObservableObject {
     }
 
     /// Tab and ⇧Tab: the playhead to the next song's start, or the previous
-    /// one's (before the active song, or with none, before the playhead).
+    /// one's (before the active song, or with none, before the playhead),
+    /// zoomed to the song.
     func selectNeighbour(_ step: Int) {
         let t = position
         let i: Int?
@@ -293,7 +294,7 @@ final class SessionController: ObservableObject {
             i = session.songs.lastIndex { $0.start < t }
         }
         guard let i else { return }
-        goToSong(session.songs[i].id)
+        zoomToSong(session.songs[i].id)
     }
 
     /// ← and →: the playhead to the previous or next song start, or 5 s
@@ -458,18 +459,6 @@ final class SessionController: ObservableObject {
         guard let ti = session.tracks.firstIndex(where: { $0.id == id }) else { return }
         let ids = withPartner(ti).map { session.tracks[$0].id }
         if soloed.contains(id) { soloed.subtract(ids) } else { soloed.formUnion(ids) }
-    }
-
-    /// Double-clicking a song's title: zooms to it, or if it's
-    /// already filling the view, zooms out to show a minute on either side.
-    func toggleZoom(_ id: String) {
-        guard let i = session.songIndex(id) else { return }
-        let s = session.songs[i]
-        if let tl = timeline, tl.isFocused(on: s.start, s.end) {
-            tl.focus(max(0, s.start - 60), min(duration, s.end + 60))
-        } else {
-            zoomToSong(id)
-        }
     }
 
     func setScrollY(_ y: CGFloat) { if y != scrollY { scrollY = y } }
