@@ -130,7 +130,7 @@ final class PublishModel: ObservableObject {
                 if let id = adopted[song.id] { s.songs[i].id = id }
             }
         }
-        if let id = controller.selectedSongID, let new = adopted[id] { controller.selectedSongID = new }
+        controller.updateActiveSong()   // a song that took over an ID is still the active one
     }
 
     private func learnSongs(_ package: URL) async -> String {

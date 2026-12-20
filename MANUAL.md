@@ -49,9 +49,10 @@ From the top:
   much as fits. The first line has the name, then 🔍 (Identify Song: the
   matches pop up from it; click one to name the song) and ⓘ (the song's
   info: below), and the length at the right. The second line has the fades,
-  "In [slider] 1.0s" at the left and "Out [slider] 1.0s" at the right, and
-  in the middle two lights you can click: album export (a ring with a dot)
-  and fingerprint. Fades go from 0 to 3 s and are 1 s by default; click or
+  "In [slider] 1.0s" at the left and "Out [slider] 1.0s" at the right. In
+  the middle, two lights you can click, one above the other (labelled
+  Include and Fingerprint where there's room): album export (a ring in a
+  ring) and fingerprint. Fades go from 0 to 3 s and are 1 s by default; click or
   drag along a fade's slider, or double-click it for 1 s. The song lane and
   the time ruler stay in view; only the tracks scroll up and down between
   them.
@@ -76,37 +77,38 @@ From the top:
 
 ### Moving around
 
-- Click in the tracks to move the playhead. ← → move it 5 seconds back or
-  on; with a song selected, ← goes to the song's start first and → to 5
-  seconds before its end (to hear it end). Drag along the song lane, or
+- Click in the tracks to move the playhead. ← → move it to the previous or
+  next song start or point 5 seconds before a song's end (to hear it end).
+  Tab / ⇧Tab move it to the next / previous song's start. Click a song's
+  title to move it to the song's start (playing or not). Drag along the song lane, or
   scroll, to see more. = (or +) and - zoom; ⌘0 zooms to fit (again: ten
   minutes around the playhead). Pinch and scroll work too. Zoomed to fit,
   the whole recording stays fitted as the window resizes.
 - Follow (the → button, off to begin with) keeps the playhead in view while
   playing.
 
-### Selecting
+### The active song, and the selected track
 
-Two things can be selected, a **song** and a **track**.
+Songs aren't selected: the song the playhead is in is the **active** song.
+Its band in the tracks is a little brighter and the other titles are dimmed.
+Clicking a title, Tab / ⇧Tab, ← →, or a row in the song list moves the
+playhead into a song and so makes it active; while playing, each song
+becomes active as the playhead reaches it. Double-click a title to zoom to
+the song, and again to zoom back out (also View > Zoom to Song, ⌘2).
 
-- **Song**: click its title bar (this also moves the playhead to its start,
-  unless it's playing: then the music carries on), Tab / ⇧Tab for the next /
-  previous song (which moves the playhead to its start, playing or not), or a
-  row in the song list. With no song selected, Tab picks the song the
-  playhead is in, else the next one after it (⇧Tab: before it).
-  A selected song stands out: everything else is washed out, and the other
-  titles are dimmed. Deselect with Esc, a click in a gap of the song lane,
-  or a click in the tracks outside the song. Double-click a title to zoom to
-  the song, and again to zoom back out (also View > Zoom to Song, ⌘2).
-- **Track**: click its header; click it again, or click below the tracks (or
-  in the master), to deselect it.
-- View > Deselect All deselects the song, the track and the timeline
-  selection. A selected track's waveform
-  is drawn yellow (orange in light mode), inside the selected song if
-  there is one. Mute, solo, the level slider and the pan knob don't change the selection.
+A **track** is selected by clicking its header; click it again, or click
+below the tracks (or in the master), to deselect it. View > Deselect All
+deselects the track and clears the timeline selection. A selected track's
+waveform is drawn yellow (orange in light mode). Mute, solo, the level
+slider and the pan knob don't change the selection.
 
-With a song selected, the track headers' mute, level and pan, the trims and the
-effects are that song's; with none selected, they're the whole session's.
+**Override global settings** (the checkbox above the track headers): when
+it's on and a song is active, it reads "for [the song]", and the track
+headers' mute, level and pan, the trims and the effects are that song's;
+everything outside the song is washed out and the selected track's
+waveform is yellow only inside it. Off, or with no song active (the
+playhead between songs), it reads "Session", and they're the whole
+session's.
 
 ### A song's info
 
@@ -119,9 +121,9 @@ title (or Song > Rename Song, ⌘R).
 
 A selected track's settings open below it: knobs for the EQ (120 Hz, 1 kHz,
 6 kHz), compression and noise gate, and the ambience and reverb sends
-(level and pan are in the track's header). At its left: which track, and
-whether these are its settings for the whole session or, with a song
-selected, for that song only (tinted in the song's colour). A song follows
+(level and pan are in the track's header). The area under the track's
+header is shaded with it, as one. With Override on, they're the active
+song's settings (tinted in the song's colour). A song follows
 the session's setting until you change it there; a tick on a knob's arc
 marks the session's setting, the label turns highlighted (and the arc
 orange) when the song has its own, and ↺ goes back to the session's.
@@ -135,7 +137,7 @@ setting). Knobs and sliders change as you drag, and a whole drag is one undo ste
 
 - **Level** (−36 to +12 dB) and **pan**, in the track's header.
 - **EQ**: high shelf at 6 kHz, bell at 1 kHz, low shelf at 120 Hz, ±12 dB.
-  Or switch on **Advanced** (beside the EQ's title) for an eight-band EQ (below).
+  Or switch on **8-band** (under the EQ's title) for an eight-band EQ (below).
 - **Compression**: none to heavy, with make-up gain. While playing, a light
   by its name is lit while it's turning the track down.
 - **Noise gate**: silences the track when it's quiet (hum, bleed); turned
@@ -145,7 +147,7 @@ setting). Knobs and sliders change as you drag, and a whole drag is one undo ste
   master (small room to cathedral).
 - **Master level**, and a peak limiter so the mix never clips.
 
-**Advanced EQ.** Eight bands on a graph: a low cut, a low shelf, four bells,
+**8-band EQ.** Eight bands on a graph: a low cut, a low shelf, four bells,
 a high shelf and a high cut (the cuts start off). Drag a band's point across
 for its frequency and up or down for its gain (±18 dB). Click one to work
 on it below the graph: its Enable switch (click on, click off, lit in the
@@ -154,10 +156,11 @@ a knob for its width (bells, in octaves). Dragging an off band's point turns
 it on. Click elsewhere on the graph to deselect it. Flat puts all eight back. While playing, the track's spectrum is
 drawn behind the curve: grey before the EQ, teal after it, with a line at
 the recent peaks that falls slowly, so bursts like cymbal crashes show.
-The advanced EQ is the track's, the same in every song (a song's low, mid
-and high settings don't apply while it's on), and saved in band mixes. It's
-edited in a pop-up, which opens when you switch Advanced on (beside "EQ" at
-the left of the track editor), and from **Edit** when it's already on. Its
+The 8-band EQ is the track's, the same in every song (a song's low, mid
+and high settings don't apply while it's on), and saved in band mixes. While
+it's on, the track editor shows a small picture of it (its curve and its
+bands' points) in place of the knobs. It's edited in a pop-up, which opens
+when you switch 8-band on, or when you click the picture. Its
 ✕, Esc, or a click outside it closes it.
 
 Mute and solo are in the track headers. Solo is for listening and isn't
@@ -186,8 +189,9 @@ Track > Unlink Stereo Pair (or the header's menu) separates them again.
   is used; Add is disabled if there's none.
 - **Split** at the playhead (⌘T), **Merge with Next** (⌘J), **Delete** (the
   Delete key).
-- **Names**: rename in the song header (⌘R), or with a double-click on the
-  selected song's title when it's wide enough to show its whole name.
+- **Names**: rename with a double-click on a song's name in its title (when
+  it's wide enough to show its whole name), or Song > Rename Song (⌘R, the
+  active song).
   Guessed names show in italics with "?"; Confirm (⌘K) accepts one.
 - **Identify Song** (🔍, or Song > Identify Song) compares the song with the
   band's known songs and lists the closest, with how alike they are (green:
@@ -200,25 +204,25 @@ Track > Unlink Stereo Pair (or the header's menu) separates them again.
 - **Album export** and **fingerprint** switches (also ⇧⌘E and ⇧⌘F, and the
   lights in the song list and the song's title bar). Songs keep their numbers whether they're
   exported or not.
-- **Trims**: with a song selected, drag the handles at the song's edges in a
+- **Trims**: with Override on, drag the handles at the song's edges in a
   track's lane to cut a late start or noodling at the end, for that track in
   that song. The cut part is washed out.
 - **Suggest Levels** (Song menu, or the song's Levels box) sets a song's track
   levels to bring it back to the session's usual balance; with no song
-  selected, the menu item does every song. Song > Reset All Track Edits puts
-  every track in the selected song back to the session's settings.
+  active, the menu item does every song. Song > Reset All Track Edits puts
+  every track in the active song back to the session's settings.
 
 ## Playing
 
-- Space plays and pauses; Return plays the selected song from its start;
+- Space plays and pauses; Return plays the active song from its start;
   Home goes to the start.
 - **Timeline selection**: drag across the tracks to select a span (tinted,
   with a bar along the bottom of the tracks). Playing starts at its start
   and stops at its end. A click in the tracks, or Esc, clears it.
-- With a song selected (and no timeline selection), playing stops at the
-  song's end, and you hear its fades as they'll be published.
+- In a song you hear its fades as they'll be published; playing carries on
+  into the next song.
 - **Loop** (the ⟳ button, ⌘L) plays the timeline selection, or else the
-  selected song, over and over. It can be switched on and off at any time.
+  active song, over and over. It can be switched on and off at any time.
 
 Messages (and what went wrong) pop up over the timeline and fade away.
 
@@ -269,20 +273,20 @@ gives rough levels, pans and sends.
 | Key | |
 |---|---|
 | Space | Play / pause |
-| Return | Play the selected song |
+| Return | Play the active song from its start |
 | Home | Go to the start |
 | ⌘L | Loop on / off |
-| Tab, ⇧Tab | Next / previous song, playhead to its start (from the playhead, with none selected) |
-| Esc | Close a pop-up, else clear the timeline selection, else deselect the song |
-| ← → | Playhead 5 s back / on (first to the selected song's start / 5 s before its end) |
+| Tab, ⇧Tab | Playhead to the next / previous song's start |
+| Esc | Close a pop-up, else clear the timeline selection |
+| ← → | Playhead to the previous / next song start or 5 s before a song's end |
 | = or +, - | Zoom in, out (also with ⌘) |
 | ⌘0 | Zoom to fit |
-| ⌘2 | Zoom to the selected song |
+| ⌘2 | Zoom to the active song |
 | ⌘T | Split the song at the playhead |
 | ⌘J | Merge with the next song |
 | ⇧⌘A | Add a song from the timeline selection |
-| Delete | Delete the selected song |
-| ⌘R | Rename the selected song |
+| Delete | Delete the active song |
+| ⌘R | Rename the active song |
 | ⌘K | Confirm a guessed name |
 | ⇧⌘E | Include in album export on / off |
 | ⇧⌘F | Fingerprint on / off |

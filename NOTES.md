@@ -30,8 +30,8 @@ the work has been the user's hand-testing feedback, round by round.
 - Faster publish: one engine per lane for several songs (each new engine
   re-indexes the FLACs).
 - Drawing song fades on the timeline.
-- Advanced EQ per song (it's per track); dragging a band's width on the
-  graph (it's a slider below).
+- 8-band EQ per song (it's per track); dragging a band's width on the
+  graph (it's a knob below).
 - `python/` could go once `jamprobe compare` (Swift vs Python) isn't needed.
 
 ## Where things are
@@ -131,7 +131,9 @@ Info.plist aren't checked in):
 - `JamSessionApp` (scenes, menus), `Welcome` (welcome window, AppDelegate,
   installs `DocumentSettings`), `SessionDocument` (ReferenceFileDocument,
   autosaves in place, Versions off), `SessionController` (per window:
-  player, peaks, selection (song, track, timeline selection), undoable
+  player, peaks, the active song (the one the playhead's in; `overrideSongs`
+  makes it the one being edited, `editingSongIndex`), the selected track and
+  timeline selection, undoable
   edits via `modify` and `begin/endContinuousEdit`, keys, click-away, test
   hooks), `TimelineView` (AppKit: song lane, lanes, ruler, mouse),
   `DocumentWindow` (layout, transport bar, `StatusToast`), `TrackHeaders`
@@ -139,9 +141,10 @@ Info.plist aren't checked in):
   track's settings, overlaid below it; the timeline leaves
   `editorHeight` for it), `SongInfo` (the song's ⓘ pop-up and Identify's
   matches, shown as NSPopovers from the song's title), `Controls`
-  (`LabeledSlider`, `Knob`, `LabeledKnob`, meters with `PeakHold`, light
+  (`Knob`, `LabeledKnob`, meters with `PeakHold`, light
   toggles and switches, instrument icons), `SongList`, `SessionSettings`,
-  `ImportView`, `PublishView`, `EQView` (the advanced EQ's graph).
+  `ImportView`, `PublishView`, `EQView` (the 8-band EQ's graph, and `MiniEQ`, its picture in the
+  track editor).
 
 `Tools/make-icon.swift` draws the app icon (a jam jar with a gingham lid and
 music notes on its label) into `App/AppIcon.icns` (not an asset catalog:
@@ -165,9 +168,10 @@ this Xcode's actool kept only two of its sizes):
   itself into the PNG after `-testSnapshotDelay` seconds (default 4; the
   sidebar comes out blank). Also pass `-ApplePersistenceIgnoreState YES`.
   Never take a full-screen screenshot.
-- Test options: `-testSelect <song number>`, `-testSongView YES` (zoom to
+- Test options: `-testSelect <song number>` (playhead to its start, making it
+  active), `-testOverride YES` (Override global settings on), `-testSongView YES` (zoom to
   it), `-testZoom <pts/s>`, `-testTime <s>`, `-testTrack <track id>`,
-  `-testSolo <track id>`, `-testEQBand <n>` (selects an advanced EQ band), `-testSessionSettings YES`, `-testPublish YES`,
+  `-testSolo <track id>`, `-testEQBand <n>` (selects an 8-band EQ band), `-testSessionSettings YES`, `-testPublish YES`,
   `-testPublishGo YES` with `-publishRoot <folder>`, `-testIdentify YES`,
   `-testKeys YES` (arrows and Tab; writes `.keys.txt`), `-testStopAtEnd YES`, `-testSelection YES`,
   `-testAdd YES`, `-testIdentifyAll YES`, `-testClose YES`, `-testImport <R16> -importDestination

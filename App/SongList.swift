@@ -8,8 +8,10 @@ struct SongList: View {
     @ObservedObject var document: SessionDocument
 
     var body: some View {
-        List(selection: Binding(get: { controller.selectedSongID },
-                                set: { controller.select($0, seek: true) })) {
+        // The active song (the playhead's in it) shows as selected; picking a
+        // song moves the playhead to its start.
+        List(selection: Binding(get: { controller.activeSongID },
+                                set: { if let id = $0 { controller.goToSong(id) } })) {
             ForEach(document.session.songs) { song in
                 SongRow(controller: controller, song: song, number: controller.songNumber(song.id),
                         renaming: controller.listRenamingID == song.id)
@@ -64,9 +66,9 @@ struct SongRow: View {
             Button("Play") { controller.playSong(song.id) }
             Button("Zoom to Song") { controller.zoomToSong(song.id) }
             Button("Rename") { controller.listRenamingID = song.id }
-            Button("Merge with Next") { controller.select(song.id); controller.mergeSelected() }
+            Button("Merge with Next") { controller.goToSong(song.id); controller.mergeSelected() }
             Divider()
-            Button("Delete") { controller.select(song.id); controller.deleteSelected() }
+            Button("Delete") { controller.goToSong(song.id); controller.deleteSelected() }
         }
     }
 }

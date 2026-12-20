@@ -24,12 +24,19 @@ final class SessionController: ObservableObject {
         }
     }
     private var statusClear: DispatchWorkItem?
-    @Published var selectedSongID: String? { didSet { updateFocus() } }
+    /// The active song: the one the playhead's in (kept up to date by
+    /// updateActiveSong as the playhead moves). Songs aren't selected.
+    @Published private(set) var activeSongID: String? {
+        didSet { if oldValue != activeSongID { updateFocus(); timeline?.needsDisplay = true } }
+    }
+    /// "Override global settings": the track headers and the track editor show
+    /// and change the active song's own settings (else the whole session's).
+    @Published var overrideSongs = false
     /// A span of the timeline, dragged out in the lanes: playing starts at its
     /// start and stops (or loops) at its end; Add makes a song of it.
     @Published var timeSelection: Range<Double>? { didSet { updateFocus(); timeline?.needsDisplay = true } }
-    /// Play loops in the timeline selection, or else the selected song.
-    @Published var loop = false { didSet { player?.loop = loop } }
+    /// Play loops in the timeline selection, or else the active song.
+    @Published var loop = false { didSet { updateFocus() } }
     @Published var showPublish = false
     @Published var showSessionSettings = false
     /// The selected track's advanced EQ pop-up. Closing it makes the window
@@ -40,9 +47,8 @@ final class SessionController: ObservableObject {
     /// The timeline's vertical scroll, for the track headers to follow.
     @Published private(set) var scrollY: CGFloat = 0
     @Published var follow = false           // keep the playhead in view while playing
-    /// With a song selected, the track headers and effects show and change
-    /// that song's levels, trims and effects; with none, the whole session's.
-    var songSelected: Bool { selectedSongID != nil }
+    /// Whether edits are the active song's own (Override global settings, in a song).
+    var songEditing: Bool { editingSongIndex != nil }
     @Published var selectedTrackID: String?
     /// Soloed tracks (playback only; not saved).
     @Published var soloed: Set<String> = [] { didSet { applyMix(); timeline?.needsDisplay = true } }
@@ -133,7 +139,7 @@ final class SessionController: ObservableObject {
     private func sessionChanged() {
         objectWillChange.send()   // for the menus, which watch the controller
         applyMix()
-        if let id = selectedSongID, session.songIndex(id) == nil { selectedSongID = nil }
+        updateActiveSong()
         timeline?.needsDisplay = true
     }
 
@@ -152,13 +158,13 @@ final class SessionController: ObservableObject {
         updateFocus()
     }
 
-    /// Tells the player the selected song (whose fades it plays) and where to
-    /// stop or loop: the timeline selection, or else the selected song.
+    /// Tells the player the active song (whose fades it plays) and where to
+    /// stop or loop: the timeline selection, or else, looping, the active song.
     private func updateFocus() {
         guard let player else { return }
-        let f = selectedSong.map { Player.Fades(start: $0.start, end: $0.end, fadeIn: $0.fadeIn, fadeOut: $0.fadeOut) }
+        let f = activeSong.map { Player.Fades(start: $0.start, end: $0.end, fadeIn: $0.fadeIn, fadeOut: $0.fadeOut) }
         if player.fades != f { player.fades = f }
-        let r = timeSelection ?? selectedSong.map { $0.start..<max($0.start, $0.end) }
+        let r = timeSelection ?? (loop ? activeSong.map { $0.start..<max($0.start, $0.end) } : nil)
         if player.region != r { player.region = r }
         player.loop = loop
     }
@@ -233,7 +239,15 @@ final class SessionController: ObservableObject {
 
     func seek(to t: Double) {
         player?.seek(to: max(0, min(duration, t)))
+        updateActiveSong()
         timeline?.needsDisplay = true
+    }
+
+    /// The song the playhead's in becomes the active one.
+    func updateActiveSong() {
+        // A hair on: seeking to a song's start can land a fraction of a sample before it.
+        let id = session.songIndex(at: position + 0.001).map { session.songs[$0].id }
+        if id != activeSongID { activeSongID = id }
     }
 
     func goToStart() { seek(to: 0) }
@@ -247,49 +261,45 @@ final class SessionController: ObservableObject {
 
     // MARK: - Songs
 
-    var selectedIndex: Int? { selectedSongID.flatMap { session.songIndex($0) } }
+    var activeIndex: Int? { activeSongID.flatMap { session.songIndex($0) } }
 
-    /// Selects a song (nil: none, for the whole session); from the list,
-    /// also moves the playhead to it and scrolls it into view.
-    func select(_ id: String?, seek: Bool = false) {
-        selectedSongID = id.flatMap { session.songIndex($0) == nil ? nil : $0 }
-        timeline?.needsDisplay = true
-        guard seek, let i = selectedIndex else { return }
+    /// Moves the playhead to a song's start (making it the active song), and
+    /// scrolls it into view.
+    func goToSong(_ id: String) {
+        guard let i = session.songIndex(id) else { return }
         let s = session.songs[i]
-        if !isPlaying { self.seek(to: s.start) }   // playing, the music carries on where it is
+        timeSelection = nil
+        seek(to: s.start)
         timeline?.reveal(s.start, s.end)
     }
 
-    /// Tab and ⇧Tab: the next or previous song; with none selected, the one
-    /// the playhead's in, else the next (or previous) one from the playhead.
+    /// Tab and ⇧Tab: the playhead to the next song's start, or the previous
+    /// one's (before the active song, or with none, before the playhead).
     func selectNeighbour(_ step: Int) {
-        guard !session.songs.isEmpty else { return }
+        let t = position
         let i: Int?
-        if let sel = selectedIndex {
-            i = sel + step
-        } else if let inside = session.songIndex(at: position) {
-            i = inside
-        } else if step > 0 {
-            i = session.songs.firstIndex { $0.start >= position }
+        if step > 0 {
+            i = session.songs.firstIndex { $0.start > t + 0.01 }
+        } else if let a = activeIndex {
+            i = a > 0 ? a - 1 : nil
         } else {
-            i = session.songs.lastIndex { $0.end <= position }
+            i = session.songs.lastIndex { $0.start < t }
         }
-        guard let i, session.songs.indices.contains(i) else { return }
-        select(session.songs[i].id, seek: true)
-        if isPlaying { seek(to: session.songs[i].start) }   // to its start, playing or not
+        guard let i else { return }
+        goToSong(session.songs[i].id)
     }
 
-    /// ← and →: the playhead 5 s back or on; with a song selected, ← goes to
-    /// its start first and → to 5 s before its end (to hear it end).
+    /// ← and →: the playhead to the previous or next song start, or 5 s
+    /// before a song's end (to hear it end).
     func nudgePlayhead(_ step: Int) {
         let t = position
-        if step < 0, let s = selectedSong, t > s.start + 0.5 {
-            seek(to: s.start)
-        } else if step > 0, let s = selectedSong, t < s.end - 5.5 {
-            seek(to: max(s.start, s.end - 5))
-        } else {
-            seek(to: t + 5 * Double(step))
-        }
+        let marks = session.songs.flatMap { [$0.start, max($0.start, $0.end - 5)] }.sorted()
+        // Playing, a press just after a mark goes on to the one before it.
+        let slack = isPlaying ? 0.4 : 0.01
+        let to = step > 0 ? marks.first { $0 > t + 0.01 } : marks.last { $0 < t - slack }
+        guard let to else { return }
+        timeSelection = nil
+        seek(to: to)
         timeline?.reveal(position, position)
     }
 
@@ -338,15 +348,13 @@ final class SessionController: ObservableObject {
     }
 
     func mergeSelected() {
-        guard let id = selectedSongID else { return }
+        guard let id = activeSongID else { return }
         modify("Merge Songs") { $0.mergeWithNext(id) }
     }
 
     func deleteSelected() {
-        guard let id = selectedSongID else { return }
-        let next = selectedIndex.flatMap { $0 + 1 < session.songs.count ? session.songs[$0 + 1].id : nil }
+        guard let id = activeSongID else { return }
         modify("Delete Song") { $0.deleteSong(id) }
-        selectedSongID = next
     }
 
     /// Where Add would put a song: the longest part of the timeline selection
@@ -360,7 +368,7 @@ final class SessionController: ObservableObject {
         guard let sel = timeSelection else { status = "Drag across the tracks to select where the song is."; return }
         var id: String?
         modify("Add Song") { id = $0.addSong(start: sel.lowerBound, end: sel.upperBound, duration: duration) }
-        if let id { timeSelection = nil; select(id) } else { status = "The selection is already in a song." }
+        if let id { goToSong(id) } else { status = "The selection is already in a song." }
     }
 
     /// Plays the first or last 5 seconds of a song, to hear its fade: selects
@@ -404,19 +412,16 @@ final class SessionController: ObservableObject {
         modify(on ? "Fingerprint Song" : "Don't Fingerprint Song") { $0.songs[i].fingerprint = on }
     }
 
-    // MARK: - The selected song
+    // MARK: - The active song
 
-    var selectedSong: Session.Song? { selectedIndex.map { session.songs[$0] } }
+    var activeSong: Session.Song? { activeIndex.map { session.songs[$0] } }
 
-    /// Selects the song (or keeps the selected one) and zooms to fill the view with it.
+    /// Zooms to fill the view with a song (moving the playhead into it), or the active one.
     func zoomToSong(_ id: String? = nil) {
-        if let id { select(id, seek: true) }
-        guard let s = selectedSong else { status = "Select a song first."; return }
+        if let id { goToSong(id) }
+        guard let s = activeSong else { status = "Move the playhead into a song first."; return }
         timeline?.focus(s.start, s.end)
     }
-
-    /// No song selected: the headers and effects are the whole session's again.
-    func deselect() { select(nil) }
 
     /// Remembers whether the song list is shown, in the session (saved, not undoable).
     func setShowSongList(_ on: Bool) {
@@ -425,11 +430,10 @@ final class SessionController: ObservableObject {
         if let window, let doc = NSDocumentController.shared.document(for: window) { doc.updateChangeCount(.changeDone) }
     }
 
-    /// Nothing selected: no song, track or timeline selection.
+    /// Nothing selected: no track or timeline selection.
     func deselectAll() {
         timeSelection = nil
         selectTrack(nil)
-        select(nil)
     }
 
     func selectTrack(_ id: String?) {
@@ -449,12 +453,11 @@ final class SessionController: ObservableObject {
         if soloed.contains(id) { soloed.subtract(ids) } else { soloed.formUnion(ids) }
     }
 
-    /// Double-clicking a song's title: selects it and zooms to it, or if it's
+    /// Double-clicking a song's title: zooms to it, or if it's
     /// already filling the view, zooms out to show a minute on either side.
     func toggleZoom(_ id: String) {
         guard let i = session.songIndex(id) else { return }
         let s = session.songs[i]
-        select(id)
         if let tl = timeline, tl.isFocused(on: s.start, s.end) {
             tl.focus(max(0, s.start - 60), min(duration, s.end + 60))
         } else {
@@ -526,7 +529,7 @@ final class SessionController: ObservableObject {
     // MARK: - Mix (the session's in session view; the song's in song view)
 
     /// The song whose mix is being edited (song view), if any.
-    var editingSongIndex: Int? { songSelected ? selectedIndex : nil }
+    var editingSongIndex: Int? { overrideSongs ? activeIndex : nil }
 
     /// A track's mix as shown: the session's, or in song view, the song's.
     func mix(track ti: Int) -> TrackMix {
@@ -848,7 +851,7 @@ final class SessionController: ObservableObject {
                 @MainActor func state() -> String {
                     guard let tl = timeline else { return "-" }
                     return String(format: "playhead %.1f, x %.0f, song %@", position, tl.visibleRect.minX,
-                                  selectedSongID.flatMap { songNumber($0) }.map(String.init) ?? "none")
+                                  activeSongID.flatMap { songNumber($0) }.map(String.init) ?? "none")
                 }
                 var log = ["start: " + state()]
                 for (name, code, flags) in [("→", 124, []), ("→", 124, []), ("Tab", 48, []), ("→", 124, []), ("←", 123, []),
@@ -859,11 +862,11 @@ final class SessionController: ObservableObject {
                 try? log.joined(separator: "\n").write(to: URL(filePath: path + ".keys.txt"), atomically: true, encoding: .utf8)
             }
         }
-        // -testStopAtEnd YES: play the selected song's last 1.5 s, and note where it stopped.
+        // -testStopAtEnd YES: play the active song's last 1.5 s, and note where the playhead got to (it plays on).
         if UserDefaults.standard.bool(forKey: "testStopAtEnd") {
             Task {
                 try? await Task.sleep(for: .seconds(1.5))
-                guard let s = selectedSong else { return }
+                guard let s = activeSong else { return }
                 seek(to: s.end - 1.5)
                 togglePlay()
                 try? await Task.sleep(for: .seconds(3))
@@ -871,12 +874,12 @@ final class SessionController: ObservableObject {
                 try? line.write(to: URL(filePath: path + ".stop.txt"), atomically: true, encoding: .utf8)
             }
         }
-        // -testSelection YES: the selected song's fade-out test (its last 5 s,
+        // -testSelection YES: the active song's fade-out test (its last 5 s,
         // selected, then played), then the same looped; note where each was.
         if UserDefaults.standard.bool(forKey: "testSelection") {
             Task {
                 try? await Task.sleep(for: .seconds(1.5))
-                guard let s = selectedSong else { return }
+                guard let s = activeSong else { return }
                 testFade(s.id, out: true)
                 try? await Task.sleep(for: .seconds(0.5))
                 var log = [String(format: "song %.2f–%.2f, selection %.2f–%.2f", s.start, s.end,
@@ -897,7 +900,7 @@ final class SessionController: ObservableObject {
         if UserDefaults.standard.bool(forKey: "testAdd") {
             Task {
                 try? await Task.sleep(for: .seconds(1.5))
-                guard let s = selectedSong else { return }
+                guard let s = activeSong else { return }
                 var log: [String] = []
                 timeSelection = (s.start + 10)..<(s.end - 10)
                 log.append("inside: addable \(addableSpan.map { "\($0)" } ?? "none")")
@@ -906,7 +909,7 @@ final class SessionController: ObservableObject {
                 log.append(String(format: "over the end (%.2f, next song at %.2f): addable %@", s.end, gapEnd,
                                   addableSpan.map { "\($0)" } ?? "none"))
                 addSongFromSelection()
-                if let n = selectedSong { log.append(String(format: "added %@ %.2f–%.2f", n.name, n.start, n.end)) }
+                if let n = activeSong { log.append(String(format: "added %@ %.2f–%.2f", n.name, n.start, n.end)) }
                 timeSelection = (s.start + 10)..<(s.end - 10)
                 addSongFromSelection()   // refused: pops up a message
                 log.append("status: \(status)")
@@ -934,7 +937,7 @@ final class SessionController: ObservableObject {
         if UserDefaults.standard.bool(forKey: "testIdentify") {
             Task {
                 try? await Task.sleep(for: .seconds(2))
-                if let id = selectedSongID { identifySong(id) }
+                if let id = activeSongID { identifySong(id) }
                 while identifying != nil { try? await Task.sleep(for: .milliseconds(100)) }
                 let r = identified.map { "\($0.result.level): " + $0.result.matches.map(\.name).joined(separator: ", ") }
                 try? "\(r ?? "nothing") / \(status)\n".write(to: URL(filePath: path + ".identify.txt"), atomically: true, encoding: .utf8)
@@ -1038,11 +1041,10 @@ final class SessionController: ObservableObject {
         case 123, 124: nudgePlayhead(code == 123 ? -1 : 1)     // ← →
         case 24, 69: timeline?.zoom(by: 1.5)                    // = or + (and the keypad's +)
         case 27, 78: timeline?.zoom(by: 1 / 1.5)                // - (and the keypad's)
-        case 36: if let id = selectedSongID { playSong(id) }    // return
+        case 36: if let id = activeSongID { playSong(id) }      // return
         case 53 where advancedEQOpen: advancedEQOpen = false     // escape: a pop-up,
         case 53 where timeline?.closePopover() == true: break
-        case 53 where timeSelection != nil: timeSelection = nil   // the timeline selection,
-        case 53 where songSelected: deselect()                 // then the song
+        case 53 where timeSelection != nil: timeSelection = nil   // else the timeline selection
         default: return false
         }
         return true

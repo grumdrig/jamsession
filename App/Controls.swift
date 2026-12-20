@@ -64,7 +64,7 @@ struct IncludeIcon: View {
     var body: some View {
         ZStack {
             Circle().strokeBorder(lineWidth: 1.3)
-            Circle().frame(width: 5.5, height: 5.5)
+            Circle().strokeBorder(lineWidth: 1.3).frame(width: 5.8, height: 5.8)
         }
         .frame(width: 13, height: 13)
     }

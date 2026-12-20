@@ -86,6 +86,7 @@ final class TimelineNSView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
         if frame.size != CGSize(width: width, height: height) {
             setFrameSize(CGSize(width: width, height: height))
         }
+        needsDisplay = true   // the pinned song lane and ruler move with the visible area's edges
     }
 
     /// Whether the whole recording is in view (zoomed to fit): it stays so as the view resizes.
@@ -111,15 +112,16 @@ final class TimelineNSView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
     }
 
     /// For testing: launch with `-testZoom <points per second> -testTime <seconds>
-    /// -testSelect <song number> -testSongView YES` to start zoomed, scrolled, with a
-    /// song selected, and in song view.
+    /// -testSelect <song number> -testSongView YES -testOverride YES` to start zoomed,
+    /// scrolled, with a song active, in song view, and overriding its settings.
     private func applyTestingDefaults() {
         let d = UserDefaults.standard
         let zoom = d.double(forKey: "testZoom"), t = d.double(forKey: "testTime"), song = d.integer(forKey: "testSelect")
         if zoom > 0 { self.zoom(to: zoom, anchor: 0); scroll(CGPoint(x: x(t), y: 0)) }
-        if let c = controller, song > 0, song <= c.session.songs.count { c.select(c.session.songs[song - 1].id) }
+        if let c = controller, song > 0, song <= c.session.songs.count { c.goToSong(c.session.songs[song - 1].id) }
         if let c = controller, d.bool(forKey: "testSongView") { c.zoomToSong() }
         if let c = controller, let t = d.string(forKey: "testTrack") { c.selectTrack(t) }   // a track id
+        if let c = controller, d.bool(forKey: "testOverride") { c.overrideSongs = true }
         if let c = controller, let t = d.string(forKey: "testSolo") { c.soloed = [t] }   // a track id
     }
 
@@ -190,6 +192,7 @@ final class TimelineNSView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
         guard let c = controller else { return }
         let nx = x(c.position)
         guard abs(nx - playheadX) >= 0.5 else { return }
+        c.updateActiveSong()   // playing on into the next song makes it active
         setNeedsDisplay(NSRect(x: playheadX - 6, y: 0, width: 12, height: bounds.height))
         setNeedsDisplay(NSRect(x: nx - 6, y: 0, width: 12, height: bounds.height))
         playheadX = nx
@@ -224,7 +227,7 @@ final class TimelineNSView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
         // Song bands behind the tracks.
         for (i, s) in session.songs.enumerated() where s.end >= t0 && s.start <= t1 {
             let r = NSRect(x: x(s.start), y: tracksTop, width: x(s.end) - x(s.start), height: rulerTop - tracksTop)
-            songColor(i, s).withAlphaComponent(s.id == c.selectedSongID ? 0.16 : 0.07).setFill()
+            songColor(i, s).withAlphaComponent(s.id == c.activeSongID ? 0.16 : 0.07).setFill()
             r.fill()
         }
 
@@ -271,10 +274,10 @@ final class TimelineNSView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
                 px += 1
             }
             // Grey where the track is muted (or silenced by another's solo);
-            // bright for the selected track, only inside the selected song if there is one.
+            // bright for the selected track, only inside the song being overridden if there is one.
             let muted = mutedSpans(session, c, track)
             let bright: Range<CGFloat>? = !c.isSelected(track: track.id) ? nil
-                : c.selectedSong.map { x($0.start)..<x($0.end) } ?? (-CGFloat.infinity..<CGFloat.infinity)
+                : c.editingSongIndex.map { x(session.songs[$0].start)..<x(session.songs[$0].end) } ?? (-CGFloat.infinity..<CGFloat.infinity)
             var groups: [Int: [CGRect]] = [:]   // 0 normal, 1 bright, 2 muted, 3 muted and bright
             for r in rects {
                 let k = (muted.contains { $0.contains(r.minX) } ? 2 : 0) + (bright?.contains(r.minX) == true ? 1 : 0)
@@ -295,9 +298,9 @@ final class TimelineNSView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
             NSRect(x: x(s.end) - 1, y: tracksTop, width: 1, height: rulerTop - tracksTop).fill()
         }
 
-        // A selected song stands out: everything else is washed out, and its
-        // edges are drawn strong.
-        if let i = c.selectedIndex {
+        // The song whose settings are being changed (Override) stands out:
+        // everything else is washed out, and its edges are drawn strong.
+        if let i = c.editingSongIndex {
             let s = session.songs[i], h = rulerTop - tracksTop
             NSColor.windowBackgroundColor.withAlphaComponent(0.6).setFill()
             NSRect(x: dirty.minX, y: tracksTop, width: max(0, x(s.start) - dirty.minX), height: h).fill()
@@ -317,7 +320,7 @@ final class TimelineNSView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
             NSRect(x: a - 0.5, y: tracksTop, width: 1, height: rulerTop - tracksTop).fill()
             NSRect(x: b - 0.5, y: tracksTop, width: 1, height: rulerTop - tracksTop).fill()
         }
-        drawSongs(session, c.selectedSongID, dirty)
+        drawSongs(session, c.activeSongID, dirty)
 
         // The playhead.
         playheadX = x(c.position)
@@ -333,7 +336,7 @@ final class TimelineNSView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
     }
 
     /// Over a track's lane: where it's trimmed out of songs (washed out), its
-    /// level offset in each song, and in song view, the selected song's trim handles.
+    /// level offset in each song, and in song view, the overridden song's trim handles.
     private func drawSongTrack(_ session: Session, _ c: SessionController, _ ti: Int, _ track: Session.Track,
                                _ top: CGFloat, _ dirty: NSRect) {
         let t0 = time(dirty.minX), t1 = time(dirty.maxX)
@@ -352,7 +355,7 @@ final class TimelineNSView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
                 NSAttributedString(string: String(format: "%+.1f dB", g), attributes: attrs)
                     .draw(at: NSPoint(x: x(r.lowerBound) + 5, y: top + Self.trackHeight - 16))
             }
-            if c.songSelected && s.id == c.selectedSongID {
+            if c.editingSongIndex == i {
                 NSColor.controlAccentColor.setFill()
                 for t in [r.lowerBound, r.upperBound] {
                     let hx = x(t) + (t == r.lowerBound ? 0 : -3)
@@ -460,7 +463,7 @@ final class TimelineNSView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
         for (i, s) in session.songs.enumerated() where s.end >= t0 && s.start <= t1 {
             let r = songRect(s)
             let path = NSBezierPath(roundedRect: r, xRadius: 4, yRadius: 4)
-            // With a song selected, the others fade back.
+            // With a song active, the others fade back.
             songColor(i, s).withAlphaComponent(s.id == selected ? 1 : 0.62).setFill()
             path.fill()
             if s.id == selected {
@@ -487,9 +490,9 @@ final class TimelineNSView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
     static let maxFade = 3.0
 
     /// Where things go in a song's title, as far as there's room: line one,
-    /// the name, Identify, and at the right the length and the album-export
-    /// and fingerprint lights; line two, the fade-in knob at the left and
-    /// the fade-out knob at the right, each with its time.
+    /// the name, Identify, info, the album-export light in the middle and the
+    /// length at the right; line two, the fade-in slider at the left, the
+    /// fingerprint light in the middle and the fade-out slider at the right.
     private struct TitleLayout {
         var name: NSPoint
         var identify: NSRect?
@@ -500,14 +503,16 @@ final class TimelineNSView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
         var fadeIn: NSRect?
         var fadeOut: NSRect?
         var fadeTexts = false
+        var lightLabels = false
     }
 
     private static let smallFont = NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .medium)
 
     /// Line one: the name, Identify, the song's info (its pop-up), and the
     /// length at the right. Line two: "In [slider] 1.0s" at the left, "Out
-    /// [slider] 1.0s" at the right, and the album-export and fingerprint
-    /// lights in the middle. Each only where there's room.
+    /// [slider] 1.0s" at the right. In the middle, the album-export light
+    /// (line one) above the fingerprint light (line two), labelled if
+    /// there's room. Each only where there's room.
     private func titleLayout(_ s: Session.Song) -> TitleLayout {
         let r = songRect(s), top = r.minY + 2
         var l = TitleLayout(name: NSPoint(x: r.minX + 6, y: top))
@@ -520,7 +525,7 @@ final class TimelineNSView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
         if x + 6 + lengthWidth <= r.maxX - 8 {
             l.length = NSRect(x: r.maxX - 8 - lengthWidth, y: top + 3, width: lengthWidth, height: 14)
         }
-        let w = Self.fadeSliderWidth, y2 = top + Self.lineHeight + 2, light: CGFloat = 30
+        let w = Self.fadeSliderWidth, y2 = top + Self.lineHeight + 2
         let textSide = Self.fadeLabelWidth + Self.fadeValueWidth + 8   // "Out" and "3.0s" beside a slider
         var side: CGFloat = 0
         if r.width >= 2 * (w + textSide + 7) + 8 {
@@ -533,13 +538,22 @@ final class TimelineNSView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
             l.fadeIn = NSRect(x: r.minX + 7, y: y2, width: w, height: Self.lineHeight)
             l.fadeOut = NSRect(x: r.maxX - 7 - w, y: y2, width: w, height: Self.lineHeight)
         }
-        if r.width >= 2 * side + 2 * light + 16 {
-            l.share = NSRect(x: r.midX - light, y: y2, width: light, height: Self.lineHeight)
-            l.fingerprint = l.share!.offsetBy(dx: light, dy: 0)
+        // Album export above fingerprint, in the middle: labelled if there's room.
+        let line1Left = x + 4, line1Right = (l.length?.minX ?? r.maxX - 4) - 6
+        let line2Left = r.minX + 7 + side + 4, line2Right = r.maxX - 7 - side - 4
+        for labels in [true, false] {
+            let lw: CGFloat = labels ? 31 + Self.lightLabelWidth : 30
+            let lx = r.midX - lw / 2
+            guard lx >= max(line1Left, line2Left), lx + lw <= min(line1Right, line2Right) else { continue }
+            l.share = NSRect(x: lx, y: top, width: lw, height: Self.lineHeight)
+            l.fingerprint = NSRect(x: lx, y: y2, width: lw, height: Self.lineHeight)
+            l.lightLabels = labels
+            break
         }
         return l
     }
 
+    static let lightLabelWidth = NSAttributedString(string: "Fingerprint", attributes: [.font: smallFont]).size().width
     static let fadeLabelWidth = NSAttributedString(string: "Out", attributes: [.font: smallFont]).size().width
     static let fadeValueWidth = NSAttributedString(string: "3.0s", attributes: [.font: smallFont]).size().width
 
@@ -572,16 +586,21 @@ final class TimelineNSView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
             path.stroke()
             let iconRect = NSRect(x: rect.minX + 13, y: rect.minY, width: 16, height: rect.height)
             let iconInk = on ? ink : ink.withAlphaComponent(0.35)
-            if rect == l.share {   // a ring with a dot in it
+            if rect == l.share {   // a ring in a ring
                 let c = NSPoint(x: iconRect.midX, y: iconRect.midY)
-                let ring = NSBezierPath(ovalIn: NSRect(x: c.x - 5.85, y: c.y - 5.85, width: 11.7, height: 11.7))
-                ring.lineWidth = 1.3
                 iconInk.setStroke()
-                ring.stroke()
-                iconInk.setFill()
-                NSBezierPath(ovalIn: NSRect(x: c.x - 2.75, y: c.y - 2.75, width: 5.5, height: 5.5)).fill()
+                for d: CGFloat in [11.7, 5.2] {
+                    let ring = NSBezierPath(ovalIn: NSRect(x: c.x - d / 2, y: c.y - d / 2, width: d, height: d))
+                    ring.lineWidth = 1.3
+                    ring.stroke()
+                }
             } else {
                 drawSymbol("touchid", in: iconRect, size: 14, color: iconInk)
+            }
+            if l.lightLabels {
+                NSAttributedString(string: rect == l.share ? "Include" : "Fingerprint",
+                                   attributes: [.font: Self.smallFont, .foregroundColor: iconInk])
+                    .draw(at: NSPoint(x: rect.minX + 31, y: rect.midY - 7))
             }
         }
         for (rect, out) in [(l.fadeIn, false), (l.fadeOut, true)] {
@@ -717,9 +736,9 @@ final class TimelineNSView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
         return best.map { ($0.0, $0.1) }
     }
 
-    /// In song view, the selected song's trim handle under the point: (track id, isStart).
+    /// With Override, the active song's trim handle under the point: (track id, isStart).
     private func trimHandle(at p: NSPoint) -> (String, Bool)? {
-        guard let c = controller, c.songSelected, let i = c.selectedIndex, p.y >= lanesTop, p.y < rulerTop else { return nil }
+        guard let c = controller, let i = c.editingSongIndex, p.y >= lanesTop, p.y < rulerTop else { return nil }
         guard let ti = trackIndex(at: p.y) else { return nil }
         let id = c.session.tracks[ti].id
         let r = c.session.trim(song: i, track: id)
@@ -772,14 +791,12 @@ final class TimelineNSView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
                     }
                 }
             } else if let (id, isStart) = edge(at: p) {
-                c.select(id)
                 c.beginContinuousEdit()
                 drag = .edge(id: id, isStart: isStart)
             } else if let i = c.session.songIndex(at: t) {
                 let song = c.session.songs[i]
-                if event.clickCount == 2 && c.selectedSongID == song.id
-                            && nameRect(song).contains(p) && nameFits(song) {
-                    beginRename(song.id)             // double-click the selected song's name to rename
+                if event.clickCount == 2 && nameRect(song).contains(p) && nameFits(song) {
+                    beginRename(song.id)             // double-click a song's name to rename it
                     drag = .none
                 } else if event.clickCount == 2 {
                     c.toggleZoom(song.id)            // double-click the title: zoom to the song and back
@@ -792,9 +809,10 @@ final class TimelineNSView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
                 drag = .pan(startX: event.locationInWindow.x, startScroll: visibleRect.minX,
                             song: nil, moved: false)
             }
-        } else if c.songSelected {
-            // The song and track stay selected: clicking a lane only moves the playhead (or trims).
-            if let (tid, isStart) = trimHandle(at: p), let song = c.selectedSongID {
+        } else if let si = c.editingSongIndex {
+            // Clicking a lane only moves the playhead (or trims).
+            if let (tid, isStart) = trimHandle(at: p) {
+                let song = c.session.songs[si].id
                 c.beginContinuousEdit()
                 drag = .trim(song: song, track: tid, isStart: isStart)
             } else {
@@ -859,8 +877,6 @@ final class TimelineNSView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
             if !moved {   // a click: the playhead goes there, and the selection goes away
                 c.timeSelection = nil
                 c.seek(to: anchor)
-                // Outside the selected song, the song's deselected too.
-                if let s = c.selectedSong, anchor < s.start || anchor > s.end { c.deselect() }
             } else if let s = c.timeSelection, s.upperBound - s.lowerBound < 0.05 {
                 c.timeSelection = nil
             }
@@ -871,14 +887,8 @@ final class TimelineNSView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
             c.endContinuousEdit(isStart ? "Trim \(name) Start" : "Trim \(name) End")
         case .pan(_, _, let song, let moved):
             guard !moved else { break }
-            if let song, let i = c.session.songIndex(song) {
-                // Clicking a title selects the song and moves the playhead to its start.
-                c.select(song)
-                c.timeSelection = nil
-                if !c.isPlaying { c.seek(to: c.session.songs[i].start) }
-            } else {
-                c.select(nil)
-            }
+            // Clicking a title moves the playhead to the song's start (making it active).
+            if let song { c.goToSong(song) }
         }
         drag = .none
         needsDisplay = true

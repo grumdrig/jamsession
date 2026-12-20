@@ -61,7 +61,7 @@ struct SessionCommands: Commands {
                 .disabled(controller == nil)
         }
         CommandMenu("Song") {
-            let c = controller, songs = c?.session.songs ?? [], si = c?.selectedIndex
+            let c = controller, songs = c?.session.songs ?? [], si = c?.activeIndex
             Button("Split at Playhead") { c?.splitAtPlayhead() }
                 .keyboardShortcut("t")
                 .disabled(songs.isEmpty)
@@ -72,35 +72,35 @@ struct SessionCommands: Commands {
                 .keyboardShortcut("a", modifiers: [.command, .shift])
                 .disabled(controller?.addableSpan == nil)
             Button("Delete Song") { controller?.deleteSelected() }
-                .disabled(controller?.selectedSongID == nil)
+                .disabled(controller?.activeSongID == nil)
             Divider()
             Button("Rename Song") {
-                guard let c = controller, let id = c.selectedSongID else { return }
+                guard let c = controller, let id = c.activeSongID else { return }
                 c.renameInTimeline(id)
             }
             .keyboardShortcut("r")
-            .disabled(controller?.selectedSongID == nil || controller?.selectedTrackID != nil)
-            Button("Confirm Name") { controller?.selectedSongID.map { controller?.confirmName($0) } }
+            .disabled(controller?.activeSongID == nil || controller?.selectedTrackID != nil)
+            Button("Confirm Name") { controller?.activeSongID.map { controller?.confirmName($0) } }
                 .keyboardShortcut("k")
                 .disabled(!(si.map { songs[$0].nameGuessed } ?? false))
-            Button("Identify Song") { controller?.selectedSongID.map { controller?.identifySong($0) } }
-                .disabled(controller?.selectedSongID == nil || controller?.identifying != nil)
+            Button("Identify Song") { controller?.activeSongID.map { controller?.identifySong($0) } }
+                .disabled(controller?.activeSongID == nil || controller?.identifying != nil)
             Button("Identify All Songs") { controller?.identifyAllSongs() }
                 .disabled(c == nil || c?.identifying != nil || c?.session.band == nil || songs.isEmpty)
-            Button(controller?.selectedSongID == nil ? "Suggest Levels for Every Song" : "Suggest Levels for This Song") {
-                controller?.suggestLevels(song: controller?.selectedSongID)
+            Button(controller?.activeSongID == nil ? "Suggest Levels for Every Song" : "Suggest Levels for This Song") {
+                controller?.suggestLevels(song: controller?.activeSongID)
             }
                 .disabled(c == nil || c?.suggesting == true || songs.isEmpty)
-            Button("Reset All Track Edits") { controller?.selectedSongID.map { controller?.resetTrackEdits($0) } }
-                .disabled(controller?.selectedSong?.tracks.isEmpty ?? true)
+            Button("Reset All Track Edits") { controller?.activeSongID.map { controller?.resetTrackEdits($0) } }
+                .disabled(controller?.activeSong?.tracks.isEmpty ?? true)
             Divider()
             Button("Toggle Album Export") {
-                if let c = controller, let i = c.selectedIndex { c.setShare(c.session.songs[i].id, !c.session.songs[i].share) }
+                if let c = controller, let i = c.activeIndex { c.setShare(c.session.songs[i].id, !c.session.songs[i].share) }
             }
             .keyboardShortcut("e", modifiers: [.command, .shift])
             .disabled(si == nil)
             Button("Toggle Fingerprinting") {
-                if let c = controller, let i = c.selectedIndex {
+                if let c = controller, let i = c.activeIndex {
                     c.setFingerprint(c.session.songs[i].id, !c.session.songs[i].fingerprint)
                 }
             }
@@ -126,8 +126,8 @@ struct SessionCommands: Commands {
             Button(controller?.loop == true ? "Loop Off" : "Loop On") { controller?.loop.toggle() }
                 .keyboardShortcut("l")
                 .disabled(controller == nil)
-            Button("Play Selected Song (Return)") { controller?.selectedSongID.map { controller?.playSong($0) } }
-                .disabled(controller?.selectedSongID == nil)
+            Button("Play Song from Start (Return)") { controller?.activeSongID.map { controller?.playSong($0) } }
+                .disabled(controller?.activeSongID == nil)
             Button("Go to Start") { controller?.goToStart() }
                 .keyboardShortcut(.home, modifiers: [])
                 .disabled(controller == nil)
@@ -135,12 +135,10 @@ struct SessionCommands: Commands {
         CommandGroup(after: .toolbar) {
             Button("Deselect All") { controller?.deselectAll() }
                 .disabled(controller == nil)
-                .help("Deselect the song, the track and the timeline selection")
-            Button("Deselect Song (Esc)") { controller?.deselect() }
-                .disabled(controller?.selectedSongID == nil)
+                .help("Deselect the track and the timeline selection")
             Button("Zoom to Song") { controller?.zoomToSong() }
                 .keyboardShortcut("2")
-                .disabled(controller?.selectedSongID == nil)
+                .disabled(controller?.activeSongID == nil)
             Divider()
             Button("Zoom In") { controller?.timeline?.zoom(by: 1.5) }
                 .keyboardShortcut("=")

@@ -43,22 +43,37 @@ struct TrackHeaders: View {
     }
 }
 
-/// Beside the song lane: what the lane is, and which song is selected.
+/// Beside the song lane: Override global settings, and what the track
+/// headers and editor are showing and changing: the active song's own
+/// settings ("for [song]"), or the whole session's.
 struct SongLaneHeader: View {
     @ObservedObject var controller: SessionController
 
     var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "music.note.list").frame(width: 20).foregroundStyle(.secondary)
-            Text("Songs").font(.callout).foregroundStyle(.secondary)
-            Spacer()
+        VStack(alignment: .leading, spacing: 3) {
+            Toggle("Override global settings", isOn: $controller.overrideSongs)
+                .toggleStyle(.checkbox)
+                .font(.callout)
+                .help("Change the settings of the song the playhead's in (its levels, mutes, pans, effects and "
+                      + "trims), rather than the whole session's")
+            HStack(spacing: 4) {
+                if let si = controller.editingSongIndex {
+                    let song = controller.session.songs[si]
+                    Text("for").foregroundStyle(.secondary)
+                    Text(song.name).italic(song.nameGuessed).lineLimit(1)
+                        .padding(.horizontal, 7).padding(.vertical, 1)
+                        .foregroundStyle(.black.opacity(0.85))
+                        .background(Capsule().fill(Color(nsColor: TimelineNSView.songColor(si, song))))
+                } else {
+                    Text("Session").foregroundStyle(.secondary)
+                }
+            }
+            .font(.callout)
+            .padding(.leading, 20)
         }
         .padding(.horizontal, 8)
-        .frame(maxHeight: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .overlay(alignment: .bottom) { Divider() }
-        .contentShape(Rectangle())
-        .onTapGesture { controller.deselect() }
-        .help("The songs: click one's title bar to select it; drag the lane to scroll")
     }
 }
 
@@ -170,7 +185,7 @@ struct TrackHeader: View {
             HStack(spacing: 4) {
                 Toggle("M", isOn: Binding(get: { mix.mute }, set: { controller.setMute(track: index, $0) }))
                     .toggleStyle(.button).controlSize(.mini)
-                    .help(controller.songSelected ? "Mute in this song" : "Mute")
+                    .help(controller.songEditing ? "Mute in this song" : "Mute")
                 Toggle("S", isOn: Binding(get: { controller.soloed.contains(track.id) },
                                           set: { _ in controller.toggleSolo(track.id) }))
                     .toggleStyle(.button).controlSize(.mini)
@@ -183,7 +198,7 @@ struct TrackHeader: View {
                 }
                 .controlSize(.mini)
                 .tint(controller.overrides(track: index, \.gainDB) ? .orange : nil)
-                .help((controller.songSelected ? "Level in this song: " : "Level: ")
+                .help((controller.songEditing ? "Level in this song: " : "Level: ")
                       + String(format: "%+.1f dB", mix.gainDB)
                       + (controller.overrides(track: index, \.gainDB) ? " (differs from the session's; orange)" : ""))
                 .overlay(alignment: .topTrailing) {
@@ -214,10 +229,10 @@ struct TrackHeader: View {
                          size: Self.knobSize, actionName: "Change \(track.name) Pan", format: Knob.panText,
                          reset: { controller.resetValue(track: index, \.pan) })
                         .frame(height: 20)   // the arc can reach over the rows above and below
-                        .help((controller.songSelected ? "Pan in this song: " : "Pan: ") + Knob.panText(mix.pan)
+                        .help((controller.songEditing ? "Pan in this song: " : "Pan: ") + Knob.panText(mix.pan)
                               + (overridden ? " (differs from the session's; orange)" : "")
                               + ". Drag up or down to turn; double-click to centre"
-                              + (controller.songSelected ? " (to the session's)" : ""))
+                              + (controller.songEditing ? " (to the session's)" : ""))
                 }
             }
             MeterBar(controller: controller, track: index)
@@ -227,7 +242,9 @@ struct TrackHeader: View {
         .padding(.vertical, 4)
         .frame(maxHeight: .infinity)
         .modifier(SelectedHeaderStyle(selected: selected))
-        .overlay(alignment: .bottom) { Divider() }
+        .overlay(alignment: .bottom) {   // none above the track editor: one with it
+            if controller.editorAfterIndex != index { Divider() }
+        }
         .overlay(alignment: dropEdge) {
             if dropTarget { Rectangle().fill(Color.accentColor).frame(height: 3) }
         }
