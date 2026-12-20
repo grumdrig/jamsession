@@ -201,13 +201,6 @@ struct EditingArea: View {
             Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 6) {
                 GridRow {
                     Text("")
-                    HStack(spacing: 14) {
-                        fadeSlider(si, out: false)
-                        fadeSlider(si, out: true)
-                    }
-                }
-                GridRow {
-                    Text("")
                     Toggle("Include in album export", isOn: Binding(
                         get: { song.share }, set: { controller.setShare(song.id, $0) }))
                 }
@@ -245,26 +238,6 @@ struct EditingArea: View {
                     controller.identified = nil
                 }
             }
-        }
-    }
-
-    /// How long the song fades in or out over (published, and played while
-    /// it's selected), with a button that plays its first or last 5 seconds
-    /// (by selecting them, then playing the selection).
-    func fadeSlider(_ si: Int, out: Bool) -> some View {
-        let song = document.session.songs[si], id = song.id
-        return HStack(alignment: .bottom, spacing: 4) {
-            LabeledSlider(controller: controller, label: out ? "Fade Out" : "Fade In", unit: "s", range: 0...5,
-                          value: Binding(get: { Float(out ? song.fadeOut : song.fadeIn) },
-                                         set: { v in controller.update { s in
-                                             guard let i = s.songIndex(id) else { return }
-                                             if out { s.songs[i].fadeOut = Double(v) } else { s.songs[i].fadeIn = Double(v) }
-                                         } }),
-                          actionName: out ? "Change Fade Out" : "Change Fade In")
-                .frame(width: 130)
-            Button { controller.testFade(id, out: out) } label: { Image(systemName: "play.circle") }
-                .buttonStyle(.borderless)
-                .help(out ? "Play the song's last 5 seconds" : "Play the song's first 5 seconds")
         }
     }
 

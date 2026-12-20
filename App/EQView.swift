@@ -170,11 +170,9 @@ struct AdvancedEQView: View {
         HStack(spacing: 16) {
             if let k = selected, bands.indices.contains(k) {
                 let b = bands[k]
-                HStack(spacing: 6) {
-                    Circle().fill(Self.colors[k]).frame(width: 8, height: 8)   // the band's colour
-                    LightSwitch(label: "On", isOn: b.on, help: "Whether this band is part of the EQ") {
-                        change(k, b.on ? "Turn EQ Band Off" : "Turn EQ Band On") { $0.on.toggle() }
-                    }
+                // Lit in the band's colour.
+                LightSwitch(label: "On", isOn: b.on, color: Self.colors[k], help: "Whether this band is part of the EQ") {
+                    change(k, b.on ? "Turn EQ Band Off" : "Turn EQ Band On") { $0.on.toggle() }
                 }
                 HStack(spacing: 16) {
                     Picker("", selection: Binding(get: { b.kind }, set: { v in change(k, "Change EQ Band Type") { $0.kind = v } })) {

@@ -77,6 +77,7 @@ struct LightToggle: View {
     let symbol: String
     let isOn: Bool
     var color: Color = .green
+    var size: CGFloat = 12
     let help: String
     let toggle: () -> Void
 
@@ -85,7 +86,7 @@ struct LightToggle: View {
             HStack(spacing: 3) {
                 Circle().fill(isOn ? color : Color.secondary.opacity(0.25)).frame(width: 6, height: 6)
                     .shadow(color: isOn ? color.opacity(0.8) : .clear, radius: 2)
-                Image(systemName: symbol).font(.system(size: 12))
+                Image(systemName: symbol).font(.system(size: size)).frame(width: 14, height: 14)
                     .foregroundStyle(isOn ? .primary : .tertiary)
             }
             .padding(.horizontal, 3).padding(.vertical, 2)

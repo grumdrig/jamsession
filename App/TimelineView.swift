@@ -9,7 +9,7 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
     weak var controller: SessionController?
 
     static let rulerHeight: CGFloat = 22
-    static let songHeight: CGFloat = 40
+    static let songHeight: CGFloat = 64   // two lines: the title, then the fades
     static let trackHeight: CGFloat = 64
     static let edgeSlop: CGFloat = 5
 
@@ -28,6 +28,8 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
         /// selects (or deselects) on mouse up. `song` is the title clicked, if any.
         case pan(startX: CGFloat, startScroll: CGFloat, song: String?, moved: Bool)
         case trim(song: String, track: String, isStart: Bool)
+        /// Turning a song's fade knob, by dragging up and down.
+        case fade(id: String, out: Bool, lastY: CGFloat)
     }
     private var drag = Drag.none
 
@@ -368,7 +370,6 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
     private func songTitle(_ s: Session.Song) -> NSAttributedString {
         var name = s.name
         if s.nameGuessed { name += " ?" }
-        if !s.fingerprint { name += "  ⊘" }
         let font = NSFont.systemFont(ofSize: 12, weight: .semibold)
         return NSAttributedString(string: name, attributes: [
             .font: s.nameGuessed ? NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask) : font])
@@ -381,7 +382,7 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
     /// Where a song's name is drawn in its title.
     private func nameRect(_ s: Session.Song) -> NSRect {
         let r = songRect(s), size = songTitle(s).size()
-        return NSRect(x: r.minX + 2, y: r.minY, width: min(r.width - 4, size.width + 8), height: r.height)
+        return NSRect(x: r.minX + 2, y: r.minY, width: min(r.width - 4, size.width + 8), height: Self.lineHeight + 4)
     }
 
     /// Whether the song is wide enough in the view that its name leaves room
@@ -403,7 +404,7 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
         let s = c.session.songs[i], r = songRect(s)
         let f = NSTextField(string: s.name)
         f.font = .systemFont(ofSize: 12, weight: .semibold)
-        f.frame = NSRect(x: r.minX + 2, y: r.midY - 11, width: max(180, min(r.width - 4, 420)), height: 22)
+        f.frame = NSRect(x: r.minX + 2, y: r.minY + 1, width: max(180, min(r.width - 4, 420)), height: 22)
         f.delegate = self
         addSubview(f)
         window?.makeFirstResponder(f)
@@ -452,9 +453,161 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
                                range: NSRange(location: 0, length: title.length))
             NSGraphicsContext.saveGraphicsState()
             path.addClip()
-            title.draw(at: NSPoint(x: r.minX + 6, y: r.minY + 6))
+            let l = titleLayout(s)
+            title.draw(at: l.name)
+            drawTitleControls(s, l)
             NSGraphicsContext.restoreGraphicsState()
         }
+    }
+
+    // MARK: the controls in a song's title
+
+    static let lineHeight: CGFloat = 18
+    static let knobSize: CGFloat = 26
+    static let maxFade = 3.0
+
+    /// Where things go in a song's title, as far as there's room: line one,
+    /// the name, Identify, and at the right the length and the album-export
+    /// and fingerprint lights; line two, the fade-in knob at the left and
+    /// the fade-out knob at the right, each with its time.
+    private struct TitleLayout {
+        var name: NSPoint
+        var identify: NSRect?
+        var length: NSRect?
+        var share: NSRect?
+        var fingerprint: NSRect?
+        var fadeIn: NSRect?
+        var fadeOut: NSRect?
+        var fadeTexts = false
+    }
+
+    private static let smallFont = NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .medium)
+
+    private func titleLayout(_ s: Session.Song) -> TitleLayout {
+        let r = songRect(s), top = r.minY + 3
+        var l = TitleLayout(name: NSPoint(x: r.minX + 6, y: top))
+        var x = r.minX + 6 + songTitle(s).size().width + 4
+        if x + 18 <= r.maxX - 4 {
+            l.identify = NSRect(x: x, y: top, width: 18, height: Self.lineHeight)
+            x += 22
+        }
+        let lengthWidth = NSAttributedString(string: clock(s.length), attributes: [.font: Self.smallFont]).size().width
+        let light: CGFloat = 30, right = r.maxX - 7
+        if x + lengthWidth + 6 + 2 * light <= right {
+            l.fingerprint = NSRect(x: right - light, y: top, width: light, height: Self.lineHeight)
+            l.share = NSRect(x: right - 2 * light, y: top, width: light, height: Self.lineHeight)
+            l.length = NSRect(x: right - 2 * light - 2 - lengthWidth, y: top + 3, width: lengthWidth, height: 14)
+        }
+        let k = Self.knobSize, ky = top + Self.lineHeight + 3
+        if r.width >= 2 * k + 20 {
+            l.fadeIn = NSRect(x: r.minX + 7, y: ky, width: k, height: k)
+            l.fadeOut = NSRect(x: r.maxX - 7 - k, y: ky, width: k, height: k)
+            l.fadeTexts = r.width >= 2 * (k + 56) + 8
+        }
+        return l
+    }
+
+    private func drawTitleControls(_ s: Session.Song, _ l: TitleLayout) {
+        let ink = NSColor.black.withAlphaComponent(s.share ? 0.8 : 0.55)
+        if let rect = l.identify {
+            let busy = controller?.identifying != nil
+            drawSymbol("waveform.badge.magnifyingglass", in: rect, size: 12,
+                       color: busy ? ink.withAlphaComponent(0.3) : ink)
+        }
+        if let rect = l.length {
+            NSAttributedString(string: clock(s.length), attributes: [.font: Self.smallFont, .foregroundColor: ink])
+                .draw(at: rect.origin)
+        }
+        for (rect, on, color, symbol, size) in [(l.share, s.share, NSColor.systemGreen, "smallcircle.filled.circle", CGFloat(12)),
+                                                (l.fingerprint, s.fingerprint, NSColor.systemOrange, "touchid", CGFloat(14))] {
+            guard let rect else { continue }
+            let dot = NSRect(x: rect.minX + 4, y: rect.midY - 3.5, width: 7, height: 7)
+            let path = NSBezierPath(ovalIn: dot)
+            (on ? color : NSColor.black.withAlphaComponent(0.15)).setFill()
+            path.fill()
+            NSColor.black.withAlphaComponent(0.45).setStroke()
+            path.lineWidth = 0.5
+            path.stroke()
+            drawSymbol(symbol, in: NSRect(x: rect.minX + 13, y: rect.minY, width: 16, height: rect.height), size: size,
+                       color: on ? ink : ink.withAlphaComponent(0.35))
+        }
+        for (rect, out) in [(l.fadeIn, false), (l.fadeOut, true)] {
+            guard let rect else { continue }
+            let v = out ? s.fadeOut : s.fadeIn
+            drawKnob(in: rect, fraction: min(1, max(0, v / Self.maxFade)))
+            guard l.fadeTexts else { continue }
+            let text = NSAttributedString(string: String(format: out ? "%.1f s out" : "in %.1f s", v),
+                                          attributes: [.font: Self.smallFont, .foregroundColor: ink])
+            let w = text.size().width
+            text.draw(at: NSPoint(x: out ? rect.minX - 4 - w : rect.maxX + 4, y: rect.midY - 7))
+        }
+    }
+
+    private func drawSymbol(_ name: String, in rect: NSRect, size: CGFloat, color: NSColor) {
+        let config = NSImage.SymbolConfiguration(pointSize: size, weight: .regular)
+            .applying(.init(paletteColors: [color]))
+        guard let img = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+            .withSymbolConfiguration(config) else { return }
+        let sz = img.size
+        img.draw(in: NSRect(x: rect.midX - sz.width / 2, y: rect.midY - sz.height / 2, width: sz.width, height: sz.height),
+                 from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+    }
+
+    /// A knob like the app's others: a coloured arc around a round body with a
+    /// pointer, from the bottom of the range (fraction 0) clockwise to the value.
+    private func drawKnob(in rect: NSRect, fraction f: Double) {
+        let arcWidth: CGFloat = 4.5, sweep = 135.0
+        let c = NSPoint(x: rect.midX, y: rect.midY), radius = rect.width / 2 - arcWidth / 2
+        func point(_ deg: Double, _ rad: CGFloat) -> NSPoint {   // clockwise from the top (the view is flipped)
+            let a = deg * .pi / 180
+            return NSPoint(x: c.x + rad * CGFloat(sin(a)), y: c.y - rad * CGFloat(cos(a)))
+        }
+        func arc(_ from: Double, _ to: Double) -> NSBezierPath {
+            let p = NSBezierPath()
+            p.move(to: point(from, radius))
+            var d = from
+            while d < to { d = min(to, d + 3); p.line(to: point(d, radius)) }
+            p.lineWidth = arcWidth
+            return p
+        }
+        NSColor.black.withAlphaComponent(0.18).setStroke()
+        arc(-sweep, sweep).stroke()
+        let a = -sweep + 2 * sweep * f
+        if f > 0 {
+            NSColor.controlAccentColor.setStroke()
+            arc(-sweep, a).stroke()
+        }
+        let bodyRadius = rect.width / 2 - arcWidth - 1.5
+        let body = NSBezierPath(ovalIn: NSRect(x: c.x - bodyRadius, y: c.y - bodyRadius,
+                                               width: 2 * bodyRadius, height: 2 * bodyRadius))
+        NSColor.white.withAlphaComponent(0.85).setFill()
+        body.fill()
+        NSColor.black.withAlphaComponent(0.35).setStroke()
+        body.lineWidth = 0.5
+        body.stroke()
+        let pointer = NSBezierPath()
+        pointer.move(to: point(a, 1.5))
+        pointer.line(to: point(a, bodyRadius - 1.5))
+        pointer.lineWidth = 2
+        pointer.lineCapStyle = .round
+        NSColor.black.withAlphaComponent(0.8).setStroke()
+        pointer.stroke()
+    }
+
+    private enum TitleControl { case identify, share, fingerprint, fadeIn, fadeOut }
+
+    /// The control in a song's title at a point, if any.
+    private func titleControl(at p: NSPoint) -> (id: String, control: TitleControl)? {
+        guard let c = controller, p.y >= songTop, p.y < tracksTop else { return nil }
+        let t = time(p.x)
+        for s in c.session.songs where s.start - 1 <= t && t <= s.end + 1 {
+            let l = titleLayout(s)
+            for (rect, control) in [(l.identify, TitleControl.identify), (l.share, .share), (l.fingerprint, .fingerprint),
+                                    (l.fadeIn, .fadeIn), (l.fadeOut, .fadeOut)] {
+                if let rect, rect.contains(p) { return (s.id, control) }
+            }
+        }
+        return nil
     }
 
     /// Where a track is muted, in x: everywhere if another track is soloed;
@@ -515,7 +668,29 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
         // Below the tracks: deselects the track (the playhead still moves).
         if p.y >= tracksTop + CGFloat(c.session.tracks.count) * Self.trackHeight { c.selectTrack(nil) }
         if p.y >= songTop && p.y < tracksTop {
-            if let (id, isStart) = edge(at: p) {
+            if let (id, control) = titleControl(at: p), let i = c.session.songIndex(id) {
+                let song = c.session.songs[i]
+                drag = .none
+                switch control {
+                case .identify:
+                    // The matches pop up from the song's Identify in the editing area.
+                    c.selectTrack(nil)
+                    c.select(id)
+                    c.identifySong(id)
+                case .share: c.setShare(id, !song.share)
+                case .fingerprint: c.setFingerprint(id, !song.fingerprint)
+                case .fadeIn, .fadeOut:
+                    let out = control == .fadeOut
+                    if event.clickCount == 2 {   // back to the default, 1 s
+                        c.modify(out ? "Reset Fade Out" : "Reset Fade In") { s in
+                            if out { s.songs[i].fadeOut = 1 } else { s.songs[i].fadeIn = 1 }
+                        }
+                    } else {
+                        c.beginContinuousEdit()
+                        drag = .fade(id: id, out: out, lastY: event.locationInWindow.y)
+                    }
+                }
+            } else if let (id, isStart) = edge(at: p) {
                 c.select(id)
                 c.beginContinuousEdit()
                 drag = .edge(id: id, isStart: isStart)
@@ -562,6 +737,19 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
             drag = .pan(startX: startX, startScroll: startScroll, song: song, moved: moved)
             return
         }
+        if case .fade(let id, let out, let lastY) = drag {
+            // Up turns it up; Option turns it finely. 150 points from 0 to the most.
+            let dy = Double(event.locationInWindow.y - lastY)
+            let step = dy / 150 * Self.maxFade * (event.modifierFlags.contains(.option) ? 0.2 : 1)
+            c.update { s in
+                guard let i = s.songIndex(id) else { return }
+                let v = min(Self.maxFade, max(0, (out ? s.songs[i].fadeOut : s.songs[i].fadeIn) + step))
+                if out { s.songs[i].fadeOut = v } else { s.songs[i].fadeIn = v }
+            }
+            drag = .fade(id: id, out: out, lastY: event.locationInWindow.y)
+            needsDisplay = true
+            return
+        }
         autoscroll(with: event)
         let p = convert(event.locationInWindow, from: nil)
         let t = max(0, min(duration, time(p.x)))
@@ -571,7 +759,7 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
             if abs(p.x - startX) > 3 { moved = true }
             if moved { c.timeSelection = min(anchor, t)..<max(anchor, t) }
             drag = .select(anchor: anchor, startX: startX, moved: moved)
-        case .pan: return
+        case .pan, .fade: return
         case .trim(let song, let track, let isStart):
             c.update { s in   // a stereo pair's halves are trimmed together
                 let ti = s.tracks.firstIndex { $0.id == track }
@@ -600,6 +788,7 @@ final class TimelineNSView: NSView, NSTextFieldDelegate {
                 c.timeSelection = nil
             }
         case .edge: c.endContinuousEdit("Move Song Edge")
+        case .fade(_, let out, _): c.endContinuousEdit(out ? "Change Fade Out" : "Change Fade In")
         case .trim(_, let track, let isStart):
             let name = c.session.tracks.first { $0.id == track }?.name ?? "Track"
             c.endContinuousEdit(isStart ? "Trim \(name) Start" : "Trim \(name) End")

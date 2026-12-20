@@ -52,9 +52,9 @@ struct SongRow: View {
             }
             Text(clock(song.length)).font(.caption.monospacedDigit()).foregroundStyle(song.share ? .secondary : .tertiary)
                 .fixedSize()
-            LightToggle(symbol: "opticaldisc", isOn: song.share, color: .green,
+            LightToggle(symbol: "smallcircle.filled.circle", isOn: song.share, color: .green,
                         help: "Include in album export") { controller.setShare(song.id, !song.share) }
-            LightToggle(symbol: "touchid", isOn: song.fingerprint, color: .orange,
+            LightToggle(symbol: "touchid", isOn: song.fingerprint, color: .orange, size: 15,
                         help: "Fingerprint for future song identification") {
                 controller.setFingerprint(song.id, !song.fingerprint)
             }

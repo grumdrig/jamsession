@@ -45,7 +45,14 @@ From the top:
 
 - **Transport bar**: play/pause (Space), loop, the time, go to start, Split,
   Add, zoom out, zoom in, zoom to fit, and follow the playhead.
-- **Song lane**: a coloured title bar per song.
+- **Song lane**: a coloured title bar per song, two lines high, showing as
+  much as fits. The first line has the name, then 🔍 (Identify Song: the
+  matches pop up in the editing area). At the right are the length and two
+  lights you can click: album export (circles) and fingerprint. On the
+  second line are the fades: a knob at the left for the fade in and one at
+  the right for the fade out, each with its time. Fades go from 0 to 3 s and
+  are 1 s by default. Turn a fade knob by dragging up or down (Option:
+  finely), or double-click it for 1 s.
 - **Tracks**: a header per track on the left (instrument, name, mute, solo,
   level, pan knob, meter) and its waveform, under the time ruler. Turn the
   pan knob by dragging up (right) or down (left); double-click it to centre
@@ -103,9 +110,7 @@ effects are that song's; with none selected, they're the whole session's.
   and the band's default mix.
 - **A song: the song.** A header, "Song 13 [name] 🔍 3:45": double-click
   the name (or Song > Rename Song, ⌘R) to rename it; 🔍 identifies it (below);
-  Confirm accepts a guessed name. Below: **Fade In** and **Fade Out** (0–5 s,
-  1 s by default), each with ▷ to hear the song's first or last 5 seconds;
-  **Include in album export**; **Fingerprint for future song
+  Confirm accepts a guessed name. Below: **Include in album export**; **Fingerprint for future song
   identification**; Suggest Levels; and where it was last published.
 - **A track: its settings for the whole session.** Knobs for the EQ (120 Hz,
   1 kHz, 6 kHz), compression and noise gate, and the ambience and reverb sends.
@@ -187,7 +192,7 @@ Track > Unlink Stereo Pair (or the header's menu) separates them again.
   named are left alone (one undo step). Import only names songs when the
   band is known (recognised, or picked).
 - **Album export** and **fingerprint** switches (also ⇧⌘E and ⇧⌘F, and the
-  lights in the song list). Songs keep their numbers whether they're
+  lights in the song list and the song's title bar). Songs keep their numbers whether they're
   exported or not.
 - **Trims**: with a song selected, drag the handles at the song's edges in a
   track's lane to cut a late start or noodling at the end, for that track in
