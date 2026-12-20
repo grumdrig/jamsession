@@ -259,6 +259,16 @@ final class SessionController: ObservableObject {
 
     func goToStart() { seek(to: 0) }
 
+    /// Return: plays the timeline selection from its start, or else the active song.
+    func playFromStart() {
+        if let sel = timeSelection {
+            seek(to: sel.lowerBound)
+            if !isPlaying { togglePlay() }
+        } else if let id = activeSongID {
+            playSong(id)
+        }
+    }
+
     func playSong(_ id: String) {
         guard let i = session.songIndex(id) else { return }
         timeSelection = nil
@@ -1065,7 +1075,7 @@ final class SessionController: ObservableObject {
         case 123, 124: nudgePlayhead(code == 123 ? -1 : 1)     // ← →
         case 24, 69: timeline?.zoom(by: 1.5)                    // = or + (and the keypad's +)
         case 27, 78: timeline?.zoom(by: 1 / 1.5)                // - (and the keypad's)
-        case 36: if let id = activeSongID { playSong(id) }      // return
+        case 36: playFromStart()                                // return
         case 53 where advancedEQOpen: advancedEQOpen = false     // escape: a pop-up,
         case 53 where timeline?.closePopover() == true: break
         case 53 where timeSelection != nil: timeSelection = nil   // else the timeline selection

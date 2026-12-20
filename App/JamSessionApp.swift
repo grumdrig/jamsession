@@ -107,9 +107,11 @@ struct SessionCommands: Commands {
             .keyboardShortcut("f", modifiers: [.command, .shift])
             .disabled(si == nil)
             Divider()
-            Button("Previous Song (⇧Tab)") { c?.selectNeighbour(-1) }
+            Button("Previous Song") { c?.selectNeighbour(-1) }
+                .keyboardShortcut(.tab, modifiers: .shift)
                 .disabled(songs.isEmpty)
-            Button("Next Song (Tab)") { c?.selectNeighbour(1) }
+            Button("Next Song") { c?.selectNeighbour(1) }
+                .keyboardShortcut(.tab, modifiers: [])
                 .disabled(songs.isEmpty)
         }
         CommandMenu("Track") {
@@ -121,13 +123,15 @@ struct SessionCommands: Commands {
                 .disabled(!linked)
         }
         CommandMenu("Transport") {
-            Button("Play / Pause (Space)") { controller?.togglePlay() }
+            Button("Play / Pause") { controller?.togglePlay() }
+                .keyboardShortcut(.space, modifiers: [])
                 .disabled(controller == nil)
             Button(controller?.loop == true ? "Loop Off" : "Loop On") { controller?.loop.toggle() }
                 .keyboardShortcut("l")
                 .disabled(controller == nil)
-            Button("Play Song from Start (Return)") { controller?.activeSongID.map { controller?.playSong($0) } }
-                .disabled(controller?.activeSongID == nil)
+            Button("Play from Start") { controller?.playFromStart() }
+                .keyboardShortcut(.return, modifiers: [])
+                .disabled(controller?.activeSongID == nil && controller?.timeSelection == nil)
             Button("Go to Start") { controller?.goToStart() }
                 .keyboardShortcut(.home, modifiers: [])
                 .disabled(controller == nil)

@@ -226,7 +226,8 @@ Track > Unlink Stereo Pair (or the header's menu) separates them again.
 
 ## Playing
 
-- Space plays and pauses; Return plays the active song from its start;
+- Space plays and pauses; Return (Transport > Play from Start) plays the
+  timeline selection from its start, or else the active song from its start;
   Home goes to the start.
 - **Timeline selection**: drag across the tracks to select a span (tinted,
   with a bar along the bottom of the tracks). Playing starts at its start
@@ -285,7 +286,7 @@ gives rough levels, pans and sends.
 | Key | |
 |---|---|
 | Space | Play / pause |
-| Return | Play the active song from its start |
+| Return | Play from the start of the timeline selection, or else of the active song |
 | Home | Go to the start |
 | ⌘L | Loop on / off |
 | Tab, ⇧Tab | Playhead to the next / previous song's start, zoomed to it |
