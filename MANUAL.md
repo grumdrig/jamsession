@@ -131,15 +131,17 @@ setting). Knobs and sliders change as you drag, and a whole drag is one undo ste
 - **Noise gate**: silences the track when it's quiet (hum, bleed); turned
   up, it closes at louder levels, up to −30 dB. Its light is lit while it's
   closed (silencing the track).
-- **Ambience** and **reverb**: sends to two shared rooms, chosen in the
+- **Ambience** and **reverb** (under Sends): sends to two shared rooms, chosen in the
   master (small room to cathedral).
 - **Master level**, and a peak limiter so the mix never clips.
 
 **Advanced EQ.** Eight bands on a graph: a low cut, a low shelf, four bells,
 a high shelf and a high cut (the cuts start off). Drag a band's point across
-for its frequency and up or down for its gain (±18 dB); click one to choose
-its type, turn it on or off, or turn its width (bells, in octaves) on the knob below the graph, where
-its frequency and gain are shown too; click elsewhere on the graph to deselect it. Flat (by the switch)
+for its frequency and up or down for its gain (±18 dB). Click one to work
+on it below the graph: its On switch (click on, click off; an off band's
+other controls are dimmed), its type, its frequency and gain as numbers, and
+a knob for its width (bells, in octaves). Dragging an off band's point turns
+it on. Click elsewhere on the graph to deselect it. Flat (by the switch)
 puts all eight back. While playing, the track's spectrum is
 drawn behind the curve: grey before the EQ, teal after it, with a line at
 the recent peaks that falls slowly, so bursts like cymbal crashes show.
@@ -205,7 +207,7 @@ Track > Unlink Stereo Pair (or the header's menu) separates them again.
 - With a song selected (and no timeline selection), playing stops at the
   song's end, and you hear its fades as they'll be published.
 - **Loop** (the ⟳ button, ⌘L) plays the timeline selection, or else the
-  selected song, over and over.
+  selected song, over and over. It can be switched on and off at any time.
 
 Messages (and what went wrong) pop up over the timeline and fade away.
 

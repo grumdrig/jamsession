@@ -80,19 +80,25 @@ struct TransportBar: View {
 
     var body: some View {
         HStack(spacing: 10) {
+            // Only the clock is redrawn as it plays: buttons redrawn many times
+            // a second can miss clicks.
+            Button { controller.togglePlay() } label: {
+                Image(systemName: controller.isPlaying ? "pause.fill" : "play.fill").frame(width: 18)
+            }
+            .help("Play or pause (Space); from the start of the timeline selection, if any")
+            Button { controller.loop.toggle() } label: {
+                Image(systemName: "repeat")
+                    .foregroundStyle(controller.loop ? Color.accentColor : .primary)
+                    .padding(.horizontal, 3).padding(.vertical, 1)
+                    .background(controller.loop ? Color.accentColor.opacity(0.2) : .clear,
+                                in: RoundedRectangle(cornerRadius: 4))
+            }
+            .help("Loop (\(controller.loop ? "on" : "off")): play the timeline selection (or else the selected song) "
+                  + "over and over")
             TimelineView(.periodic(from: .now, by: 0.1)) { _ in
-                HStack(spacing: 10) {
-                    Button { controller.togglePlay() } label: {
-                        Image(systemName: controller.isPlaying ? "pause.fill" : "play.fill").frame(width: 18)
-                    }
-                    .help("Play or pause (Space); from the start of the timeline selection, if any")
-                    Toggle(isOn: $controller.loop) { Image(systemName: "repeat") }
-                        .toggleStyle(.button)
-                        .help("Loop: play the timeline selection (or else the selected song) over and over")
-                    Text("\(clock(controller.position)) / \(clock(controller.duration))")
-                        .font(.body.monospacedDigit())
-                        .frame(minWidth: 120, alignment: .leading)
-                }
+                Text("\(clock(controller.position)) / \(clock(controller.duration))")
+                    .font(.body.monospacedDigit())
+                    .frame(minWidth: 120, alignment: .leading)
             }
             Button { controller.goToStart() } label: { Image(systemName: "backward.end.fill") }
                 .help("Go to the start")

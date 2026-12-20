@@ -96,6 +96,31 @@ struct LightToggle: View {
     }
 }
 
+/// A click-on, click-off switch: a light (like the song list's) and a label,
+/// in a border.
+struct LightSwitch: View {
+    let label: String
+    let isOn: Bool
+    var color: Color = .green
+    let help: String
+    let toggle: () -> Void
+
+    var body: some View {
+        Button(action: toggle) {
+            HStack(spacing: 4) {
+                Circle().fill(isOn ? color : Color.secondary.opacity(0.25)).frame(width: 7, height: 7)
+                    .shadow(color: isOn ? color.opacity(0.8) : .clear, radius: 2)
+                Text(label).foregroundStyle(isOn ? .primary : .secondary)
+            }
+            .padding(.horizontal, 6).padding(.vertical, 2)
+            .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Color.secondary.opacity(0.5), lineWidth: 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .help(help + (isOn ? " (on)" : " (off)"))
+    }
+}
+
 /// An instrument's icon, as a template image (so menus can show it too): SF
 /// Symbols where there's one, a bass clef for bass, and a drawn drum for drums.
 struct InstrumentIcon: View {

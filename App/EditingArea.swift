@@ -82,7 +82,7 @@ struct EditingArea: View {
                                  activity: { controller.dynamicsActivity(ti).gating },
                                  activityHelp: "Lit while the gate is closed, silencing the track")
                         }
-                        knobGroup("Space") {
+                        knobGroup("Sends") {
                             knob(ti, "Ambience", \.ambience, 0...1, help: "How much goes to the master's ambience room")
                             knob(ti, "Reverb", \.reverb, 0...1, help: "How much goes to the master's reverb room")
                         }

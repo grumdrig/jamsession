@@ -167,37 +167,42 @@ struct AdvancedEQView: View {
     // MARK: The selected band
 
     @ViewBuilder var editor: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 16) {
             if let k = selected, bands.indices.contains(k) {
                 let b = bands[k]
-                Picker("", selection: Binding(get: { b.kind }, set: { v in change(k, "Change EQ Band Type") { $0.kind = v } })) {
-                    ForEach(EQBand.Kind.allCases, id: \.self) { Text($0.title).tag($0) }
+                HStack(spacing: 6) {
+                    Circle().fill(Self.colors[k]).frame(width: 8, height: 8)   // the band's colour
+                    LightSwitch(label: "On", isOn: b.on, help: "Whether this band is part of the EQ") {
+                        change(k, b.on ? "Turn EQ Band Off" : "Turn EQ Band On") { $0.on.toggle() }
+                    }
                 }
-                .labelsHidden().fixedSize()
-                .overlay(alignment: .leading) {   // the band's colour
-                    Circle().fill(Self.colors[k]).frame(width: 7, height: 7).offset(x: -9)
+                HStack(spacing: 16) {
+                    Picker("", selection: Binding(get: { b.kind }, set: { v in change(k, "Change EQ Band Type") { $0.kind = v } })) {
+                        ForEach(EQBand.Kind.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }
+                    .labelsHidden().fixedSize()
+                    // Frequency and gain: drag the band's point on the graph.
+                    Text(frequencyText(b.frequency)).monospacedDigit().fixedSize()
+                        .help("The band's frequency: drag its point across the graph")
+                    if b.kind.hasGain {
+                        Text(String(format: "%+.1f dB", b.gainDB)).monospacedDigit().fixedSize()
+                            .help("The band's gain: drag its point up or down")
+                    }
+                    if b.kind.hasWidth {
+                        bandKnob(k, label: String(format: "%.2f oct", b.width), "Width",
+                                 value: Binding(get: { b.width }, set: { v in edit(k) { $0.width = v } }),
+                                 range: ParametricEQ.widths)
+                    }
                 }
-                .padding(.leading, 9)
-                Toggle("On", isOn: Binding(get: { b.on }, set: { v in change(k, v ? "Turn EQ Band On" : "Turn EQ Band Off") { $0.on = v } }))
-                    .toggleStyle(.checkbox)
-                // Frequency and gain: drag the band's point on the graph.
-                Text(frequencyText(b.frequency)).monospacedDigit().fixedSize()
-                    .help("The band's frequency: drag its point across the graph")
-                if b.kind.hasGain {
-                    Text(String(format: "%+.1f dB", b.gainDB)).monospacedDigit().fixedSize()
-                        .help("The band's gain: drag its point up or down")
-                }
-                if b.kind.hasWidth {
-                    bandKnob(k, label: String(format: "%.2f oct", b.width), "Width",
-                             value: Binding(get: { b.width }, set: { v in edit(k) { $0.width = v } }),
-                             range: ParametricEQ.widths)
-                }
+                .disabled(!b.on)
+                .opacity(b.on ? 1 : 0.4)
             }
             Spacer(minLength: 0)
         }
         .font(.caption)
         .controlSize(.small)
-        .frame(width: Self.size.width, height: 30)
+        .padding(.horizontal, 4)
+        .frame(width: Self.size.width, height: 34)
     }
 
     /// A small knob and its value, for the selected band.
