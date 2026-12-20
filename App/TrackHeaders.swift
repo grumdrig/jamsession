@@ -2,8 +2,8 @@ import JamSessionCore
 import SwiftUI
 
 /// The headers to the left of the timeline: each track (instrument, name,
-/// mute, solo, level and a meter). They scroll up and down with the tracks but not sideways. With a
-/// song selected, mute and level are that song's. Drag a track's header to
+/// mute, solo, level, pan and a meter). They scroll up and down with the tracks but not sideways. With a
+/// song selected, mute, level and pan are that song's. Drag a track's header to
 /// reorder it; click a selected header to deselect it.
 struct TrackHeaders: View {
     @ObservedObject var controller: SessionController
@@ -182,6 +182,18 @@ struct TrackHeader: View {
                             .offset(y: -16)
                             .fixedSize()
                     }
+                }
+                if controller.session.partner(index) == nil {   // a stereo pair is panned hard left and right
+                    let overridden = controller.overrides(track: index, \.pan)
+                    PanKnob(controller: controller,
+                            value: Binding(get: { mix.pan }, set: { controller.setValue(track: index, \.pan, $0) }),
+                            tint: overridden ? .orange : .accentColor,
+                            actionName: "Change \(track.name) Pan",
+                            reset: { controller.resetValue(track: index, \.pan) })
+                        .help((controller.songSelected ? "Pan in this song: " : "Pan: ") + PanKnob.format(mix.pan)
+                              + (overridden ? " (differs from the session's; orange)" : "")
+                              + ". Drag up or down to turn; double-click to centre"
+                              + (controller.songSelected ? " (to the session's)" : ""))
                 }
             }
             MeterBar(controller: controller, track: index)

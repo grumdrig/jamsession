@@ -47,7 +47,9 @@ From the top:
   Add, zoom out, zoom in, zoom to fit, and follow the playhead.
 - **Song lane**: a coloured title bar per song.
 - **Tracks**: a header per track on the left (instrument, name, mute, solo,
-  level, meter) and its waveform, under the time ruler.
+  level, pan knob, meter) and its waveform, under the time ruler. Turn the
+  pan knob by dragging up (right) or down (left); double-click it to centre
+  it (in a song, to the session's pan). A stereo pair has no knob.
 - **Master**, below the track headers: the whole mix's meter and level, and
   the rooms the tracks' ambience and reverb go to.
 - **Editing area**, beside the master: what it shows depends on what's
@@ -86,9 +88,9 @@ states, each with its own editing area.
 - View > Session Editor (⌘1) deselects everything, so the editing area
   shows the session. Its waveform
   is drawn yellow (orange in light mode), inside the selected song if
-  there is one. Mute, solo and the level slider don't change the selection.
+  there is one. Mute, solo, the level slider and the pan knob don't change the selection.
 
-With a song selected, the track headers' mute and level, the trims and the
+With a song selected, the track headers' mute, level and pan, the trims and the
 effects are that song's; with none selected, they're the whole session's.
 
 ### The editing area

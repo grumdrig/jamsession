@@ -302,3 +302,74 @@ final class PeakHold {
         return current
     }
 }
+
+/// A round knob for pan, turned by dragging up (right) or down (left): a
+/// pointer, and an arc from the top (centre) to the value. Double-click
+/// centres it. The drag is one undo step.
+struct PanKnob: View {
+    let controller: SessionController
+    @Binding var value: Float          // -1 (left) ... 1 (right)
+    var tint: Color = .accentColor
+    let actionName: String
+    let reset: () -> Void
+    @State private var start: Float?
+    static let size: CGFloat = 20
+    static let travel: CGFloat = 150   // points of drag from hard left to hard right
+
+    static func format(_ v: Float) -> String {
+        let p = Int((abs(v) * 100).rounded())
+        return p == 0 ? "C" : (v < 0 ? "L" : "R") + " \(p)"
+    }
+
+    var body: some View {
+        let v = max(-1, min(1, value))
+        let sweep = 135.0   // degrees either side of the top
+        ZStack {
+            Circle().fill(Color(nsColor: .controlColor))
+                .overlay(Circle().strokeBorder(Color.secondary.opacity(0.5), lineWidth: 0.5))
+                .shadow(color: .black.opacity(0.2), radius: 0.5, y: 0.5)
+            Arc(from: 0, to: Double(v) * sweep)
+                .stroke(tint, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                .padding(1)
+            Capsule().fill(Color.primary)
+                .frame(width: 2, height: Self.size / 2 - 3)
+                .offset(y: -(Self.size / 4) + 0.5)
+                .rotationEffect(.degrees(Double(v) * sweep))
+        }
+        .frame(width: Self.size, height: Self.size)
+        .contentShape(Circle())
+        .gesture(DragGesture(minimumDistance: 0)
+            .onChanged { d in
+                if start == nil { start = value; controller.beginContinuousEdit() }
+                let n = (start ?? 0) - Float(d.translation.height / Self.travel) * 2
+                value = max(-1, min(1, abs(n) < 0.02 ? 0 : n))   // a little catch at the centre
+            }
+            .onEnded { d in
+                start = nil
+                controller.endContinuousEdit(actionName)
+                if d.translation == .zero, NSApp.currentEvent?.clickCount == 2 { reset() }
+            })
+        .overlay(alignment: .top) {
+            if start != nil {
+                Text(Self.format(value))
+                    .font(.caption2.monospacedDigit().weight(.medium))
+                    .padding(.horizontal, 5).padding(.vertical, 1)
+                    .background(.regularMaterial, in: Capsule())
+                    .offset(y: -16)
+                    .fixedSize()
+            }
+        }
+    }
+
+    /// An arc around the knob's edge, in degrees clockwise from the top.
+    struct Arc: Shape {
+        let from: Double, to: Double
+        func path(in r: CGRect) -> Path {
+            var p = Path()
+            p.addArc(center: CGPoint(x: r.midX, y: r.midY), radius: min(r.width, r.height) / 2,
+                     startAngle: .degrees(min(from, to) - 90), endAngle: .degrees(max(from, to) - 90),
+                     clockwise: false)
+            return p
+        }
+    }
+}
