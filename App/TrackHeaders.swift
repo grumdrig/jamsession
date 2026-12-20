@@ -54,8 +54,8 @@ struct SongLaneHeader: View {
             Toggle("Song override", isOn: $controller.overrideSongs)
                 .toggleStyle(.checkbox)
                 .font(.callout)
-                .help("Change the settings of the song the playhead's in (its levels, mutes, pans, effects and "
-                      + "trims), rather than the whole session's")
+                .help("Change the settings of the song the playhead's in (its levels, mutes, pans and effects) "
+                      + "rather than the whole session's")
             HStack(spacing: 4) {
                 if let si = controller.editingSongIndex {
                     let song = controller.session.songs[si]
