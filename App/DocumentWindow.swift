@@ -34,26 +34,26 @@ struct DocumentWindow: View {
                     TimelineRepresentable(controller: controller)
                         .overlay(alignment: .top) { StatusToast(status: controller.status) }
                 }
+                // The selected track's settings, below it, across the headers and the timeline.
+                .overlay(alignment: .topLeading) {
+                    if let after = controller.editorAfterIndex, let ti = controller.selectedTrackIndex {
+                        TrackEditor(controller: controller, document: document, ti: ti)
+                            .offset(y: TimelineNSView.songHeight + CGFloat(after + 1) * TimelineNSView.trackHeight
+                                       - controller.scrollY)
+                    }
+                }
+                .clipped()
                 .frame(minHeight: 200)
                 Divider()
-                // The master below the track headers, and the editing area beside it.
-                HStack(spacing: 0) {
-                    MasterHeader(controller: controller, document: document)
-                        .frame(width: TrackHeaders.width)
-                        .background(Color(nsColor: .windowBackgroundColor))
-                        .overlay(alignment: .trailing) { Divider() }
-                    EditingArea(controller: controller, document: document)
-                }
-                .frame(height: controller.selectedTrackIndex.map { document.session.tracks[$0].mix.advancedEQ } == true
-                       ? 290 : 250)
+                MasterBar(controller: controller, document: document)
             }
         }
         .frame(minWidth: 900, minHeight: 560)
         .sheet(isPresented: $controller.showPublish) {
             PublishSheet(controller: controller, document: document)
         }
-        .sheet(isPresented: $controller.showAlbumInfo) {
-            AlbumInfoSheet(controller: controller, document: document)
+        .sheet(isPresented: $controller.showSessionSettings) {
+            SessionSettingsSheet(controller: controller, document: document)
         }
         .focusedSceneObject(controller)
         .onAppear {

@@ -135,9 +135,12 @@ Info.plist aren't checked in):
   edits via `modify` and `begin/endContinuousEdit`, keys, click-away, test
   hooks), `TimelineView` (AppKit: song lane, lanes, ruler, mouse),
   `DocumentWindow` (layout, transport bar, `StatusToast`), `TrackHeaders`
-  (headers, `MasterHeader`, `EditableName`), `EditingArea` (the four
-  states), `Controls` (`LabeledSlider`, `CenteredSlider`, meters with
-  `PeakHold`, light toggles, instrument icons), `SongList`, `AlbumInfo`,
+  (headers, `MasterBar`, `EditableName`), `TrackEditor` (the selected
+  track's settings, overlaid below it; the timeline leaves
+  `editorHeight` for it), `SongInfo` (the song's ⓘ pop-up and Identify's
+  matches, shown as NSPopovers from the song's title), `Controls`
+  (`LabeledSlider`, `Knob`, `LabeledKnob`, meters with `PeakHold`, light
+  toggles and switches, instrument icons), `SongList`, `SessionSettings`,
   `ImportView`, `PublishView`, `EQView` (the advanced EQ's graph).
 
 `Tools/make-icon.swift` draws the app icon (a jam jar with a gingham lid and
@@ -164,7 +167,7 @@ this Xcode's actool kept only two of its sizes):
   Never take a full-screen screenshot.
 - Test options: `-testSelect <song number>`, `-testSongView YES` (zoom to
   it), `-testZoom <pts/s>`, `-testTime <s>`, `-testTrack <track id>`,
-  `-testSolo <track id>`, `-testEQBand <n>` (selects an advanced EQ band), `-testAlbumInfo YES`, `-testPublish YES`,
+  `-testSolo <track id>`, `-testEQBand <n>` (selects an advanced EQ band), `-testSessionSettings YES`, `-testPublish YES`,
   `-testPublishGo YES` with `-publishRoot <folder>`, `-testIdentify YES`,
   `-testKeys YES` (arrows and Tab; writes `.keys.txt`), `-testStopAtEnd YES`, `-testSelection YES`,
   `-testAdd YES`, `-testIdentifyAll YES`, `-testClose YES`, `-testImport <R16> -importDestination

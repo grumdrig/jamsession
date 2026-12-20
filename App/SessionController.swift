@@ -31,7 +31,7 @@ final class SessionController: ObservableObject {
     /// Play loops in the timeline selection, or else the selected song.
     @Published var loop = false { didSet { player?.loop = loop } }
     @Published var showPublish = false
-    @Published var showAlbumInfo = false
+    @Published var showSessionSettings = false
     /// The timeline's vertical scroll, for the track headers to follow.
     @Published private(set) var scrollY: CGFloat = 0
     @Published var follow = false           // keep the playhead in view while playing
@@ -45,7 +45,9 @@ final class SessionController: ObservableObject {
     /// The song being identified, while it's being compared.
     @Published private(set) var identifying: String?
     /// The last identification: which song, and what it sounded like.
-    @Published var identified: (song: String, result: IdentifyResult)?
+    @Published var identified: (song: String, result: IdentifyResult)? {
+        didSet { if let identified { timeline?.showIdentified(identified.song) } }   // the matches pop up from the song
+    }
 
     /// Waveforms, per track id, per clip (nil until loaded).
     private(set) var peaks: [String: [Peaks?]] = [:]
@@ -418,8 +420,8 @@ final class SessionController: ObservableObject {
         if let window, let doc = NSDocumentController.shared.document(for: window) { doc.updateChangeCount(.changeDone) }
     }
 
-    /// Nothing selected (song, track, timeline selection): the editing area shows the session.
-    func showSessionEditor() {
+    /// Nothing selected: no song, track or timeline selection.
+    func deselectAll() {
         timeSelection = nil
         selectTrack(nil)
         select(nil)
@@ -502,8 +504,14 @@ final class SessionController: ObservableObject {
               let p = peaks[session.tracks[ti].id], !p.contains(where: { $0 == nil }) else { return true }
         return session.peakLevel(song: si, track: ti, peaks: p) > 0.001
     }
-    /// The song whose name is being edited in the editing area (Song > Rename, ⌘R).
-    @Published var renamingSongID: String?
+    /// Song > Rename Song (⌘R): edits the name in the song's title, zooming
+    /// to the song first if its title isn't in view.
+    func renameInTimeline(_ id: String) {
+        guard let t = timeline, let i = session.songIndex(id) else { return }
+        let s = session.songs[i]
+        if t.x(s.start) < t.visibleRect.minX || t.x(s.start) + 60 > t.visibleRect.maxX { zoomToSong(id) }
+        DispatchQueue.main.async { t.beginRename(id) }
+    }
     /// The song whose name is being edited in the song list (its Rename).
     @Published var listRenamingID: String?
     /// The track whose header is being dragged to a new place.
@@ -585,6 +593,9 @@ final class SessionController: ObservableObject {
 
     /// The selected track's index, if any.
     var selectedTrackIndex: Int? { session.tracks.firstIndex { $0.id == selectedTrackID } }
+    /// The track the selected track's settings open below: it, or the lower
+    /// half of its stereo pair.
+    var editorAfterIndex: Int? { selectedTrackIndex.map { withPartner($0).max() ?? $0 } }
 
     /// The track a track would be linked with: the one below, or for the last, the one above.
     func linkNeighbour(_ ti: Int) -> Int? {
@@ -816,7 +827,7 @@ final class SessionController: ObservableObject {
     private func snapshotForTesting() {
         guard let path = UserDefaults.standard.string(forKey: "testSnapshot") else { return }
         if UserDefaults.standard.bool(forKey: "testPublish") { showPublish = true }   // -testPublish YES
-        if UserDefaults.standard.bool(forKey: "testAlbumInfo") { showAlbumInfo = true }   // -testAlbumInfo YES
+        if UserDefaults.standard.bool(forKey: "testSessionSettings") { showSessionSettings = true }   // -testSessionSettings YES
         // -testKeys YES: → twice, Tab, →, ← twice, Tab, ⇧Tab, and note the playhead and song after each.
         if UserDefaults.standard.bool(forKey: "testKeys") {
             Task {

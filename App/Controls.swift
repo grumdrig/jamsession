@@ -73,20 +73,19 @@ struct LabeledSlider: View {
 }
 
 /// A small toggle button with an icon and a light that's lit when it's on.
-struct LightToggle: View {
-    let symbol: String
+struct LightToggle<Icon: View>: View {
     let isOn: Bool
     var color: Color = .green
-    var size: CGFloat = 12
     let help: String
     let toggle: () -> Void
+    @ViewBuilder let icon: () -> Icon
 
     var body: some View {
         Button(action: toggle) {
             HStack(spacing: 3) {
                 Circle().fill(isOn ? color : Color.secondary.opacity(0.25)).frame(width: 6, height: 6)
                     .shadow(color: isOn ? color.opacity(0.8) : .clear, radius: 2)
-                Image(systemName: symbol).font(.system(size: size)).frame(width: 14, height: 14)
+                icon().frame(width: 14, height: 14)
                     .foregroundStyle(isOn ? .primary : .tertiary)
             }
             .padding(.horizontal, 3).padding(.vertical, 2)
@@ -108,17 +107,29 @@ struct LightSwitch: View {
 
     var body: some View {
         Button(action: toggle) {
-            HStack(spacing: 4) {
-                Circle().fill(isOn ? color : Color.secondary.opacity(0.25)).frame(width: 7, height: 7)
+            HStack(spacing: 6) {
+                Circle().fill(isOn ? color : Color.secondary.opacity(0.25)).frame(width: 8, height: 8)
                     .shadow(color: isOn ? color.opacity(0.8) : .clear, radius: 2)
-                Text(label).foregroundStyle(isOn ? .primary : .secondary)
+                Text(label).foregroundStyle(.primary)
             }
-            .padding(.horizontal, 6).padding(.vertical, 2)
-            .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Color.secondary.opacity(0.5), lineWidth: 1))
+            .padding(.horizontal, 9)
+            .frame(height: 22)   // as tall as a small pop-up menu
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.primary.opacity(0.4), lineWidth: 1))
             .contentShape(Rectangle())
         }
         .buttonStyle(.borderless)
         .help(help + (isOn ? " (on)" : " (off)"))
+    }
+}
+
+/// Album export's icon: a ring with a dot in it.
+struct IncludeIcon: View {
+    var body: some View {
+        ZStack {
+            Circle().strokeBorder(lineWidth: 1.3)
+            Circle().frame(width: 5.5, height: 5.5)
+        }
+        .frame(width: 13, height: 13)
     }
 }
 
@@ -378,7 +389,7 @@ struct Knob: View {
     }
 }
 
-/// A knob with its name above and its value below, for the editing area.
+/// A knob with its name above and its value below, for the track editor.
 /// In song view, when the song has its own value (`overridden`), the name is
 /// highlighted and ↺ goes back to the session's (also a double-click).
 struct LabeledKnob: View {

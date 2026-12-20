@@ -16,7 +16,7 @@ import window then shows:
   listen and tell who's playing;
 - **Session Date**. The album title is filled in with the date and the
   recording's description (from the folder's name), e.g.
-  "2025-10-31 jaxprax room mics", and can be changed later in Album Info;
+  "2025-10-31 jaxprax room mics", and can be changed later in Session Settings;
 - **Band**: the band is recognised from its known songs ("Recognizing…",
   then "Recognized as …"), or pick one, or "No band". Import waits until
   there's a choice;
@@ -47,10 +47,11 @@ From the top:
   Add, zoom out, zoom in, zoom to fit, and follow the playhead.
 - **Song lane**: a coloured title bar per song, two lines high, showing as
   much as fits. The first line has the name, then 🔍 (Identify Song: the
-  matches pop up in the editing area). At the right are the length and two
-  lights you can click: album export (circles) and fingerprint. On the
-  second line are the fades: a knob at the left for the fade in and one at
-  the right for the fade out, each with its time. Fades go from 0 to 3 s and
+  matches pop up from it; click one to name the song) and ⓘ (the song's
+  info: below), and the length at the right. The second line has the fades,
+  a knob at the left for the fade in and one at the right for the fade out,
+  each with its time, and in the middle two lights you can click: album
+  export (a ring with a dot) and fingerprint. Fades go from 0 to 3 s and
   are 1 s by default. Turn a fade knob by dragging up or down (Option:
   finely), or double-click it for 1 s.
 - **Tracks**: a header per track on the left (instrument, name, mute, solo,
@@ -58,10 +59,15 @@ From the top:
   pan knob by dragging up (right) or down (left); double-click it to centre
   it (in a song, to the session's pan). While turning, it shows L or R 1–90
   (90: hard left or right). A stereo pair has a link icon and L or R there instead.
-- **Master**, below the track headers: the whole mix's meter and level, and
-  the rooms the tracks' ambience and reverb go to.
-- **Editing area**, beside the master: what it shows depends on what's
-  selected (see below).
+- **Track editor**: the selected track's settings open below it (below
+  both halves of a stereo pair), across the window (see below).
+- **Master**, along the bottom: the whole mix's meter and level, the rooms
+  the tracks' ambience and reverb go to, and **Session Settings…** (also
+  File > Session Settings…, ⌥⌘I): the album details (date, album title,
+  disc, notes) and loudness, a summary with **Move R16 Recording to
+  Trash…** (once the session's made, it has its own copy of the audio;
+  disabled when the recording's gone or its drive isn't connected), and the
+  band's default mix.
 - The **song list** is a sidebar, hidden at first (the sidebar button, or
   View > Show Sidebar, ⌃⌘S); the session remembers whether it's shown.
   Songs left out of the album are grey.
@@ -79,8 +85,7 @@ From the top:
 
 ### Selecting
 
-Two things can be selected, a **song** and a **track**, which gives four
-states, each with its own editing area.
+Two things can be selected, a **song** and a **track**.
 
 - **Song**: click its title bar (this also moves the playhead to its start,
   unless it's playing: then the music carries on), Tab / ⇧Tab for the next /
@@ -93,33 +98,31 @@ states, each with its own editing area.
   the song, and again to zoom back out (also View > Zoom to Song, ⌘2).
 - **Track**: click its header; click it again, or click below the tracks (or
   in the master), to deselect it.
-- View > Session Editor (⌘1) deselects everything, so the editing area
-  shows the session. Its waveform
+- View > Deselect All deselects the song, the track and the timeline
+  selection. A selected track's waveform
   is drawn yellow (orange in light mode), inside the selected song if
   there is one. Mute, solo, the level slider and the pan knob don't change the selection.
 
 With a song selected, the track headers' mute, level and pan, the trims and the
 effects are that song's; with none selected, they're the whole session's.
 
-### The editing area
+### A song's info
 
-- **Nothing selected: the session.** Album details (date, album title, disc,
-  notes), a summary with **Move R16
-  Recording to Trash…** (once the session's made, it has its own copy of the
-  audio; disabled when the recording's gone or its drive isn't connected),
-  and the band's default mix.
-- **A song: the song.** A header, "Song 13 [name] 🔍 3:45": double-click
-  the name (or Song > Rename Song, ⌘R) to rename it; 🔍 identifies it (below);
-  Confirm accepts a guessed name. Below: **Include in album export**; **Fingerprint for future song
-  identification**; Suggest Levels; and where it was last published.
-- **A track: its settings for the whole session.** Knobs for the EQ (120 Hz,
-  1 kHz, 6 kHz), compression and noise gate, and the ambience and reverb sends.
-  (Level and pan are in the track's header.)
-- **A song and a track: the track in that song.** The same controls, for
-  this song only. A song follows the session's setting until you change it
-  here; a tick on a knob's arc marks the session's setting, the label turns
-  highlighted (and the arc orange) when the song has its own, and ↺ goes
-  back to the session's.
+ⓘ in a song's title pops up its number, name and length (with Confirm for
+a guessed name), **Suggest Levels** for it, and where it was last published
+(with Show in Finder). Rename a song by double-clicking its name in the
+title (or Song > Rename Song, ⌘R).
+
+### The track editor
+
+A selected track's settings open below it: knobs for the EQ (120 Hz, 1 kHz,
+6 kHz), compression and noise gate, and the ambience and reverb sends
+(level and pan are in the track's header). At its left: which track, and
+whether these are its settings for the whole session or, with a song
+selected, for that song only (tinted in the song's colour). A song follows
+the session's setting until you change it there; a tick on a knob's arc
+marks the session's setting, the label turns highlighted (and the arc
+orange) when the song has its own, and ↺ goes back to the session's.
 
 Turn a knob by dragging up or down (Option-drag to turn it finely); its
 coloured arc runs from the bottom, or for EQ gain and pan from the middle, to
@@ -143,16 +146,16 @@ setting). Knobs and sliders change as you drag, and a whole drag is one undo ste
 **Advanced EQ.** Eight bands on a graph: a low cut, a low shelf, four bells,
 a high shelf and a high cut (the cuts start off). Drag a band's point across
 for its frequency and up or down for its gain (±18 dB). Click one to work
-on it below the graph: its On switch (click on, click off; an off band's
-other controls are dimmed), its type, its frequency and gain as numbers, and
+on it below the graph: its Enable switch (click on, click off, lit in the
+band's colour; an off band's other controls are dimmed), its type, its frequency and gain as numbers, and
 a knob for its width (bells, in octaves). Dragging an off band's point turns
-it on. Click elsewhere on the graph to deselect it. Flat (by the switch)
-puts all eight back. While playing, the track's spectrum is
+it on. Click elsewhere on the graph to deselect it. Flat puts all eight back. While playing, the track's spectrum is
 drawn behind the curve: grey before the EQ, teal after it, with a line at
 the recent peaks that falls slowly, so bursts like cymbal crashes show.
 The advanced EQ is the track's, the same in every song (a song's low, mid
-and high settings don't apply while it's on), and saved in band mixes. The
-editing area grows taller to fit it.
+and high settings don't apply while it's on), and saved in band mixes. It's
+edited in a pop-up, which opens when you switch Advanced on, and from **Edit
+Advanced EQ…** in the track editor when it's already on (with Flat there too).
 
 Mute and solo are in the track headers. Solo is for listening and isn't
 saved. Muted waveforms are grey (and soloing greys out the others); a muted
@@ -165,8 +168,8 @@ selected track with the one below it (the last track: the one above), e.g.
 room mics left and right. The other track takes this one's effects and sends; the
 upper one is panned hard left and the lower hard right, and pan isn't shown
 for them. Both headers show a link icon with L or R where the pan knob would be, and selecting either selects both:
-the editing area shows "mic L + mic R"; each half keeps its own level, in
-its header, to balance them. Every other setting, the EQ,
+the track editor (below the lower one) shows "mic L + mic R"; each half
+keeps its own level, in its header, to balance them. Every other setting, the EQ,
 mute, solo and trims are the same for both, in the session and in songs.
 Track > Unlink Stereo Pair (or the header's menu) separates them again.
 
@@ -218,8 +221,8 @@ Messages (and what went wrong) pop up over the timeline and fade away.
 
 ## Publishing
 
-File > Album Info… (⌥⌘I) edits the album details, which are also in the
-session's editing area and the Publish sheet: date, album title, disc (for
+File > Session Settings… (⌥⌘I, or the button in the master) edits the album
+details, which are also in the Publish sheet: date, album title, disc (for
 an album of several sessions; a number, or empty for none) and notes.
 
 The **album title** is also the album folder's name, without any of
@@ -269,7 +272,6 @@ gives rough levels, pans and sends.
 | Tab, ⇧Tab | Next / previous song, playhead to its start (from the playhead, with none selected) |
 | Esc | Clear the timeline selection, then deselect the song |
 | ← → | Playhead 5 s back / on (first to the selected song's start / 5 s before its end) |
-| ⌘1 | Session editor (deselect everything) |
 | = or +, - | Zoom in, out (also with ⌘) |
 | ⌘0 | Zoom to fit |
 | ⌘2 | Zoom to the selected song |
@@ -283,7 +285,7 @@ gives rough levels, pans and sends.
 | ⇧⌘F | Fingerprint on / off |
 | ⌃⌘S | Show / hide the song list |
 | ⌘I | Import a recording |
-| ⌥⌘I | Album info |
+| ⌥⌘I | Session settings |
 | ⇧⌘P | Publish |
 
 ## Files

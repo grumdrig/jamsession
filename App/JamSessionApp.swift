@@ -53,7 +53,7 @@ struct SessionCommands: Commands {
             Button("Save Mix as Band Default…") { controller?.saveBandMix() }
                 .disabled(controller.map { $0.session.band == nil && $0.session.setup == nil } ?? true)
             Divider()
-            Button("Album Info…") { controller?.showAlbumInfo = true }
+            Button("Session Settings…") { controller?.showSessionSettings = true }
                 .keyboardShortcut("i", modifiers: [.command, .option])
                 .disabled(controller == nil)
             Button("Publish…") { controller?.showPublish = true }
@@ -76,7 +76,7 @@ struct SessionCommands: Commands {
             Divider()
             Button("Rename Song") {
                 guard let c = controller, let id = c.selectedSongID else { return }
-                c.renamingSongID = id
+                c.renameInTimeline(id)
             }
             .keyboardShortcut("r")
             .disabled(controller?.selectedSongID == nil || controller?.selectedTrackID != nil)
@@ -133,10 +133,9 @@ struct SessionCommands: Commands {
                 .disabled(controller == nil)
         }
         CommandGroup(after: .toolbar) {
-            Button("Session Editor") { controller?.showSessionEditor() }
-                .keyboardShortcut("1")
+            Button("Deselect All") { controller?.deselectAll() }
                 .disabled(controller == nil)
-                .help("Deselect everything, so the editing area shows the session's album, loudness and band mix")
+                .help("Deselect the song, the track and the timeline selection")
             Button("Deselect Song (Esc)") { controller?.deselect() }
                 .disabled(controller?.selectedSongID == nil)
             Button("Zoom to Song") { controller?.zoomToSong() }

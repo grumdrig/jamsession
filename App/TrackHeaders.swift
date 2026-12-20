@@ -17,6 +17,9 @@ struct TrackHeaders: View {
             ForEach(Array(document.session.tracks.enumerated()), id: \.element.id) { i, track in
                 TrackHeader(controller: controller, track: track, index: i, mix: controller.mix(track: i))
                     .frame(height: TimelineNSView.trackHeight)
+                if controller.editorAfterIndex == i {
+                    Color.clear.frame(height: TimelineNSView.editorHeight)   // under the track editor
+                }
             }
             Color.clear   // below the tracks: clicking deselects the track
                 .frame(maxHeight: .infinity)
@@ -27,7 +30,8 @@ struct TrackHeaders: View {
                 .overlay(alignment: .top) { Divider() }
         }
         .frame(width: Self.width, height: max(controller.timelineHeight,
-                                              TimelineNSView.contentHeight(tracks: document.session.tracks.count)))
+                                              TimelineNSView.contentHeight(tracks: document.session.tracks.count,
+                                                                            editor: controller.editorAfterIndex != nil)))
         .offset(y: -controller.scrollY)
         // minHeight 0: when the tracks are taller than the view, stay the
         // view's height, top-aligned, rather than overflowing it (which
@@ -71,47 +75,52 @@ struct SelectedHeaderStyle: ViewModifier {
     }
 }
 
-/// The master, below the track headers and left of the editing area: the
-/// whole mix's meter and level, and the rooms the tracks' ambience and
-/// reverb go to, always shown. It isn't selectable: clicking it deselects
-/// the track.
-struct MasterHeader: View {
+/// The master, along the bottom: the whole mix's meter and level (under the
+/// track headers), the rooms the tracks' ambience and reverb sends go to,
+/// and Session Settings.
+struct MasterBar: View {
     @ObservedObject var controller: SessionController
     @ObservedObject var document: SessionDocument
 
     var body: some View {
         let master = document.session.master
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                Image(systemName: "slider.vertical.3").frame(width: 20)
-                Text("Master").font(.callout.weight(.semibold))
-                Spacer()
+        HStack(spacing: 16) {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Image(systemName: "slider.vertical.3").frame(width: 20)
+                    Text("Master").font(.callout.weight(.semibold))
+                }
+                MeterBar(controller: controller, track: nil)
+                LabeledSlider(controller: controller, label: "Level", unit: "dB", range: -24...0,
+                              value: Binding(get: { master.gainDB },
+                                             set: { v in controller.update { $0.master.gainDB = v } }),
+                              actionName: "Change Master Level")
+                    .help("The level of the whole mix")
             }
-            MeterBar(controller: controller, track: nil)
-            LabeledSlider(controller: controller, label: "Level", unit: "dB", range: -24...0,
-                          value: Binding(get: { master.gainDB },
-                                         set: { v in controller.update { $0.master.gainDB = v } }),
-                          actionName: "Change Master Level")
-                .help("The level of the whole mix")
+            .padding(.horizontal, 8)
+            .frame(width: TrackHeaders.width)
+            .overlay(alignment: .trailing) { Divider() }
             Picker("Ambience", selection: Binding(get: { master.ambienceRoom },
                                                   set: { v in controller.modify("Change Ambience Room") { $0.master.ambienceRoom = v } })) {
                 ForEach(reverbRooms, id: \.1) { Text($0.0).tag($0.1) }
             }
+            .fixedSize()
             .help("The room the tracks' ambience sends go to")
             Picker("Reverb", selection: Binding(get: { master.reverbRoom },
                                                 set: { v in controller.modify("Change Reverb Room") { $0.master.reverbRoom = v } })) {
                 ForEach(reverbRooms, id: \.1) { Text($0.0).tag($0.1) }
             }
+            .fixedSize()
             .help("The room the tracks' reverb sends go to")
-            Spacer(minLength: 0)
+            Spacer()
+            Button("Session Settings…") { controller.showSessionSettings = true }
+                .help("The album details, loudness, a summary of the session, and the band's default mix (⌥⌘I)")
+                .padding(.trailing, 12)
         }
         .font(.caption)
         .controlSize(.small)
-        .padding(.horizontal, 8)
-        .padding(.top, 8)
-        .frame(maxHeight: .infinity)
-        .contentShape(Rectangle())
-        .onTapGesture { controller.selectTrack(nil) }
+        .padding(.vertical, 6)
+        .background(Color(nsColor: .windowBackgroundColor))
     }
 }
 

@@ -14,7 +14,7 @@ struct AdvancedEQView: View {
     @State private var spectrum: Spectrum?
 
     static let size = CGSize(width: 560, height: 170)
-    static let colors: [Color] = [.gray, .orange, .yellow, .green, .mint, .cyan, .blue, .purple]
+    static let colors: [Color] = [.red, .orange, .yellow, .green, .mint, .cyan, .blue, .purple]
 
     var track: Session.Track { document.session.tracks[ti] }
     var bands: [EQBand] { track.mix.bands }
@@ -171,7 +171,7 @@ struct AdvancedEQView: View {
             if let k = selected, bands.indices.contains(k) {
                 let b = bands[k]
                 // Lit in the band's colour.
-                LightSwitch(label: "On", isOn: b.on, color: Self.colors[k], help: "Whether this band is part of the EQ") {
+                LightSwitch(label: "Enable", isOn: b.on, color: Self.colors[k], help: "Whether this band is part of the EQ") {
                     change(k, b.on ? "Turn EQ Band Off" : "Turn EQ Band On") { $0.on.toggle() }
                 }
                 HStack(spacing: 16) {

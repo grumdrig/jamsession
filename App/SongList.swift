@@ -52,11 +52,11 @@ struct SongRow: View {
             }
             Text(clock(song.length)).font(.caption.monospacedDigit()).foregroundStyle(song.share ? .secondary : .tertiary)
                 .fixedSize()
-            LightToggle(symbol: "smallcircle.filled.circle", isOn: song.share, color: .green,
-                        help: "Include in album export") { controller.setShare(song.id, !song.share) }
-            LightToggle(symbol: "touchid", isOn: song.fingerprint, color: .orange, size: 15,
-                        help: "Fingerprint for future song identification") {
-                controller.setFingerprint(song.id, !song.fingerprint)
+            LightToggle(isOn: song.share, color: .green, help: "Include in album export",
+                        toggle: { controller.setShare(song.id, !song.share) }) { IncludeIcon() }
+            LightToggle(isOn: song.fingerprint, color: .orange, help: "Fingerprint for future song identification",
+                        toggle: { controller.setFingerprint(song.id, !song.fingerprint) }) {
+                Image(systemName: "touchid").font(.system(size: 15))
             }
         }
         .padding(.vertical, 2)
