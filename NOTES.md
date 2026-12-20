@@ -174,10 +174,20 @@ this Xcode's actool kept only two of its sizes):
   `-testSolo <track id>`, `-testEQBand <n>` (selects an 8-band EQ band), `-testSessionSettings YES`, `-testPublish YES`,
   `-testPublishGo YES` with `-publishRoot <folder>`, `-testIdentify YES`,
   `-testKeys YES` (arrows and Tab; writes `.keys.txt`), `-testStopAtEnd YES`, `-testSelection YES`,
-  `-testAdd YES`, `-testIdentifyAll YES`, `-testClose YES`, `-testImport <R16> -importDestination
+  `-testImportCancel <s>` (cancels an import that long after it starts; with
+  `-testImport`, logs to stderr), `-testAdd YES`, `-testIdentifyAll YES`, `-testClose YES`, `-testImport <R16> -importDestination
   <dir> [-testImportGo YES]` (Go skips the Save panel: `<dir>/<band>-<date>`). Most write `<snapshot>.<name>.txt`.
 - Swift 6 strict concurrency: AppKit callbacks use `MainActor.assumeIsolated`;
   SourceKit shows spurious errors, trust the compiler.
+- Importing from a card (`Importer.isOnExternalDrive`): `ImportModel`
+  first copies the folders next to the destination (`.importing-…`, with
+  `Importer.copyFolders`, one file at a time in 8 MB reads), then describes,
+  previews, recognises and encodes from that copy; `session.sources` stays the
+  card's folders (for Move to Trash). Measured on a 4 GB SD card practice
+  (FAT32 over USB, 30–50 MB/s): 7 min reading the card for everything at
+  once, 2½ min this way (2 of them the copy). The import window can't be
+  captured with `screencapture -l` (nor clicked by CGEvents), hence
+  `-testImportCancel`.
 - macOS's FLAC decoder indexes a file on its first seek (reading it all):
   `MixGraph.warm` reads each file's end up front, and `TimelineReader`
   reads tracks in parallel.

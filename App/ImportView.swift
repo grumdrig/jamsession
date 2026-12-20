@@ -35,9 +35,14 @@ struct ImportView: View {
             }
             .formStyle(.columns)
 
+            if let p = model.progress {
+                ProgressView(value: p).controlSize(.small)
+            }
             HStack {
                 Text(model.status).font(.caption).foregroundStyle(model.failed ? .red : .secondary)
                     .lineLimit(2)
+                    .help(model.copyingFromCard ? "Copying the recording off the card in one go, so finding the songs and "
+                          + "encoding the audio don't each read it from the card. Cancel stops it." : "")
                 Spacer()
                 if model.importing { ProgressView().controlSize(.small) }
                 Button("Cancel") { model.cancel(); dismissWindow(id: "import") }
@@ -152,11 +157,15 @@ final class ImportModel: ObservableObject {
     @Published var status = "" { didSet { testLog(status) } }
     /// With -testImportGo, each step goes to stderr with the time since launch.
     private func testLog(_ s: String) {
-        guard UserDefaults.standard.bool(forKey: "testImportGo") else { return }
+        let d = UserDefaults.standard
+        guard d.bool(forKey: "testImportGo") || d.double(forKey: "testImportCancel") > 0 else { return }
         FileHandle.standardError.write(Data(String(format: "%7.1f  %@\n", ProcessInfo.processInfo.systemUptime - Self.started, s).utf8))
     }
     private static let started = ProcessInfo.processInfo.systemUptime
     @Published var failed = false
+    /// How far the current step (copying off a card, encoding) has got, for a bar.
+    @Published var progress: Double?
+    @Published private(set) var copyingFromCard = false
     @Published var importing = false
     @Published var finished = false
     var isOpen = false
@@ -165,6 +174,11 @@ final class ImportModel: ObservableObject {
     @Published private(set) var songs: [Analysis.Song] = []
 
     private var staging: URL?
+    /// Where the recording's read from: the chosen folders, or for a card a
+    /// copy of them on this Mac (`localCopy`, removed afterwards).
+    private var sourceFolders: [URL] = []
+    private var localCopy: URL?
+    private var cardTask: Task<[URL], Error>?
     private var copyTask: Task<[String: String], Error>?
     private var autoTask: Task<Analysis, Error>?
     private var peaks: [Peaks?] = []
@@ -178,6 +192,7 @@ final class ImportModel: ObservableObject {
                                                queue: .main) { _ in
             MainActor.assumeIsolated {
                 if let staging = ImportModel.shared.staging { try? FileManager.default.removeItem(at: staging) }
+                if let local = ImportModel.shared.localCopy { try? FileManager.default.removeItem(at: local) }
             }
         }
     }
@@ -239,11 +254,29 @@ final class ImportModel: ObservableObject {
         }
         Task {
             do {
-                let d = try await Importer.describe(urls)
+                var d = try await Importer.describe(urls)   // headers: quick, even from a card
                 guard gen == generation else { return }
                 info = d
                 label = d.label
                 if let day = Self.parseDate(d.date) { date = day }
+                var sources = urls
+                // For testing: -testImportCancel <s> cancels that long after starting.
+                let cancelAfter = UserDefaults.standard.double(forKey: "testImportCancel")
+                if cancelAfter > 0 {
+                    Task {
+                        try? await Task.sleep(for: .seconds(cancelAfter))
+                        self.cancel()
+                        self.status = "Cancelled"
+                    }
+                }
+                if urls.contains(where: Importer.isOnExternalDrive) {
+                    // Off a card, everything at once is slow: copy it here first, in one pass.
+                    sources = try await copyOffCard(urls, gen)
+                    guard gen == generation else { return }
+                    d = try await Importer.describe(sources)
+                    info = d
+                }
+                sourceFolders = sources
                 let rec = try Importer.preview(d)
                 let p = try Player(recording: rec)
                 for i in 0..<rec.tracks.count { var m = TrackMix(); m.gainDB = -9; p.graph.apply(m, track: i) }
@@ -256,6 +289,44 @@ final class ImportModel: ObservableObject {
                 fail("Can't read the recording: \(error.localizedDescription)")
             }
         }
+    }
+
+    /// Copies the recording off a card (or the R16 over USB) to next to
+    /// where the session will go, showing how far it's got.
+    private func copyOffCard(_ urls: [URL], _ gen: Int) async throws -> [URL] {
+        try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
+        let local = try Importer.stagingFolder(in: destination)
+        localCopy = local
+        let volume = (try? urls[0].resourceValues(forKeys: [.volumeNameKey]).volumeName) ?? "the card"
+        let start = Date()
+        copyingFromCard = true
+        status = "Copying the recording off \(volume)…"
+        progress = 0
+        let task = Task.detached(priority: .userInitiated) {
+            try Importer.copyFolders(urls, to: local) { done, total in
+                Task { @MainActor in
+                    guard gen == self.generation else { return }
+                    self.showCardProgress(done, total, since: start, from: volume)
+                }
+            }
+        }
+        cardTask = task
+        defer { copyingFromCard = false; cardTask = nil; progress = nil }
+        return try await task.value
+    }
+
+    private func showCardProgress(_ done: Int64, _ total: Int64, since start: Date, from volume: String) {
+        progress = Double(done) / Double(max(1, total))
+        let gb = { (n: Int64) in String(format: "%.1f", Double(n) / 1e9) }
+        var s = "Copying the recording off \(volume): \(gb(done)) of \(gb(total)) GB"
+        let elapsed = Date().timeIntervalSince(start)
+        if elapsed > 2, done > 0 {
+            let rate = Double(done) / elapsed
+            let left = Int(Double(total - done) / rate)
+            s += String(format: " (%.0f MB/s, ", rate / 1e6)
+                + (left >= 60 ? "about \(left / 60) min \(left % 60) s left)" : "about \(left) s left)")
+        }
+        status = s
     }
 
     private func loadPeaks(_ rec: Recording, _ gen: Int) {
@@ -298,6 +369,7 @@ final class ImportModel: ObservableObject {
                     Task { @MainActor in
                         guard gen == self.generation else { return }
                         let percent = "(\(Int(f * 100))%)…"
+                        self.progress = f < 1 ? f : nil
                         if !self.importing { self.status = "Encoding audio as FLAC \(percent)" }
                         else if self.status.hasPrefix("Finishing audio encoding") { self.status = "Finishing audio encoding \(percent)" }
                     }
@@ -315,7 +387,7 @@ final class ImportModel: ObservableObject {
     }
 
     private func startRecognition(_ gen: Int) {
-        let urls = folders
+        let urls = sourceFolders
         let task = Task.detached {
             try await Importer.analyze(urls, band: nil, progress: { f in
                 Task { @MainActor in
@@ -387,7 +459,8 @@ final class ImportModel: ObservableObject {
         guard let copyTask, let choice = bandChoice else { return }
         importing = true
         failed = false
-        let gen = generation, urls = folders, auto = autoTask, recognized = recognizedBand
+        let gen = generation, urls = folders, readFrom = sourceFolders, auto = autoTask, recognized = recognizedBand
+        let fromCard = localCopy != nil
         let name = url.deletingPathExtension().lastPathComponent, dest = url.deletingLastPathComponent()
         let album = albumTitle, date = dateString, trash = trashOriginal
         Task {
@@ -410,10 +483,11 @@ final class ImportModel: ObservableObject {
                 if choice == recognized, let done = try? await auto?.value {
                     a = done   // already analyzed with this band
                 } else {
-                    a = try await Importer.analyze(urls, band: choice)
+                    a = try await Importer.analyze(readFrom, band: choice)
                 }
                 guard gen == generation, let staging else { return }
                 var session = Importer.makeSession(a, copies: copies, name: name, date: date)
+                if fromCard { session.sources = urls.map(\.path) }   // the card, not the copy read here
                 session.title = album      // filled in, so it can be seen and changed
                 // The band's default mix, if one's been saved from Jam Session
                 // (not one read from a REAPER template: its plugins' gains are missing).
@@ -435,6 +509,7 @@ final class ImportModel: ObservableObject {
                 }
                 player?.pause()
                 player = nil
+                if let local = localCopy { try? FileManager.default.removeItem(at: local); localCopy = nil }
                 finished = true
                 importing = false
                 _ = try await NSDocumentController.shared.openDocument(withContentsOf: package, display: true)
@@ -452,6 +527,14 @@ final class ImportModel: ObservableObject {
         generation += 1
         copyTask?.cancel()
         autoTask?.cancel()
+        progress = nil
+        if let local = localCopy {
+            let card = cardTask
+            card?.cancel()
+            Task.detached { _ = try? await card?.value; try? FileManager.default.removeItem(at: local) }
+        }
+        localCopy = nil
+        cardTask = nil
         if let staging, let task = copyTask {
             Task { _ = try? await task.value; try? FileManager.default.removeItem(at: staging) }
         } else if let staging {

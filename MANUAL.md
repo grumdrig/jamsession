@@ -29,7 +29,19 @@ already; just the date without a band), in the folder you last saved one in
 (at first `~/Music/Jam Session/Sessions`). Cancel goes back to the import
 window. Replacing an existing session moves it to the Trash.
 
-The audio is copied as FLAC in the background meanwhile, showing how far it has got (the tracks are encoded several at once, and each FLAC is checked against the original). The new session
+The audio is copied as FLAC in the background meanwhile, with a bar
+showing how far it has got (the tracks are encoded several at once, and
+each FLAC is checked against the original).
+
+From an SD card or another removable or external drive (or the R16 over
+USB), the recording is first copied off it in one pass, with a bar, how many
+GB of how many, the speed and about how long is left; the player,
+recognition and encoding then work from that copy, which is removed
+afterwards. (Reading the card for all of them at once was several times
+slower: about 2½ minutes for a 4 GB practice this way, against 7.) Cancel,
+or Esc, stops at any point and removes what was copied.
+
+The new session
 has the band's default mix, the songs found, and names guessed from the
 band's song library (in italics with "?" until confirmed).
 

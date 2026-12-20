@@ -39,6 +39,7 @@ public enum FLAC {
                                           UInt32(MemoryLayout<AudioStreamBasicDescription>.size),
                                           input.processingFormat.streamDescription), "client format")
         while input.framePosition < input.length {
+            try Task.checkCancellation()   // an import cancelled
             try input.read(into: buffer, frameCount: chunk)
             try check(ExtAudioFileWrite(output!, buffer.frameLength, buffer.audioBufferList), "write")
             progress(buffer.frameLength)
@@ -61,6 +62,7 @@ public enum FLAC {
         let ba = AVAudioPCMBuffer(pcmFormat: fa.processingFormat, frameCapacity: chunk)!
         let bb = AVAudioPCMBuffer(pcmFormat: fb.processingFormat, frameCapacity: chunk)!
         while fa.framePosition < fa.length {
+            try Task.checkCancellation()
             try fa.read(into: ba, frameCount: chunk)
             try fb.read(into: bb, frameCount: chunk)
             guard ba.frameLength == bb.frameLength else { return false }

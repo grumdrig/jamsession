@@ -117,6 +117,56 @@ public enum Importer {
         return package
     }
 
+    /// Whether a folder is on a removable or external drive (an SD card, the
+    /// R16 itself over USB), where reading the recording several times over,
+    /// several files at once, is slow.
+    public static func isOnExternalDrive(_ url: URL) -> Bool {
+        let v = try? url.resourceValues(forKeys: [.volumeIsInternalKey, .volumeIsRemovableKey, .volumeIsEjectableKey])
+        return v?.volumeIsInternal == false || v?.volumeIsRemovable == true || v?.volumeIsEjectable == true
+    }
+
+    /// Copies folders as they are (one file at a time, in large reads: the
+    /// fastest way off a card) into `local/1/<name>`, `local/2/<name>`, ….
+    /// `progress(bytes done, bytes in all)` is called as it goes; it stops
+    /// when the task it's run in is cancelled. Returns the copies.
+    public static func copyFolders(_ dirs: [URL], to local: URL,
+                                   progress: (Int64, Int64) -> Void) throws -> [URL] {
+        do {
+            let fm = FileManager.default
+            var jobs: [(URL, URL, Int64)] = [], out: [URL] = []
+            for (i, dir) in dirs.enumerated() {
+                let copy = local.appending(path: "\(i + 1)/\(dir.lastPathComponent)")
+                out.append(copy)
+                let base = dir.resolvingSymlinksInPath().path
+                guard let e = fm.enumerator(at: dir, includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey]) else { continue }
+                for case let f as URL in e {
+                    let v = try f.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+                    guard v.isRegularFile == true else { continue }
+                    let rel = String(f.resolvingSymlinksInPath().path.dropFirst(base.count + 1))
+                    jobs.append((f, copy.appending(path: rel), Int64(v.fileSize ?? 0)))
+                }
+            }
+            let total = jobs.reduce(0) { $0 + $1.2 }
+            var done: Int64 = 0
+            progress(0, total)
+            for (src, dst, _) in jobs {
+                try fm.createDirectory(at: dst.deletingLastPathComponent(), withIntermediateDirectories: true)
+                guard fm.createFile(atPath: dst.path, contents: nil) else { throw JamError("can't write \(dst.path)") }
+                let input = try FileHandle(forReadingFrom: src), output = try FileHandle(forWritingTo: dst)
+                defer { try? input.close(); try? output.close() }
+                while true {
+                    try Task.checkCancellation()
+                    let data = try input.read(upToCount: 8 << 20) ?? Data()
+                    if data.isEmpty { break }
+                    try output.write(contentsOf: data)
+                    done += Int64(data.count)
+                    progress(done, total)
+                }
+            }
+            return out
+        }
+    }
+
     /// A staging folder for copying into, next to where the session will go.
     public static func stagingFolder(in parent: URL) throws -> URL {
         let url = parent.appending(path: ".importing-\(UUID().uuidString)")
