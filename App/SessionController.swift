@@ -164,7 +164,8 @@ final class SessionController: ObservableObject {
         guard let player else { return }
         let f = activeSong.map { Player.Fades(start: $0.start, end: $0.end, fadeIn: $0.fadeIn, fadeOut: $0.fadeOut) }
         if player.fades != f { player.fades = f }
-        let r = timeSelection ?? (loop ? activeSong.map { $0.start..<max($0.start, $0.end) } : nil)
+        // Playing stops at the end of the song it's in (or loops it).
+        let r = timeSelection ?? activeSong.map { $0.start..<max($0.start, $0.end) }
         if player.region != r { player.region = r }
         player.loop = loop
     }
@@ -862,7 +863,7 @@ final class SessionController: ObservableObject {
                 try? log.joined(separator: "\n").write(to: URL(filePath: path + ".keys.txt"), atomically: true, encoding: .utf8)
             }
         }
-        // -testStopAtEnd YES: play the active song's last 1.5 s, and note where the playhead got to (it plays on).
+        // -testStopAtEnd YES: play the active song's last 1.5 s, and note where it stopped.
         if UserDefaults.standard.bool(forKey: "testStopAtEnd") {
             Task {
                 try? await Task.sleep(for: .seconds(1.5))

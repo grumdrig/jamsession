@@ -209,11 +209,11 @@ final class TimelineNSView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
 
     private func songColor(_ i: Int, _ song: Session.Song) -> NSColor { TimelineNSView.songColor(i, song) }
 
-    /// A song's colour (by its place; grey when it's not shared).
+    /// A song's colour (by its place; desaturated when it's left out of the album).
     static func songColor(_ i: Int, _ song: Session.Song) -> NSColor {
-        if !song.share { return NSColor.systemGray }
+        // Left out of the album: the same colour, desaturated.
         let hue = (Double(i) * 0.618034).truncatingRemainder(dividingBy: 1)
-        return NSColor(hue: hue, saturation: 0.45, brightness: 0.85, alpha: 1)
+        return NSColor(hue: hue, saturation: song.share ? 0.45 : 0.1, brightness: 0.85, alpha: 1)
     }
 
     override func draw(_ dirty: NSRect) {
@@ -472,7 +472,7 @@ final class TimelineNSView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
                 path.stroke()
             }
             let title = NSMutableAttributedString(attributedString: songTitle(s))
-            title.addAttribute(.foregroundColor, value: NSColor.black.withAlphaComponent(s.share ? 0.85 : 0.6),
+            title.addAttribute(.foregroundColor, value: NSColor.black.withAlphaComponent(0.85),
                                range: NSRange(location: 0, length: title.length))
             NSGraphicsContext.saveGraphicsState()
             path.addClip()
@@ -564,7 +564,7 @@ final class TimelineNSView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
     }
 
     private func drawTitleControls(_ s: Session.Song, _ l: TitleLayout) {
-        let ink = NSColor.black.withAlphaComponent(s.share ? 0.8 : 0.55)
+        let ink = NSColor.black.withAlphaComponent(0.8)
         if let rect = l.identify {
             let busy = controller?.identifying != nil
             drawSymbol("waveform.badge.magnifyingglass", in: rect, size: 12,
@@ -585,7 +585,7 @@ final class TimelineNSView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
             path.lineWidth = 0.5
             path.stroke()
             let iconRect = NSRect(x: rect.minX + 13, y: rect.minY, width: 16, height: rect.height)
-            let iconInk = on ? ink : ink.withAlphaComponent(0.35)
+            let iconInk = ink   // off: only the light goes out
             if rect == l.share {   // a ring in a ring
                 let c = NSPoint(x: iconRect.midX, y: iconRect.midY)
                 iconInk.setStroke()

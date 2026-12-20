@@ -202,7 +202,9 @@ Track > Unlink Stereo Pair (or the header's menu) separates them again.
   named are left alone (one undo step). Import only names songs when the
   band is known (recognised, or picked).
 - **Album export** and **fingerprint** switches (also ⇧⌘E and ⇧⌘F, and the
-  lights in the song list and the song's title bar). Songs keep their numbers whether they're
+  lights in the song list and the song's title bar, where an off light just
+  goes out). A song left out of the album has its title in a desaturated
+  version of its colour. Songs keep their numbers whether they're
   exported or not.
 - **Trims**: with Override on, drag the handles at the song's edges in a
   track's lane to cut a late start or noodling at the end, for that track in
@@ -219,8 +221,8 @@ Track > Unlink Stereo Pair (or the header's menu) separates them again.
 - **Timeline selection**: drag across the tracks to select a span (tinted,
   with a bar along the bottom of the tracks). Playing starts at its start
   and stops at its end. A click in the tracks, or Esc, clears it.
-- In a song you hear its fades as they'll be published; playing carries on
-  into the next song.
+- In a song you hear its fades as they'll be published, and playing
+  pauses at its end (play again to go on).
 - **Loop** (the ⟳ button, ⌘L) plays the timeline selection, or else the
   active song, over and over. It can be switched on and off at any time.
 
