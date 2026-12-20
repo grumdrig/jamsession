@@ -180,21 +180,17 @@ struct AdvancedEQView: View {
                 .padding(.leading, 9)
                 Toggle("On", isOn: Binding(get: { b.on }, set: { v in change(k, v ? "Turn EQ Band On" : "Turn EQ Band Off") { $0.on = v } }))
                     .toggleStyle(.checkbox)
-                bandKnob(k, label: frequencyText(b.frequency), "Frequency",
-                         value: Binding(get: { log10(b.frequency) }, set: { v in edit(k) { $0.frequency = pow(10, v) } }),
-                         range: log10(ParametricEQ.frequencies.lowerBound)...log10(ParametricEQ.frequencies.upperBound),
-                         format: { frequencyText(pow(10, $0)) }, reset: nil)
+                // Frequency and gain: drag the band's point on the graph.
+                Text(frequencyText(b.frequency)).monospacedDigit().fixedSize()
+                    .help("The band's frequency: drag its point across the graph")
                 if b.kind.hasGain {
-                    bandKnob(k, label: String(format: "%+.1f dB", b.gainDB), "Gain",
-                             value: Binding(get: { b.gainDB }, set: { v in edit(k) { $0.gainDB = (v * 2).rounded() / 2 } }),
-                             range: ParametricEQ.gains, centered: true,
-                             format: { String(format: "%+.1f dB", ($0 * 2).rounded() / 2) },
-                             reset: { change(k, "Reset EQ Band Gain") { $0.gainDB = 0 } })
+                    Text(String(format: "%+.1f dB", b.gainDB)).monospacedDigit().fixedSize()
+                        .help("The band's gain: drag its point up or down")
                 }
                 if b.kind.hasWidth {
                     bandKnob(k, label: String(format: "%.2f oct", b.width), "Width",
                              value: Binding(get: { b.width }, set: { v in edit(k) { $0.width = v } }),
-                             range: ParametricEQ.widths, format: { String(format: "%.2f oct", $0) }, reset: nil)
+                             range: ParametricEQ.widths)
                 }
             }
             Spacer(minLength: 0)
@@ -205,14 +201,13 @@ struct AdvancedEQView: View {
     }
 
     /// A small knob and its value, for the selected band.
-    func bandKnob(_ k: Int, label: String, _ name: String, value: Binding<Float>, range: ClosedRange<Float>,
-                  centered: Bool = false, format: @escaping (Float) -> String, reset: (() -> Void)?) -> some View {
+    func bandKnob(_ k: Int, label: String, _ name: String, value: Binding<Float>, range: ClosedRange<Float>) -> some View {
         HStack(spacing: 3) {
-            Knob(controller: controller, value: value, range: range, centered: centered, size: 26,
-                 actionName: "Change EQ", format: format, reset: reset ?? {})
+            Knob(controller: controller, value: value, range: range, size: 26,
+                 actionName: "Change EQ", format: { _ in label }, reset: {}, bubble: false)
             Text(label).monospacedDigit().fixedSize()
         }
-        .help(name + ": drag up or down to turn (Option: finely)" + (reset == nil ? "" : "; double-click for 0 dB"))
+        .help(name + ": drag up or down to turn (Option: finely)")
     }
 
     func frequencyText(_ f: Float) -> String {

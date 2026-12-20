@@ -62,9 +62,9 @@ struct EditingArea: View {
                         } else {
                             GroupBox {
                                 HStack(alignment: .top, spacing: 6) {
-                                    knob(ti, "High", \.highDB, -12...12, centered: true, help: "A high shelf at 6 kHz")
-                                    knob(ti, "Mid", \.midDB, -12...12, centered: true, help: "A bell at 1 kHz")
-                                    knob(ti, "Low", \.lowDB, -12...12, centered: true, help: "A low shelf at 120 Hz")
+                                    knob(ti, "120 Hz", \.lowDB, -12...12, centered: true, help: "Low: a shelf at 120 Hz")
+                                    knob(ti, "1 kHz", \.midDB, -12...12, centered: true, help: "Mid: a bell at 1 kHz")
+                                    knob(ti, "6 kHz", \.highDB, -12...12, centered: true, help: "High: a shelf at 6 kHz")
                                 }
                                 .padding(4)
                             } label: {
@@ -73,10 +73,14 @@ struct EditingArea: View {
                             .fixedSize()
                         }
                         knobGroup("Dynamics") {
-                            knob(ti, "Compression", \.compression, 0...1, help: "None to heavy, with make-up gain")
+                            knob(ti, "Compression", \.compression, 0...1, help: "None to heavy, with make-up gain",
+                                 activity: { controller.dynamicsActivity(ti).compressing },
+                                 activityHelp: "Lit while the compressor is turning the track down")
                             knob(ti, "Noise Gate", \.gate, 0...1,
                                  help: "Silences the track when it's quiet (hum, bleed from other instruments): "
-                                     + "more closes it at louder levels, up to -30 dB")
+                                     + "more closes it at louder levels, up to -30 dB",
+                                 activity: { controller.dynamicsActivity(ti).gating },
+                                 activityHelp: "Lit while the gate is closed, silencing the track")
                         }
                         knobGroup("Space") {
                             knob(ti, "Ambience", \.ambience, 0...1, help: "How much goes to the master's ambience room")
@@ -354,7 +358,8 @@ struct EditingArea: View {
     /// A knob for one of the track's settings (in song view, the song's).
     /// 0...1 settings show as a percentage, others in dB.
     func knob(_ ti: Int, _ label: String, _ key: WritableKeyPath<TrackMix, Float>,
-              _ range: ClosedRange<Float>, centered: Bool = false, help: String) -> some View {
+              _ range: ClosedRange<Float>, centered: Bool = false, help: String,
+              activity: (() -> Bool)? = nil, activityHelp: String = "") -> some View {
         let inSong = controller.editingSongIndex != nil
         let format: (Float) -> String = range == 0...1 ? { String(format: "%.0f%%", $0 * 100) }
                                                        : { String(format: "%+.1f dB", $0) }
@@ -367,7 +372,8 @@ struct EditingArea: View {
             overridden: controller.overrides(track: ti, key),
             actionName: "Change \(document.session.tracks[ti].name) \(label)",
             format: format,
-            reset: { controller.resetValue(track: ti, key) })
+            reset: { controller.resetValue(track: ti, key) },
+            activity: activity, activityHelp: activityHelp)
             .help(help + ". Drag up or down to turn (Option: finely); double-click "
                   + (inSong ? "for the session's setting" : "to reset"))
     }

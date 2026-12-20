@@ -113,6 +113,25 @@ final class TrackChain {
         AudioUnitSetParameter(comp.audioUnit, id, kAudioUnitScope_Global, 0, value, 0)
     }
 
+    func compParam(_ id: AudioUnitParameterID) -> Float {
+        var v: Float = 0
+        AudioUnitGetParameter(comp.audioUnit, id, kAudioUnitScope_Global, 0, &v)
+        return v
+    }
+
+    /// Whether the compressor and the noise gate are changing the signal now.
+    /// The unit reports one gain reduction for both; the input level tells
+    /// which: below the gate's threshold it's the gate (when it's on).
+    var dynamicsActivity: (compressing: Bool, gating: Bool) {
+        guard !comp.bypass else { return (false, false) }
+        let reduction = compParam(kDynamicsProcessorParam_CompressionAmount)
+        let input = compParam(kDynamicsProcessorParam_InputAmplitude)
+        let gateOn = compParam(kDynamicsProcessorParam_ExpansionRatio) > 1.01
+        let belowGate = input < compParam(kDynamicsProcessorParam_ExpansionThreshold)
+        return (reduction > 0.5 && !belowGate && compParam(kDynamicsProcessorParam_Threshold) < 0,
+                gateOn && belowGate)
+    }
+
     /// Separate readers for the faded pieces at trims, so they don't move the
     /// read position of the files the player is reading.
     private var readers: [Int: AVAudioFile] = [:]

@@ -467,6 +467,13 @@ final class SessionController: ObservableObject {
         return mix(track: track).mute ? 0 : levels[k]
     }
 
+    /// Whether a track's compressor and noise gate are acting on it now (while playing).
+    func dynamicsActivity(_ track: Int) -> (compressing: Bool, gating: Bool) {
+        guard let p = player, session.tracks.indices.contains(track), !mix(track: track).mute,
+              let k = playerTrackIDs.firstIndex(of: session.tracks[track].id) else { return (false, false) }
+        return p.dynamicsActivity(track: k)
+    }
+
     /// Renames a track. Its instrument, if it was guessed from the old name, stays.
     func renameTrack(_ i: Int, to name: String) {
         let name = name.trimmingCharacters(in: .whitespaces)

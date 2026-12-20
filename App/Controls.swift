@@ -263,6 +263,8 @@ struct Knob: View {
     /// The value as shown while dragging.
     let format: (Float) -> String
     let reset: () -> Void
+    /// Shows the value above the knob while dragging (when it isn't shown beside it).
+    var bubble = true
     @State private var last: CGFloat?
     static let arcWidth: CGFloat = 5
     static let travel: CGFloat = 150   // points of drag from one end to the other
@@ -326,7 +328,7 @@ struct Knob: View {
                 if d.translation == .zero, NSApp.currentEvent?.clickCount == 2 { reset() }
             })
         .overlay(alignment: .top) {
-            if last != nil {
+            if last != nil, bubble {
                 Text(format(value))
                     .font(.caption2.monospacedDigit().weight(.medium))
                     .padding(.horizontal, 5).padding(.vertical, 1)
@@ -364,16 +366,22 @@ struct LabeledKnob: View {
     let actionName: String
     let format: (Float) -> String
     let reset: () -> Void
+    /// A light beside the label, lit while this returns true (checked while playing).
+    var activity: (() -> Bool)?
+    var activityHelp = ""
 
     var body: some View {
         VStack(spacing: 2) {
-            Text(label).font(.caption)
-                .foregroundStyle(overridden ? Color.accentColor : .primary)
-                .fontWeight(overridden ? .semibold : .regular)
-                .lineLimit(1).fixedSize()
+            HStack(spacing: 3) {
+                if let activity { ActivityLight(controller: controller, active: activity).help(activityHelp) }
+                Text(label).font(.caption)
+                    .foregroundStyle(overridden ? Color.accentColor : .primary)
+                    .fontWeight(overridden ? .semibold : .regular)
+                    .lineLimit(1).fixedSize()
+            }
             Knob(controller: controller, value: $value, range: range, centered: centered,
                  tint: overridden ? .orange : .accentColor, marker: marker, size: 38,
-                 actionName: actionName, format: format, reset: reset)
+                 actionName: actionName, format: format, reset: reset, bubble: false)
             HStack(spacing: 2) {
                 Text(format(value)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                 if overridden {
@@ -385,5 +393,32 @@ struct LabeledKnob: View {
             .frame(height: 14)
         }
         .frame(minWidth: 64)
+    }
+}
+
+/// A small light, lit while `active` returns true; checked many times a
+/// second while playing.
+struct ActivityLight: View {
+    @ObservedObject var controller: SessionController
+    let active: () -> Bool
+    @State private var hold = Hold()
+
+    /// A class, so the light can note when it was last lit as it draws.
+    final class Hold {
+        var lastOn = Date.distantPast
+        /// Held on for a moment, so brief action still shows.
+        func update(_ on: Bool, at now: Date) -> Bool {
+            if on { lastOn = now }
+            return now.timeIntervalSince(lastOn) < 0.12
+        }
+    }
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: !controller.isPlaying)) { context in
+            let on = controller.isPlaying && hold.update(active(), at: context.date)
+            Circle().fill(on ? Color.yellow : Color.secondary.opacity(0.3))
+                .shadow(color: on ? .yellow : .clear, radius: 2)
+                .frame(width: 6, height: 6)
+        }
     }
 }

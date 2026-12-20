@@ -107,8 +107,8 @@ effects are that song's; with none selected, they're the whole session's.
   1 s by default), each with ▷ to hear the song's first or last 5 seconds;
   **Include in album export**; **Fingerprint for future song
   identification**; Suggest Levels; and where it was last published.
-- **A track: its settings for the whole session.** Knobs for the EQ (high,
-  mid, low), compression and noise gate, and the ambience and reverb sends.
+- **A track: its settings for the whole session.** Knobs for the EQ (120 Hz,
+  1 kHz, 6 kHz), compression and noise gate, and the ambience and reverb sends.
   (Level and pan are in the track's header.)
 - **A song and a track: the track in that song.** The same controls, for
   this song only. A song follows the session's setting until you change it
@@ -126,9 +126,11 @@ setting). Knobs and sliders change as you drag, and a whole drag is one undo ste
 - **Level** (−36 to +12 dB) and **pan**, in the track's header.
 - **EQ**: high shelf at 6 kHz, bell at 1 kHz, low shelf at 120 Hz, ±12 dB.
   Or switch on **Advanced** (beside the EQ's title) for an eight-band EQ (below).
-- **Compression**: none to heavy, with make-up gain.
+- **Compression**: none to heavy, with make-up gain. While playing, a light
+  by its name is lit while it's turning the track down.
 - **Noise gate**: silences the track when it's quiet (hum, bleed); turned
-  up, it closes at louder levels, up to −30 dB.
+  up, it closes at louder levels, up to −30 dB. Its light is lit while it's
+  closed (silencing the track).
 - **Ambience** and **reverb**: sends to two shared rooms, chosen in the
   master (small room to cathedral).
 - **Master level**, and a peak limiter so the mix never clips.
@@ -136,8 +138,8 @@ setting). Knobs and sliders change as you drag, and a whole drag is one undo ste
 **Advanced EQ.** Eight bands on a graph: a low cut, a low shelf, four bells,
 a high shelf and a high cut (the cuts start off). Drag a band's point across
 for its frequency and up or down for its gain (±18 dB); click one to choose
-its type, turn it on or off, or turn its frequency, gain and width (bells,
-in octaves) on the knobs below the graph; click elsewhere on the graph to deselect it. Flat (by the switch)
+its type, turn it on or off, or turn its width (bells, in octaves) on the knob below the graph, where
+its frequency and gain are shown too; click elsewhere on the graph to deselect it. Flat (by the switch)
 puts all eight back. While playing, the track's spectrum is
 drawn behind the curve: grey before the EQ, teal after it, with a line at
 the recent peaks that falls slowly, so bursts like cymbal crashes show.

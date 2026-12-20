@@ -51,6 +51,13 @@ public final class Player {
 
     isolated deinit { timer?.invalidate() }
 
+    /// Whether a track's compressor and noise gate are changing its signal
+    /// now (while playing).
+    public func dynamicsActivity(track k: Int) -> (compressing: Bool, gating: Bool) {
+        guard isPlaying, graph.tracks.indices.contains(k) else { return (false, false) }
+        return graph.tracks[k].dynamicsActivity
+    }
+
     /// Nonisolated, so the tap block isn't tied to the main actor (it runs on the audio thread).
     nonisolated private static func meter(_ node: AVAudioNode, into meters: Meters, track i: Int) {
         node.installTap(onBus: 0, bufferSize: 1024, format: nil) { buf, _ in meters.measure(buf, track: i) }
