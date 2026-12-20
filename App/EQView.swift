@@ -25,6 +25,10 @@ struct AdvancedEQView: View {
             editor
         }
         .onChange(of: track.id) { selected = nil }
+        .onAppear {   // for testing: -testEQBand <n> selects a band
+            let n = UserDefaults.standard.integer(forKey: "testEQBand")
+            if n > 0 { selected = n - 1 }
+        }
         .task(id: track.id) {
             // The spectrum while this is shown (the player may come later).
             let id = track.id
@@ -176,35 +180,39 @@ struct AdvancedEQView: View {
                 .padding(.leading, 9)
                 Toggle("On", isOn: Binding(get: { b.on }, set: { v in change(k, v ? "Turn EQ Band On" : "Turn EQ Band Off") { $0.on = v } }))
                     .toggleStyle(.checkbox)
-                bandSlider(k, label: frequencyText(b.frequency), width: 84,
-                           value: Binding(get: { log10(b.frequency) }, set: { v in edit(k) { $0.frequency = pow(10, v) } }),
-                           range: log10(ParametricEQ.frequencies.lowerBound)...log10(ParametricEQ.frequencies.upperBound))
+                bandKnob(k, label: frequencyText(b.frequency), "Frequency",
+                         value: Binding(get: { log10(b.frequency) }, set: { v in edit(k) { $0.frequency = pow(10, v) } }),
+                         range: log10(ParametricEQ.frequencies.lowerBound)...log10(ParametricEQ.frequencies.upperBound),
+                         format: { frequencyText(pow(10, $0)) }, reset: nil)
                 if b.kind.hasGain {
-                    bandSlider(k, label: String(format: "%+.1f dB", b.gainDB), width: 64,
-                               value: Binding(get: { b.gainDB }, set: { v in edit(k) { $0.gainDB = (v * 2).rounded() / 2 } }),
-                               range: ParametricEQ.gains)
+                    bandKnob(k, label: String(format: "%+.1f dB", b.gainDB), "Gain",
+                             value: Binding(get: { b.gainDB }, set: { v in edit(k) { $0.gainDB = (v * 2).rounded() / 2 } }),
+                             range: ParametricEQ.gains, centered: true,
+                             format: { String(format: "%+.1f dB", ($0 * 2).rounded() / 2) },
+                             reset: { change(k, "Reset EQ Band Gain") { $0.gainDB = 0 } })
                 }
                 if b.kind.hasWidth {
-                    bandSlider(k, label: String(format: "%.2f oct", b.width), width: 52,
-                               value: Binding(get: { b.width }, set: { v in edit(k) { $0.width = v } }),
-                               range: ParametricEQ.widths)
+                    bandKnob(k, label: String(format: "%.2f oct", b.width), "Width",
+                             value: Binding(get: { b.width }, set: { v in edit(k) { $0.width = v } }),
+                             range: ParametricEQ.widths, format: { String(format: "%.2f oct", $0) }, reset: nil)
                 }
             }
             Spacer(minLength: 0)
         }
         .font(.caption)
         .controlSize(.small)
-        .frame(width: Self.size.width, height: 22)
+        .frame(width: Self.size.width, height: 30)
     }
 
-    func bandSlider(_ k: Int, label: String, width: CGFloat, value: Binding<Float>, range: ClosedRange<Float>) -> some View {
-        HStack(spacing: 4) {
-            Slider(value: value, in: range) { editing in
-                if editing { controller.beginContinuousEdit() } else { controller.endContinuousEdit("Change EQ") }
-            }
-            .frame(width: width)
+    /// A small knob and its value, for the selected band.
+    func bandKnob(_ k: Int, label: String, _ name: String, value: Binding<Float>, range: ClosedRange<Float>,
+                  centered: Bool = false, format: @escaping (Float) -> String, reset: (() -> Void)?) -> some View {
+        HStack(spacing: 3) {
+            Knob(controller: controller, value: value, range: range, centered: centered, size: 26,
+                 actionName: "Change EQ", format: format, reset: reset ?? {})
             Text(label).monospacedDigit().fixedSize()
         }
+        .help(name + ": drag up or down to turn (Option: finely)" + (reset == nil ? "" : "; double-click for 0 dB"))
     }
 
     func frequencyText(_ f: Float) -> String {

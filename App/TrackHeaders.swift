@@ -123,6 +123,7 @@ struct TrackHeader: View {
     @State private var dragging = false        // the level slider
     @State private var dropTarget = false
 
+    static let knobSize: CGFloat = 28
     var selected: Bool { controller.isSelected(track: track.id) }
 
     var body: some View {
@@ -182,18 +183,19 @@ struct TrackHeader: View {
                         Text(p > index ? "L" : "R").fontWeight(.semibold)
                     }
                     .font(.caption2).foregroundStyle(.secondary)
-                    .frame(width: PanKnob.size, height: PanKnob.size)
+                    .frame(width: Self.knobSize, height: 20)
                     .help("Linked with \(controller.session.tracks[p].name) as a stereo pair, panned hard "
                           + (p > index ? "left" : "right") + ": its other settings change with it, "
                           + "but each has its own level (Control-click to unlink)")
                 } else {
                     let overridden = controller.overrides(track: index, \.pan)
-                    PanKnob(controller: controller,
-                            value: Binding(get: { mix.pan }, set: { controller.setValue(track: index, \.pan, $0) }),
-                            tint: overridden ? .orange : .accentColor,
-                            actionName: "Change \(track.name) Pan",
-                            reset: { controller.resetValue(track: index, \.pan) })
-                        .help((controller.songSelected ? "Pan in this song: " : "Pan: ") + PanKnob.format(mix.pan)
+                    Knob(controller: controller,
+                         value: Binding(get: { mix.pan }, set: { controller.setValue(track: index, \.pan, $0) }),
+                         range: -1...1, centered: true, tint: overridden ? .orange : .accentColor,
+                         size: Self.knobSize, actionName: "Change \(track.name) Pan", format: Knob.panText,
+                         reset: { controller.resetValue(track: index, \.pan) })
+                        .frame(height: 20)   // the arc can reach over the rows above and below
+                        .help((controller.songSelected ? "Pan in this song: " : "Pan: ") + Knob.panText(mix.pan)
                               + (overridden ? " (differs from the session's; orange)" : "")
                               + ". Drag up or down to turn; double-click to centre"
                               + (controller.songSelected ? " (to the session's)" : ""))

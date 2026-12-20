@@ -107,19 +107,23 @@ effects are that song's; with none selected, they're the whole session's.
   1 s by default), each with ▷ to hear the song's first or last 5 seconds;
   **Include in album export**; **Fingerprint for future song
   identification**; Suggest Levels; and where it was last published.
-- **A track: its settings for the whole session.** Level and pan; EQ (high,
-  mid, low); compression and noise gate; ambience and reverb sends.
+- **A track: its settings for the whole session.** Knobs for the EQ (high,
+  mid, low), compression and noise gate, and the ambience and reverb sends.
+  (Level and pan are in the track's header.)
 - **A song and a track: the track in that song.** The same controls, for
   this song only. A song follows the session's setting until you change it
-  here; ▲ under a slider marks the session's setting, the label turns
-  highlighted when the song has its own, and ↺ goes back to the session's.
-  Double-click a value to reset it.
+  here; a tick on a knob's arc marks the session's setting, the label turns
+  highlighted (and the arc orange) when the song has its own, and ↺ goes
+  back to the session's.
 
-Sliders change as you drag, and a whole drag is one undo step.
+Turn a knob by dragging up or down (Option-drag to turn it finely); its
+coloured arc runs from the bottom, or for EQ gain and pan from the middle, to
+its value. Double-click a knob to reset it (in a song, to the session's
+setting). Knobs and sliders change as you drag, and a whole drag is one undo step.
 
 ### Effects
 
-- **Level** (−36 to +12 dB) and **pan**.
+- **Level** (−36 to +12 dB) and **pan**, in the track's header.
 - **EQ**: high shelf at 6 kHz, bell at 1 kHz, low shelf at 120 Hz, ±12 dB.
   Or switch on **Advanced** (beside the EQ's title) for an eight-band EQ (below).
 - **Compression**: none to heavy, with make-up gain.
@@ -132,8 +136,8 @@ Sliders change as you drag, and a whole drag is one undo step.
 **Advanced EQ.** Eight bands on a graph: a low cut, a low shelf, four bells,
 a high shelf and a high cut (the cuts start off). Drag a band's point across
 for its frequency and up or down for its gain (±18 dB); click one to choose
-its type, turn it on or off, or set its width (bells, in octaves) below the
-graph; click elsewhere on the graph to deselect it. Flat (by the switch)
+its type, turn it on or off, or turn its frequency, gain and width (bells,
+in octaves) on the knobs below the graph; click elsewhere on the graph to deselect it. Flat (by the switch)
 puts all eight back. While playing, the track's spectrum is
 drawn behind the curve: grey before the EQ, teal after it, with a line at
 the recent peaks that falls slowly, so bursts like cymbal crashes show.
@@ -151,9 +155,9 @@ Track > Link as Stereo Pair, or Control-click a track's header, pairs the
 selected track with the one below it (the last track: the one above), e.g.
 room mics left and right. The other track takes this one's effects and sends; the
 upper one is panned hard left and the lower hard right, and pan isn't shown
-for them. Both headers show a link icon, and selecting either selects both:
-the editing area shows "mic L + mic R", with a level slider for each (each
-half keeps its own level, to balance them). Every other setting, the EQ,
+for them. Both headers show a link icon with L or R where the pan knob would be, and selecting either selects both:
+the editing area shows "mic L + mic R"; each half keeps its own level, in
+its header, to balance them. Every other setting, the EQ,
 mute, solo and trims are the same for both, in the session and in songs.
 Track > Unlink Stereo Pair (or the header's menu) separates them again.
 

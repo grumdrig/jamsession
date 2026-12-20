@@ -5,7 +5,7 @@ import SwiftUI
 /// selected:
 /// - a track and a song: the track's settings in that song. A song follows
 ///   the session's setting until it's changed there; the session's setting
-///   shows as a mark (▲) under each slider, and ↺ goes back to it.
+///   shows as a tick on each knob's arc, and ↺ goes back to it.
 /// - a track: its settings for the whole session.
 /// - a song: the song itself: its name, whether it's shared and
 ///   fingerprinted, where it was published, and its levels.
@@ -42,17 +42,6 @@ struct EditingArea: View {
                         Text("No audio in this song: nothing to set.")
                             .foregroundStyle(.secondary).frame(width: 220, alignment: .leading).padding(.top, 20)
                     } else {
-                        group("Level") {
-                            let pair = controller.withPartner(ti)
-                            if pair.count == 2 {   // a stereo pair: a level each, panned hard left and right
-                                ForEach(pair, id: \.self) { t in
-                                    slider(t, "\(document.session.tracks[t].name) Level", \.gainDB, -36...12, "dB")
-                                }
-                            } else {
-                                slider(ti, "Level", \.gainDB, -36...12, "dB")
-                                slider(ti, "Pan", \.pan, -1...1, "", centered: true)
-                            }
-                        }
                         if document.session.tracks[ti].mix.advancedEQ {
                             GroupBox {
                                 AdvancedEQView(controller: controller, document: document, ti: ti).padding(4)
@@ -72,26 +61,26 @@ struct EditingArea: View {
                             }
                         } else {
                             GroupBox {
-                                VStack(alignment: .leading, spacing: 8) {
-                                slider(ti, "High (6 kHz)", \.highDB, -12...12, "dB", centered: true)
-                                slider(ti, "Mid (1 kHz)", \.midDB, -12...12, "dB", centered: true)
-                                slider(ti, "Low (120 Hz)", \.lowDB, -12...12, "dB", centered: true)
+                                HStack(alignment: .top, spacing: 6) {
+                                    knob(ti, "High", \.highDB, -12...12, centered: true, help: "A high shelf at 6 kHz")
+                                    knob(ti, "Mid", \.midDB, -12...12, centered: true, help: "A bell at 1 kHz")
+                                    knob(ti, "Low", \.lowDB, -12...12, centered: true, help: "A low shelf at 120 Hz")
                                 }
                                 .padding(4)
                             } label: {
-                                HStack(spacing: 8) { Text("EQ"); Spacer(); advancedToggle(ti) }.frame(width: 204)
+                                HStack(spacing: 8) { Text("EQ"); Spacer(); advancedToggle(ti) }
                             }
-                            .frame(width: 220)
+                            .fixedSize()
                         }
-                        group("Dynamics") {
-                            slider(ti, "Compression", \.compression, 0...1, "")
-                            slider(ti, "Noise Gate", \.gate, 0...1, "")
-                                .help("Silences the track when it's quiet (hum, bleed from other instruments): "
-                                      + "more closes it at louder levels, up to -30 dB")
+                        knobGroup("Dynamics") {
+                            knob(ti, "Compression", \.compression, 0...1, help: "None to heavy, with make-up gain")
+                            knob(ti, "Noise Gate", \.gate, 0...1,
+                                 help: "Silences the track when it's quiet (hum, bleed from other instruments): "
+                                     + "more closes it at louder levels, up to -30 dB")
                         }
-                        group("Space") {
-                            slider(ti, "Ambience", \.ambience, 0...1, "")
-                            slider(ti, "Reverb", \.reverb, 0...1, "")
+                        knobGroup("Space") {
+                            knob(ti, "Ambience", \.ambience, 0...1, help: "How much goes to the master's ambience room")
+                            knob(ti, "Reverb", \.reverb, 0...1, help: "How much goes to the master's reverb room")
                         }
                     }
                 }
@@ -345,7 +334,7 @@ struct EditingArea: View {
                                          set: { controller.setAdvancedEQ(track: ti, $0) }))
             .toggleStyle(.switch).controlSize(.mini).font(.caption)
             .help("An eight-band EQ you shape on a graph over the track's spectrum, instead of the three "
-                  + "sliders. It applies to the whole track, in every song (the sliders' song settings don't apply while it's on).")
+                  + "knobs. It applies to the whole track, in every song (the knobs' song settings don't apply while it's on).")
     }
 
     func group<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
@@ -355,19 +344,32 @@ struct EditingArea: View {
         .frame(width: 220)
     }
 
-    func slider(_ ti: Int, _ label: String, _ key: WritableKeyPath<TrackMix, Float>,
-                _ range: ClosedRange<Float>, _ unit: String, centered: Bool = false) -> some View {
+    func knobGroup<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
+        GroupBox(title) {
+            HStack(alignment: .top, spacing: 6, content: content).padding(4)
+        }
+        .fixedSize()
+    }
+
+    /// A knob for one of the track's settings (in song view, the song's).
+    /// 0...1 settings show as a percentage, others in dB.
+    func knob(_ ti: Int, _ label: String, _ key: WritableKeyPath<TrackMix, Float>,
+              _ range: ClosedRange<Float>, centered: Bool = false, help: String) -> some View {
         let inSong = controller.editingSongIndex != nil
-        return LabeledSlider(
-            controller: controller, label: label, unit: unit, range: range,
+        let format: (Float) -> String = range == 0...1 ? { String(format: "%.0f%%", $0 * 100) }
+                                                       : { String(format: "%+.1f dB", $0) }
+        return LabeledKnob(
+            controller: controller, label: label,
             value: Binding(get: { controller.mix(track: ti)[keyPath: key] },
                            set: { controller.setValue(track: ti, key, $0) }),
-            actionName: label.hasPrefix(document.session.tracks[ti].name) ? "Change \(label)"
-                : "Change \(document.session.tracks[ti].name) \(label)",
+            range: range, centered: centered,
             marker: inSong ? document.session.tracks[ti].mix[keyPath: key] : nil,
             overridden: controller.overrides(track: ti, key),
-            reset: inSong ? { controller.resetValue(track: ti, key) } : nil,
-            centered: centered)
+            actionName: "Change \(document.session.tracks[ti].name) \(label)",
+            format: format,
+            reset: { controller.resetValue(track: ti, key) })
+            .help(help + ". Drag up or down to turn (Option: finely); double-click "
+                  + (inSong ? "for the session's setting" : "to reset"))
     }
 
     /// The band's default mix: what new sessions start with.

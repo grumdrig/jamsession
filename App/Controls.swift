@@ -22,9 +22,6 @@ struct LabeledSlider: View {
     var marker: Float?
     var overridden = false
     var reset: (() -> Void)?
-    /// For settings with a middle (pan, EQ): the bar's colour runs from the
-    /// middle to the value.
-    var centered = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -47,20 +44,11 @@ struct LabeledSlider: View {
                         controller.endContinuousEdit("Reset \(label)")
                     }
             }
-            Group {
-                if centered {
-                    CenteredSlider(value: $value, range: range) { editing in
-                        if editing { controller.beginContinuousEdit() }
-                        else { controller.endContinuousEdit(actionName ?? "Change \(label)") }
-                    }
-                } else {
-                    Slider(value: $value, in: range) { editing in
-                        if editing { controller.beginContinuousEdit() }
-                        else { controller.endContinuousEdit(actionName ?? "Change \(label)") }
-                    }
-                    .controlSize(.small)
-                }
+            Slider(value: $value, in: range) { editing in
+                if editing { controller.beginContinuousEdit() }
+                else { controller.endContinuousEdit(actionName ?? "Change \(label)") }
             }
+            .controlSize(.small)
             .overlay(alignment: .bottomLeading) {
                 if let marker {
                     GeometryReader { g in
@@ -81,51 +69,6 @@ struct LabeledSlider: View {
     func format(_ v: Float) -> String {
         unit.isEmpty ? String(format: "%.2f", v)
             : String(format: unit == "dB" ? "%+.1f %@" : "%.1f %@", v, unit)
-    }
-}
-
-/// A slider whose coloured bar runs from the middle of its range to the
-/// value, either way (for pan and EQ), sized like a small Slider.
-struct CenteredSlider: View {
-    @Binding var value: Float
-    let range: ClosedRange<Float>
-    let onEditingChanged: (Bool) -> Void
-    @State private var dragging = false
-    static let inset: CGFloat = 7   // the knob's radius: where the ends of the range sit
-
-    var body: some View {
-        GeometryReader { g in
-            let w = g.size.width - 2 * Self.inset, midY = g.size.height / 2
-            let span = range.upperBound - range.lowerBound
-            let f = CGFloat((max(range.lowerBound, min(range.upperBound, value)) - range.lowerBound) / span)
-            let mid = CGFloat((max(range.lowerBound, min(range.upperBound, 0)) - range.lowerBound) / span)
-            let x = Self.inset + f * w, mx = Self.inset + mid * w
-            ZStack(alignment: .topLeading) {
-                Capsule().fill(Color.secondary.opacity(0.25))
-                    .frame(width: g.size.width - 4, height: 4)
-                    .position(x: g.size.width / 2, y: midY)
-                Capsule().fill(Color.accentColor)
-                    .frame(width: max(2, abs(x - mx)), height: 4)
-                    .position(x: (x + mx) / 2, y: midY)
-                Rectangle().fill(Color.secondary.opacity(0.6))   // the middle
-                    .frame(width: 1, height: 8)
-                    .position(x: mx, y: midY)
-                Circle().fill(.white)
-                    .overlay(Circle().strokeBorder(Color.black.opacity(0.15), lineWidth: 0.5))
-                    .shadow(color: .black.opacity(0.25), radius: 1, y: 0.5)
-                    .frame(width: 14, height: 14)
-                    .position(x: x, y: midY)
-            }
-            .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0)
-                .onChanged { d in
-                    if !dragging { dragging = true; onEditingChanged(true) }
-                    let f = max(0, min(1, (d.location.x - Self.inset) / max(1, w)))
-                    value = range.lowerBound + Float(f) * span
-                }
-                .onEnded { _ in dragging = false; onEditingChanged(false) })
-        }
-        .frame(height: 18)
     }
 }
 
@@ -303,55 +246,88 @@ final class PeakHold {
     }
 }
 
-/// A round knob for pan, turned by dragging up (right) or down (left): a
-/// pointer, and an arc from the top (centre) to the value. Double-click
-/// centres it. The drag is one undo step.
-struct PanKnob: View {
+/// A round knob, turned by dragging up (more) or down (less); Option-drag
+/// turns it finely. Its coloured arc, outside the knob, runs from the middle
+/// (`centered`: pan, EQ gain) or the bottom of the range to the value, over
+/// a faint track of the whole range. `marker` ticks the session's value (in
+/// song view). Double-click calls `reset`. The drag is one undo step.
+struct Knob: View {
     let controller: SessionController
-    @Binding var value: Float          // -1 (left) ... 1 (right)
+    @Binding var value: Float
+    let range: ClosedRange<Float>
+    var centered = false
     var tint: Color = .accentColor
+    var marker: Float?
+    var size: CGFloat = 28          // overall, arc included
     let actionName: String
+    /// The value as shown while dragging.
+    let format: (Float) -> String
     let reset: () -> Void
-    @State private var start: Float?
-    static let size: CGFloat = 20
-    static let travel: CGFloat = 150   // points of drag from hard left to hard right
+    @State private var last: CGFloat?
+    static let arcWidth: CGFloat = 5
+    static let travel: CGFloat = 150   // points of drag from one end to the other
+    static let sweep = 135.0           // degrees either side of the top
 
-    static func format(_ v: Float) -> String {
-        let p = Int((abs(v) * 90).rounded())   // like an angle: 90 is hard left or right
+    /// Pan, like an angle: "L 90" is hard left, "C" the middle.
+    static func panText(_ v: Float) -> String {
+        let p = Int((abs(v) * 90).rounded())
         return p == 0 ? "C" : (v < 0 ? "L" : "R") + " \(p)"
     }
 
+    func angle(_ v: Float) -> Double {
+        let f = Double((max(range.lowerBound, min(range.upperBound, v)) - range.lowerBound)
+                       / (range.upperBound - range.lowerBound))
+        return (f * 2 - 1) * Self.sweep
+    }
+
     var body: some View {
-        let v = max(-1, min(1, value))
-        let sweep = 135.0   // degrees either side of the top
+        let a = angle(value)
+        let from = centered ? angle(max(range.lowerBound, min(range.upperBound, 0))) : -Self.sweep
+        let inset = Self.arcWidth / 2
+        let body = size - 2 * (Self.arcWidth + 1.5)
         ZStack {
+            Arc(from: -Self.sweep, to: Self.sweep)
+                .stroke(Color.secondary.opacity(0.25), style: StrokeStyle(lineWidth: Self.arcWidth, lineCap: .butt))
+                .padding(inset)
+            Arc(from: from, to: a)
+                .stroke(tint, style: StrokeStyle(lineWidth: Self.arcWidth, lineCap: .butt))
+                .padding(inset)
+            if let marker {   // the session's value
+                Capsule().fill(Color.primary.opacity(0.8))
+                    .frame(width: 1.5, height: Self.arcWidth + 2)
+                    .offset(y: -(size / 2 - inset))
+                    .rotationEffect(.degrees(angle(marker)))
+            }
             Circle().fill(Color(nsColor: .controlColor))
                 .overlay(Circle().strokeBorder(Color.secondary.opacity(0.5), lineWidth: 0.5))
-                .shadow(color: .black.opacity(0.2), radius: 0.5, y: 0.5)
-            Arc(from: 0, to: Double(v) * sweep)
-                .stroke(tint, style: StrokeStyle(lineWidth: 3, lineCap: .round))
-                .padding(1.5)
+                .shadow(color: .black.opacity(0.25), radius: 0.5, y: 0.5)
+                .frame(width: body, height: body)
             Capsule().fill(Color.primary)
-                .frame(width: 2, height: Self.size / 2 - 3)
-                .offset(y: -(Self.size / 4) + 0.5)
-                .rotationEffect(.degrees(Double(v) * sweep))
+                .frame(width: 2, height: body / 2 - 2)
+                .offset(y: -(body / 4) + 1)
+                .rotationEffect(.degrees(a))
         }
-        .frame(width: Self.size, height: Self.size)
+        .frame(width: size, height: size)
         .contentShape(Circle())
         .gesture(DragGesture(minimumDistance: 0)
             .onChanged { d in
-                if start == nil { start = value; controller.beginContinuousEdit() }
-                let n = (start ?? 0) - Float(d.translation.height / Self.travel) * 2
-                value = max(-1, min(1, abs(n) < 0.02 ? 0 : n))   // a little catch at the centre
+                if last == nil { last = 0; controller.beginContinuousEdit() }
+                let dy = d.translation.height - (last ?? 0)
+                last = d.translation.height
+                let fine: CGFloat = NSEvent.modifierFlags.contains(.option) ? 5 : 1
+                let span = range.upperBound - range.lowerBound
+                var n = value - Float(dy / (Self.travel * fine)) * span
+                if centered, range.contains(0), abs(n) < span * 0.01, abs(value) >= span * 0.01 { n = 0 }  // a catch at the middle
+                value = max(range.lowerBound, min(range.upperBound, n))
             }
             .onEnded { d in
-                start = nil
+                last = nil
                 controller.endContinuousEdit(actionName)
                 if d.translation == .zero, NSApp.currentEvent?.clickCount == 2 { reset() }
             })
         .overlay(alignment: .top) {
-            if start != nil {
-                Text(Self.format(value))
+            if last != nil {
+                Text(format(value))
                     .font(.caption2.monospacedDigit().weight(.medium))
                     .padding(.horizontal, 5).padding(.vertical, 1)
                     .background(.regularMaterial, in: Capsule())
@@ -361,7 +337,7 @@ struct PanKnob: View {
         }
     }
 
-    /// An arc around the knob's edge, in degrees clockwise from the top.
+    /// An arc, in degrees clockwise from the top.
     struct Arc: Shape {
         let from: Double, to: Double
         func path(in r: CGRect) -> Path {
@@ -371,5 +347,43 @@ struct PanKnob: View {
                      clockwise: false)
             return p
         }
+    }
+}
+
+/// A knob with its name above and its value below, for the editing area.
+/// In song view, when the song has its own value (`overridden`), the name is
+/// highlighted and ↺ goes back to the session's (also a double-click).
+struct LabeledKnob: View {
+    let controller: SessionController
+    let label: String
+    @Binding var value: Float
+    let range: ClosedRange<Float>
+    var centered = false
+    var marker: Float?
+    var overridden = false
+    let actionName: String
+    let format: (Float) -> String
+    let reset: () -> Void
+
+    var body: some View {
+        VStack(spacing: 2) {
+            Text(label).font(.caption)
+                .foregroundStyle(overridden ? Color.accentColor : .primary)
+                .fontWeight(overridden ? .semibold : .regular)
+                .lineLimit(1).fixedSize()
+            Knob(controller: controller, value: $value, range: range, centered: centered,
+                 tint: overridden ? .orange : .accentColor, marker: marker, size: 38,
+                 actionName: actionName, format: format, reset: reset)
+            HStack(spacing: 2) {
+                Text(format(value)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                if overridden {
+                    Button(action: reset) { Image(systemName: "arrow.uturn.backward") }
+                        .buttonStyle(.borderless).controlSize(.mini)
+                        .help("Back to the session's setting (\(marker.map(format) ?? ""))")
+                }
+            }
+            .frame(height: 14)
+        }
+        .frame(minWidth: 64)
     }
 }

@@ -164,7 +164,7 @@ this Xcode's actool kept only two of its sizes):
   Never take a full-screen screenshot.
 - Test options: `-testSelect <song number>`, `-testSongView YES` (zoom to
   it), `-testZoom <pts/s>`, `-testTime <s>`, `-testTrack <track id>`,
-  `-testSolo <track id>`, `-testAlbumInfo YES`, `-testPublish YES`,
+  `-testSolo <track id>`, `-testEQBand <n>` (selects an advanced EQ band), `-testAlbumInfo YES`, `-testPublish YES`,
   `-testPublishGo YES` with `-publishRoot <folder>`, `-testIdentify YES`,
   `-testKeys YES` (arrows and Tab; writes `.keys.txt`), `-testStopAtEnd YES`, `-testSelection YES`,
   `-testAdd YES`, `-testIdentifyAll YES`, `-testClose YES`, `-testImport <R16> -importDestination
