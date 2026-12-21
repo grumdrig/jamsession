@@ -53,6 +53,8 @@ struct TrackEditor: View {
                     .background(PersistentPopover(isPresented: $controller.dynamicsDetailsOpen) {
                         DynamicsDetails(controller: controller, document: document, ti: ti)
                     })
+                    // Opaque: the song's edges go behind the knobs, not through them.
+                    .background(Color(nsColor: .windowBackgroundColor))
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { contentWidth = $0 }
                 }
                 Spacer(minLength: 0)
@@ -60,7 +62,18 @@ struct TrackEditor: View {
             .padding(.vertical, 6)
             .padding(.leading, leading)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(Color(nsColor: .windowBackgroundColor))
+            .background {
+                // Overriding a song: its edges carry on across this row, behind the knobs.
+                ZStack(alignment: .topLeading) {
+                    Color(nsColor: .windowBackgroundColor)
+                    if let s = controller.editingSongXs, let color = controller.songOutline {
+                        ForEach([s.left, s.right], id: \.self) { x in
+                            color.frame(width: 2).offset(x: x - 1)
+                        }
+                    }
+                }
+                .clipped()
+            }
             .overlay(alignment: .top) { line() }
             .overlay(alignment: .bottom) { line() }
         }
@@ -80,13 +93,12 @@ struct TrackEditor: View {
     /// The knobs' width, measured, for lining them up with the song.
     @State private var contentWidth: CGFloat = 0
 
-    /// Where the knobs start: overriding a song, at its left edge (or the
-    /// timeline's, if it's scrolled off), when they fit inside it.
+    /// Where the knobs start: overriding a song, as near its left edge as
+    /// they can while still fitting in view.
     var leading: CGFloat {
         let pad: CGFloat = 14
         guard let s = controller.editingSongXs, contentWidth > 0 else { return pad }
-        let left = max(s.left, 0), right = min(s.right, controller.timelineSpan.width)
-        return right - left >= contentWidth + 2 * pad ? left + pad : pad
+        return max(pad, min(s.left + pad, controller.timelineSpan.width - contentWidth - pad))
     }
 
     /// The mix being shown: overriding a song, the song's.
