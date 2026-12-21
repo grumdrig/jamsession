@@ -336,7 +336,7 @@ struct Knob: View {
 
 /// A knob with its name above and its value below, for the track editor.
 /// In song view, when the song has its own value (`overridden`), the name is
-/// highlighted and ↺ goes back to the session's (also a double-click).
+/// highlighted and the revert icon goes back to the session's (also a double-click).
 struct LabeledKnob: View {
     let controller: SessionController
     let label: String

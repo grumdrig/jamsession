@@ -136,13 +136,16 @@ title (or Song > Rename Song, ⌘R).
 
 ### The track editor
 
-A selected track's settings open below it: knobs for the EQ, compression and noise gate, and the ambience and reverb sends
-(level and pan are in the track's header). The area under the track's
+A selected track's settings open below it: knobs for the EQ, compression and noise gate (Dyn), and the ambience and reverb sends
+(level and pan are in the track's header), in three groups, each titled on
+its side at its left, with its buttons (details ⋯, revert) at the bottom. The area under the track's
 header is shaded with it, as one. With Song override on, they're the active
 song's settings. A song follows
 the session's setting until you change it there; a tick on a knob's arc
 marks the session's setting, the label turns highlighted (and the arc
-orange) when the song has its own, and ↺ goes back to the session's.
+orange) when the song has its own, and the revert icon (↶, by the value)
+goes back to the session's. Every revert-to-the-session's button is that
+icon.
 
 Turn a knob by dragging up or down (Option-drag to turn it finely); its
 coloured arc runs from the bottom, or for EQ gain and pan from the middle, to
@@ -155,8 +158,8 @@ setting). Knobs and sliders change as you drag, and a whole drag is one undo ste
   the level slider for 0 dB (with Song override, for the session's level).
 - **EQ**: three knobs (±12 dB), the gains of the eight-band EQ's 3rd, 5th
   and 7th bands (at first bells at 100 Hz and 1.16 kHz and a high shelf at
-  7 kHz; each knob is labelled with its band's frequency). The ⋯ under the
-  EQ's title, left of the knobs, shapes all eight bands (below).
+  7 kHz; each knob is labelled with its band's frequency). The ⋯ at the bottom
+  of the group's side, left of the knobs, shapes all eight bands (below).
 - **Compression**: none to heavy (labelled with its threshold, or Off), after GarageBand's: the threshold goes
   down to −40 dB at about 1.8:1 (Apple's compressor has no ratio setting, so
   it's a head room that averages that: gentler just over the threshold,
@@ -167,7 +170,7 @@ setting). Knobs and sliders change as you drag, and a whole drag is one undo ste
 - **Noise gate**: silences the track when it's quiet (hum, bleed); labelled
   with the level it closes below (or Off); turned up, it closes at louder levels, up to −30 dB. Its arc turns yellow while
   it's closed (silencing the track).
-- **Dynamics details**: the ⋯ left of the top of the Compression knob pops up the
+- **Dynamics details**: the ⋯ at the bottom of the Dyn group's side pops up the
   compressor's and gate's settings, each with a small slider: threshold,
   ratio (Apple's head room, shown alongside), attack, release, make-up gain;
   the gate's "closes below" (its expansion follows its knob). Moving the
@@ -181,7 +184,7 @@ setting). Knobs and sliders change as you drag, and a whole drag is one undo ste
   level in dB (halfway is −6 dB, all the way 0 dB), or Off.
 - **Master level** (in the transport bar), and a peak limiter so the mix never clips.
 
-**EQ details.** The ⋯ under the EQ's title pops up all eight bands on a graph
+**EQ details.** The EQ group's ⋯ pops up all eight bands on a graph
 (below the knobs, or above them when there's no room, so they stay in view; so does the
 compression details pop-up):
 a low cut, a low shelf, four bells, a high shelf and a high cut (the cuts
@@ -197,8 +200,8 @@ drawn behind the curve: grey before the EQ, teal after it, with a line at
 the recent peaks that falls slowly, so bursts like cymbal crashes show.
 With Song override on, the EQ is the song's own: the session's curve is
 drawn dashed behind the song's, a knob whose band differs shows the
-session's setting as a tick (double-click: back to it), and **↺ Session's**
-under the EQ's title (or Session's in the pop-up) puts all eight bands back to
+session's setting as a tick (double-click: back to it), and the revert icon
+above the EQ's ⋯ (or in the pop-up) puts all eight bands back to
 the session's. The pop-up stays open while you turn the knobs; its ✕, Esc,
 the ⋯ again, or selecting another track closes it.
 

@@ -4,7 +4,7 @@ import SwiftUI
 /// The selected track's settings, opened below it across the timeline: in
 /// the whole session, or with a song selected, in that song (a song follows
 /// the session's setting until it's changed there; the session's setting
-/// shows as a tick on each knob's arc, and ↺ goes back to it). The advanced
+/// shows as a tick on each knob's arc, and the revert icon goes back to it). The advanced
 /// EQ is edited in a pop-up.
 struct TrackEditor: View {
     @ObservedObject var controller: SessionController
@@ -29,7 +29,7 @@ struct TrackEditor: View {
                 } else {
                     HStack(alignment: .top, spacing: 14) {
                     eqGroup
-                    knobGroup {
+                    knobGroup("Dyn", side: { dynamicsDetailsButton }) {
                         knob("Compression", \.compression, 0...1,
                              help: "None to heavy, shown as its threshold: down to −40 dB, with make-up gain to match. "
                                  + "While playing, red over its arc: how far the track's being turned down (to 20 dB)",
@@ -37,7 +37,6 @@ struct TrackEditor: View {
                              reset: { controller.resetCompression(track: ti) },
                              meter: { compressorAttenuation / 20 },
                              format: { $0 <= 0 ? "Off" : dB(DynamicsSettings.threshold(for: $0)) })
-                            .overlay(alignment: .topLeading) { dynamicsDetailsButton.offset(x: -3, y: 20) }   // left of the dial's top
                         knob("Noise Gate", \.gate, 0...1,
                              help: "Silences the track when it's quiet (hum, bleed from other instruments): "
                                  + "shown as the level it closes below, up to −30 dB. While playing, its arc lights "
@@ -45,7 +44,7 @@ struct TrackEditor: View {
                              flash: { controller.dynamicsActivity(ti).gating },
                              format: { $0 <= 0 ? "Off" : dB(DynamicsSettings.gateThreshold(for: $0)) })
                     }
-                    knobGroup {
+                    knobGroup("Sends") {
                         knob("Ambience", \.ambience, 0...1, help: "How much goes to the master's ambience room (its send level)",
                              format: sendText)
                         knob("Reverb", \.reverb, 0...1, help: "How much goes to the master's reverb room (its send level)",
@@ -85,8 +84,8 @@ struct TrackEditor: View {
     /// Overriding a song with its own EQ: the session's, for comparison.
     var sessionBands: [EQBand]? { controller.songEditing && mix.bands != track.mix.bands ? track.mix.bands : nil }
 
-    /// "EQ" and its details (the eight bands' pop-up) beside its three knobs
-    /// (the gains of the EQ's 3rd, 5th and 7th bands).
+    /// The EQ's three knobs (the gains of its 3rd, 5th and 7th bands), and
+    /// its details (the eight bands' pop-up).
     var eqGroup: some View {
         let b = mix.bands
         func eqKnob(_ key: WritableKeyPath<TrackMix, Float>, _ k: Int) -> some View {
@@ -95,26 +94,18 @@ struct TrackEditor: View {
                         help: "The EQ's \(["3rd", "5th", "7th"][k / 2 - 1]) band (\(band.kind.title.lowercased()) at "
                             + "\(frequencyText(band.frequency))): its gain. Its details (⋯) shape all eight bands")
         }
-        return GroupBox {
-            HStack(alignment: .top, spacing: 8) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("EQ").font(.headline)
-                    eqDetailsButton
-                    if controller.overridesEQ(track: ti) {
-                        Button("↺ Session's") { controller.resetSongEQ(track: ti) }
-                            .buttonStyle(.borderless).controlSize(.mini)
-                            .help("Back to the session's EQ (all eight bands) in this song")
-                    }
-                }
-                HStack(alignment: .top, spacing: 6) {
-                    eqKnob(\.lowDB, 2)
-                    eqKnob(\.midDB, 4)
-                    eqKnob(\.highDB, 6)
-                }
+        return knobGroup("EQ", side: {
+            if controller.overridesEQ(track: ti) {
+                Button { controller.resetSongEQ(track: ti) } label: { Image(systemName: "arrow.uturn.backward") }
+                    .buttonStyle(.borderless).controlSize(.mini)
+                    .help("Back to the session's EQ in this song")
             }
-            .padding(4)
+            eqDetailsButton
+        }) {
+            eqKnob(\.lowDB, 2)
+            eqKnob(\.midDB, 4)
+            eqKnob(\.highDB, 6)
         }
-        .fixedSize()
     }
 
     func frequencyText(_ f: Float) -> String {
@@ -155,7 +146,7 @@ struct TrackEditor: View {
                 }
                 Spacer()
                 if controller.overridesEQ(track: ti) {
-                    Button("Session's") { controller.resetSongEQ(track: ti) }
+                    Button { controller.resetSongEQ(track: ti) } label: { Image(systemName: "arrow.uturn.backward") }
                         .controlSize(.small)
                         .help("Back to the session's EQ in this song")
                 }
@@ -185,7 +176,7 @@ struct TrackEditor: View {
         return max(0, l.reduction)
     }
 
-    /// Left of the top of the Compression knob: its details (the dynamics unit's
+    /// Under the dynamics knobs' title: their details (the dynamics unit's
     /// settings and levels), in a pop-up that stays open while knobs turn.
     var dynamicsDetailsButton: some View {
         Button {
@@ -210,9 +201,21 @@ struct TrackEditor: View {
         return String(format: "%.0f dB", r == 0 ? 0 : r).replacingOccurrences(of: "-", with: "−")
     }
 
-    func knobGroup<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+    /// A group of knobs, its title turned on its side at the left (top), and
+    /// its buttons (details, back to the session's) under it (bottom).
+    func knobGroup<Side: View, Content: View>(_ title: String, @ViewBuilder side: () -> Side = { EmptyView() },
+                                              @ViewBuilder _ content: () -> Content) -> some View {
         GroupBox {
-            HStack(alignment: .top, spacing: 6, content: content).padding(4)
+            HStack(alignment: .top, spacing: 8) {
+                VStack(spacing: 4) {
+                    Sideways { Text(title).font(.headline).fixedSize().rotationEffect(.degrees(-90)) }
+                    Spacer(minLength: 0)
+                    side()
+                }
+                .frame(width: 16)
+                HStack(alignment: .top, spacing: 6, content: content)
+            }
+            .padding(4)
         }
         .fixedSize()
     }
@@ -240,5 +243,18 @@ struct TrackEditor: View {
             meter: meter, flash: flash)
             .help(help + ". Drag up or down to turn (Option: finely); double-click "
                   + (inSong ? "for the session's setting" : "to reset"))
+    }
+}
+
+/// Its content turned on its side (rotated a quarter turn), taking up the
+/// turned size, so it lays out as it looks.
+struct Sideways: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let v = subviews.first else { return .zero }
+        let s = v.sizeThatFits(.unspecified)
+        return CGSize(width: s.height, height: s.width)
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: CGPoint(x: bounds.midX, y: bounds.midY), anchor: .center, proposal: .unspecified)
     }
 }
