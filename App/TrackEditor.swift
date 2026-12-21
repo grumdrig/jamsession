@@ -30,17 +30,19 @@ struct TrackEditor: View {
                     eqGroup
                     knobGroup {
                         knob("Compression", \.compression, 0...1,
-                             help: "None to heavy: the threshold, down to −40 dB, with make-up gain to match. "
+                             help: "None to heavy, shown as its threshold: down to −40 dB, with make-up gain to match. "
                                  + "While playing, red over its arc: how far the track's being turned down (to 20 dB)",
                              set: { controller.setCompression(track: ti, $0) },
                              reset: { controller.resetCompression(track: ti) },
-                             meter: { compressorAttenuation / 20 })
+                             meter: { compressorAttenuation / 20 },
+                             format: { $0 <= 0 ? "Off" : dB(DynamicsSettings.threshold(for: $0)) })
                             .overlay(alignment: .bottomTrailing) { dynamicsDetailsButton }
                         knob("Noise Gate", \.gate, 0...1,
                              help: "Silences the track when it's quiet (hum, bleed from other instruments): "
-                                 + "more closes it at louder levels, up to -30 dB. While playing, its arc lights "
+                                 + "shown as the level it closes below, up to −30 dB. While playing, its arc lights "
                                  + "yellow while it's closed",
-                             flash: { controller.dynamicsActivity(ti).gating })
+                             flash: { controller.dynamicsActivity(ti).gating },
+                             format: { $0 <= 0 ? "Off" : dB(DynamicsSettings.gateThreshold(for: $0)) })
                     }
                     knobGroup {
                         knob("Ambience", \.ambience, 0...1, help: "How much goes to the master's ambience room")
@@ -194,6 +196,9 @@ struct TrackEditor: View {
 
     // MARK: knobs
 
+    /// A whole-dB level, with a real minus sign.
+    func dB(_ v: Float) -> String { String(format: "%.0f dB", v).replacingOccurrences(of: "-", with: "−") }
+
     func knobGroup<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         GroupBox {
             HStack(alignment: .top, spacing: 6, content: content).padding(4)
@@ -202,14 +207,15 @@ struct TrackEditor: View {
     }
 
     /// A knob for one of the track's settings (with a song selected, the song's).
-    /// 0...1 settings show as a percentage, others in dB.
+    /// 0...1 settings show as a percentage, others in dB, unless `format` says.
     func knob(_ label: String, _ key: WritableKeyPath<TrackMix, Float>,
               _ range: ClosedRange<Float>, centered: Bool = false, help: String,
               set: ((Float) -> Void)? = nil, reset: (() -> Void)? = nil,
-              meter: (() -> Float?)? = nil, flash: (() -> Bool)? = nil) -> some View {
+              meter: (() -> Float?)? = nil, flash: (() -> Bool)? = nil,
+              format: ((Float) -> String)? = nil) -> some View {
         let inSong = controller.editingSongIndex != nil
-        let format: (Float) -> String = range == 0...1 ? { String(format: "%.0f%%", $0 * 100) }
-                                                       : { String(format: "%+.1f dB", $0) }
+        let format: (Float) -> String = format ?? (range == 0...1 ? { String(format: "%.0f%%", $0 * 100) }
+                                                                 : { String(format: "%+.1f dB", $0) })
         return LabeledKnob(
             controller: controller, label: label,
             value: Binding(get: { controller.mix(track: ti)[keyPath: key] },
