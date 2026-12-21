@@ -177,7 +177,8 @@ setting). Knobs and sliders change as you drag, and a whole drag is one undo ste
   while you turn the knobs; its ✕, Esc, the ⋯ again, or selecting another
   track closes it.
 - **Ambience** and **reverb** (under Sends): sends to two shared rooms, chosen in
-  Session Settings (small room to cathedral).
+  Session Settings (small room to cathedral). Each knob shows its send
+  level in dB (halfway is −6 dB, all the way 0 dB), or Off.
 - **Master level** (in the transport bar), and a peak limiter so the mix never clips.
 
 **EQ details.** The ⋯ by the EQ's title pops up all eight bands on a graph

@@ -46,8 +46,10 @@ struct TrackEditor: View {
                              format: { $0 <= 0 ? "Off" : dB(DynamicsSettings.gateThreshold(for: $0)) })
                     }
                     knobGroup {
-                        knob("Ambience", \.ambience, 0...1, help: "How much goes to the master's ambience room")
-                        knob("Reverb", \.reverb, 0...1, help: "How much goes to the master's reverb room")
+                        knob("Ambience", \.ambience, 0...1, help: "How much goes to the master's ambience room (its send level)",
+                             format: sendText)
+                        knob("Reverb", \.reverb, 0...1, help: "How much goes to the master's reverb room (its send level)",
+                             format: sendText)
                     }
                     }
                     // The details pop up below the knobs (or above, without room), not over them.
@@ -201,8 +203,14 @@ struct TrackEditor: View {
 
     // MARK: knobs
 
+    /// A send's level (0...1, as a gain): Off, or in dB.
+    func sendText(_ v: Float) -> String { v <= 0 ? "Off" : dB(20 * log10(v)) }
+
     /// A whole-dB level, with a real minus sign.
-    func dB(_ v: Float) -> String { String(format: "%.0f dB", v).replacingOccurrences(of: "-", with: "−") }
+    func dB(_ v: Float) -> String {
+        let r = v.rounded()
+        return String(format: "%.0f dB", r == 0 ? 0 : r).replacingOccurrences(of: "-", with: "−")
+    }
 
     func knobGroup<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         GroupBox {
