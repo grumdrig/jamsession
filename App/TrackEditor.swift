@@ -27,6 +27,7 @@ struct TrackEditor: View {
                     Text("No audio in this song: nothing to set.")
                         .foregroundStyle(.secondary).padding(.top, 20)
                 } else {
+                    HStack(alignment: .top, spacing: 14) {
                     eqGroup
                     knobGroup {
                         knob("Compression", \.compression, 0...1,
@@ -48,6 +49,12 @@ struct TrackEditor: View {
                         knob("Ambience", \.ambience, 0...1, help: "How much goes to the master's ambience room")
                         knob("Reverb", \.reverb, 0...1, help: "How much goes to the master's reverb room")
                     }
+                    }
+                    // The details pop up below the knobs (or above, without room), not over them.
+                    .background(PersistentPopover(isPresented: $controller.advancedEQOpen) { advancedEditor })
+                    .background(PersistentPopover(isPresented: $controller.dynamicsDetailsOpen) {
+                        DynamicsDetails(controller: controller, document: document, ti: ti)
+                    })
                 }
                 Spacer(minLength: 0)
             }
@@ -76,7 +83,7 @@ struct TrackEditor: View {
     /// Overriding a song with its own EQ: the session's, for comparison.
     var sessionBands: [EQBand]? { controller.songEditing && mix.bands != track.mix.bands ? track.mix.bands : nil }
 
-    /// "EQ" and its details (the eight bands' pop-up) over its three knobs
+    /// "EQ" and its details (the eight bands' pop-up) beside its three knobs
     /// (the gains of the EQ's 3rd, 5th and 7th bands).
     var eqGroup: some View {
         let b = mix.bands
@@ -87,16 +94,17 @@ struct TrackEditor: View {
                             + "\(frequencyText(band.frequency))): its gain. Its details (⋯) shape all eight bands")
         }
         return GroupBox {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 4) {
-                    Text("EQ").font(.headline)
+            HStack(alignment: .top, spacing: 8) {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 4) {
+                        Text("EQ").font(.headline)
+                        eqDetailsButton
+                    }
                     if controller.overridesEQ(track: ti) {
                         Button("↺ Session's") { controller.resetSongEQ(track: ti) }
                             .buttonStyle(.borderless).controlSize(.mini)
                             .help("Back to the session's EQ (all eight bands) in this song")
                     }
-                    Spacer()
-                    eqDetailsButton
                 }
                 HStack(alignment: .top, spacing: 6) {
                     eqKnob(\.lowDB, 2)
@@ -110,11 +118,11 @@ struct TrackEditor: View {
     }
 
     func frequencyText(_ f: Float) -> String {
-        f >= 1000 ? String(format: f.truncatingRemainder(dividingBy: 1000) == 0 ? "%.0f kHz" : "%.1f kHz", f / 1000)
-                  : String(format: "%.0f Hz", f)
+        // Up to three significant figures, without trailing zeros: 100 Hz, 1.16 kHz, 7 kHz.
+        f >= 1000 ? String(format: "%g kHz", (f / 10).rounded() / 100) : String(format: "%.0f Hz", f)
     }
 
-    /// By the EQ's title: the eight bands, in a pop-up that stays open while knobs turn.
+    /// By the EQ's title: the eight bands, in a pop-up (below the knobs) that stays open while knobs turn.
     var eqDetailsButton: some View {
         Button {
             controller.advancedEQOpen.toggle()
@@ -125,7 +133,6 @@ struct TrackEditor: View {
         }
         .buttonStyle(.borderless)
         .help("Details: all eight of the EQ's bands, on a graph over the track's spectrum")
-        .background(PersistentPopover(isPresented: $controller.advancedEQOpen) { advancedEditor })
     }
 
     /// The 8-band EQ's pop-up: closed by its ✕, Esc, or clicking away.
@@ -190,9 +197,6 @@ struct TrackEditor: View {
         }
         .buttonStyle(.borderless)
         .help("Details: the compressor and noise gate's settings, and their levels while playing")
-        .background(PersistentPopover(isPresented: $controller.dynamicsDetailsOpen) {
-            DynamicsDetails(controller: controller, document: document, ti: ti)
-        })
     }
 
     // MARK: knobs

@@ -174,7 +174,7 @@ this Xcode's actool kept only two of its sizes):
   copies only by their own pid; never `pkill` by name.
 - Checking the UI: launch a separate copy on a **copy** of a session (never
   one the user has open) with `-testSnapshot <file.png>`; the window draws
-  itself (and any pop-ups showing, as `<file>.popup<n>.png`) into the PNG after `-testSnapshotDelay` seconds (default 4; the
+  itself (and any pop-ups showing, as `<file>.popup<n>.png`, with `.popup<n>.txt` giving where each is in the window) into the PNG after `-testSnapshotDelay` seconds (default 4; the
   sidebar comes out blank). Also pass `-ApplePersistenceIgnoreState YES`.
   Never take a full-screen screenshot.
 - Test options: `-testSelect <song number>` (playhead to its start, making it

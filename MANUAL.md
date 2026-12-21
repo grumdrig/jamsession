@@ -154,9 +154,9 @@ setting). Knobs and sliders change as you drag, and a whole drag is one undo ste
 - **Level** (−36 to +12 dB) and **pan**, in the track's header. Double-click
   the level slider for 0 dB (with Song override, for the session's level).
 - **EQ**: three knobs (±12 dB), the gains of the eight-band EQ's 3rd, 5th
-  and 7th bands (at first a bell at 250 Hz, a bell at 2.5 kHz and a high shelf
-  at 10 kHz; each knob is labelled with its band's frequency). The ⋯ by the
-  EQ's title shapes all eight bands (below).
+  and 7th bands (at first bells at 100 Hz and 1.16 kHz and a high shelf at
+  7 kHz; each knob is labelled with its band's frequency). The ⋯ by the
+  EQ's title, left of the knobs, shapes all eight bands (below).
 - **Compression**: none to heavy (labelled with its threshold, or Off), after GarageBand's: the threshold goes
   down to −40 dB at about 1.8:1 (Apple's compressor has no ratio setting, so
   it's a head room that averages that: gentler just over the threshold,
@@ -180,7 +180,9 @@ setting). Knobs and sliders change as you drag, and a whole drag is one undo ste
   Session Settings (small room to cathedral).
 - **Master level** (in the transport bar), and a peak limiter so the mix never clips.
 
-**EQ details.** The ⋯ by the EQ's title pops up all eight bands on a graph:
+**EQ details.** The ⋯ by the EQ's title pops up all eight bands on a graph
+(below the knobs, or above them when there's no room, so they stay in view; so does the
+compression details pop-up):
 a low cut, a low shelf, four bells, a high shelf and a high cut (the cuts
 start off). The three knobs are the 3rd, 5th and 7th bands' gains, so
 turning one moves its point, and dragging the point turns the knob (turning a

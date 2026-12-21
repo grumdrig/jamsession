@@ -46,14 +46,14 @@ public struct EQBand: Codable, Sendable, Equatable {
 /// shelf and a high cut), on Apple's EQ unit like the simple one.
 public enum ParametricEQ {
     public static let defaults: [EQBand] = [
-        EQBand(.lowCut, 40, on: false),
+        EQBand(.lowCut, 20, on: false),
         EQBand(.lowShelf, 100),
-        EQBand(.bell, 250),
-        EQBand(.bell, 800),
-        EQBand(.bell, 2500),
-        EQBand(.bell, 6000),
-        EQBand(.highShelf, 10000),
-        EQBand(.highCut, 16000, on: false),
+        EQBand(.bell, 100),
+        EQBand(.bell, 500),
+        EQBand(.bell, 1160),
+        EQBand(.bell, 3500),
+        EQBand(.highShelf, 7000),
+        EQBand(.highCut, 17000, on: false),
     ]
     public static let frequencies: ClosedRange<Float> = 20...20000
     public static let gains: ClosedRange<Float> = -18...18

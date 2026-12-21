@@ -1049,6 +1049,12 @@ final class SessionController: ObservableObject {
                       let r = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { continue }
                 v.cacheDisplay(in: v.bounds, to: r)
                 try? r.representation(using: .png, properties: [:])?.write(to: URL(filePath: path + ".popup\(n).png"))
+                if let window {   // where it is, from the window's top left (y down)
+                    let f = w.frame, wf = window.frame
+                    try? String(format: "x %.0f…%.0f, y %.0f…%.0f in a %.0f×%.0f window", f.minX - wf.minX, f.maxX - wf.minX,
+                                wf.maxY - f.maxY, wf.maxY - f.minY, wf.width, wf.height)
+                        .write(to: URL(filePath: path + ".popup\(n).txt"), atomically: true, encoding: .utf8)
+                }
             }
             let edited = window?.isDocumentEdited ?? false
             // -testSaveTwice YES: three edits, each autosaved, then a plain save;
