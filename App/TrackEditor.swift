@@ -37,7 +37,7 @@ struct TrackEditor: View {
                              reset: { controller.resetCompression(track: ti) },
                              meter: { compressorAttenuation / 20 },
                              format: { $0 <= 0 ? "Off" : dB(DynamicsSettings.threshold(for: $0)) })
-                            .overlay(alignment: .bottomTrailing) { dynamicsDetailsButton }
+                            .overlay(alignment: .topLeading) { dynamicsDetailsButton.offset(x: -3, y: 20) }   // left of the dial's top
                         knob("Noise Gate", \.gate, 0...1,
                              help: "Silences the track when it's quiet (hum, bleed from other instruments): "
                                  + "shown as the level it closes below, up to −30 dB. While playing, its arc lights "
@@ -98,10 +98,8 @@ struct TrackEditor: View {
         return GroupBox {
             HStack(alignment: .top, spacing: 8) {
                 VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 4) {
-                        Text("EQ").font(.headline)
-                        eqDetailsButton
-                    }
+                    Text("EQ").font(.headline)
+                    eqDetailsButton
                     if controller.overridesEQ(track: ti) {
                         Button("↺ Session's") { controller.resetSongEQ(track: ti) }
                             .buttonStyle(.borderless).controlSize(.mini)
@@ -124,7 +122,7 @@ struct TrackEditor: View {
         f >= 1000 ? String(format: "%g kHz", (f / 10).rounded() / 100) : String(format: "%.0f Hz", f)
     }
 
-    /// By the EQ's title: the eight bands, in a pop-up (below the knobs) that stays open while knobs turn.
+    /// Under the EQ's title: the eight bands, in a pop-up (below the knobs) that stays open while knobs turn.
     var eqDetailsButton: some View {
         Button {
             controller.advancedEQOpen.toggle()
@@ -187,7 +185,7 @@ struct TrackEditor: View {
         return max(0, l.reduction)
     }
 
-    /// In the Compression knob's corner: its details (the dynamics unit's
+    /// Left of the top of the Compression knob: its details (the dynamics unit's
     /// settings and levels), in a pop-up that stays open while knobs turn.
     var dynamicsDetailsButton: some View {
         Button {

@@ -155,7 +155,7 @@ setting). Knobs and sliders change as you drag, and a whole drag is one undo ste
   the level slider for 0 dB (with Song override, for the session's level).
 - **EQ**: three knobs (±12 dB), the gains of the eight-band EQ's 3rd, 5th
   and 7th bands (at first bells at 100 Hz and 1.16 kHz and a high shelf at
-  7 kHz; each knob is labelled with its band's frequency). The ⋯ by the
+  7 kHz; each knob is labelled with its band's frequency). The ⋯ under the
   EQ's title, left of the knobs, shapes all eight bands (below).
 - **Compression**: none to heavy (labelled with its threshold, or Off), after GarageBand's: the threshold goes
   down to −40 dB at about 1.8:1 (Apple's compressor has no ratio setting, so
@@ -167,7 +167,7 @@ setting). Knobs and sliders change as you drag, and a whole drag is one undo ste
 - **Noise gate**: silences the track when it's quiet (hum, bleed); labelled
   with the level it closes below (or Off); turned up, it closes at louder levels, up to −30 dB. Its arc turns yellow while
   it's closed (silencing the track).
-- **Dynamics details**: the ⋯ in the Compression knob's corner pops up the
+- **Dynamics details**: the ⋯ left of the top of the Compression knob pops up the
   compressor's and gate's settings, each with a small slider: threshold,
   ratio (Apple's head room, shown alongside), attack, release, make-up gain;
   the gate's "closes below" (its expansion follows its knob). Moving the
@@ -181,7 +181,7 @@ setting). Knobs and sliders change as you drag, and a whole drag is one undo ste
   level in dB (halfway is −6 dB, all the way 0 dB), or Off.
 - **Master level** (in the transport bar), and a peak limiter so the mix never clips.
 
-**EQ details.** The ⋯ by the EQ's title pops up all eight bands on a graph
+**EQ details.** The ⋯ under the EQ's title pops up all eight bands on a graph
 (below the knobs, or above them when there's no room, so they stay in view; so does the
 compression details pop-up):
 a low cut, a low shelf, four bells, a high shelf and a high cut (the cuts
@@ -198,7 +198,7 @@ the recent peaks that falls slowly, so bursts like cymbal crashes show.
 With Song override on, the EQ is the song's own: the session's curve is
 drawn dashed behind the song's, a knob whose band differs shows the
 session's setting as a tick (double-click: back to it), and **↺ Session's**
-by the EQ's title (or Session's in the pop-up) puts all eight bands back to
+under the EQ's title (or Session's in the pop-up) puts all eight bands back to
 the session's. The pop-up stays open while you turn the knobs; its ✕, Esc,
 the ⋯ again, or selecting another track closes it.
 
