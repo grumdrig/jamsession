@@ -21,7 +21,7 @@ struct AlbumInfoForm: View {
                 SessionTextField(placeholder: session.name, value: session.title) { v in
                     controller.modify("Change Album Title") { $0.title = v }
                 }
-                .help("Also the album folder's name (without / \\ : * ? \" < > |)")
+                .help("Also the album folder name")
             }
             let folder = Publisher.folderName(session.albumTitle)
             if folder != session.albumTitle {
@@ -66,8 +66,7 @@ struct LoudnessSetting: View {
             }
             .disabled(!master.normalizeLoudness)
         }
-        .help("When publishing, turn each song up or down to this loudness (a limiter keeps the peaks under −1 dBFS), "
-              + "so the songs play at the same volume. −14 LUFS is what most streaming services play at.")
+        .help("Publish every song at this loudness (streaming: −14 LUFS)")
     }
 }
 
@@ -126,7 +125,7 @@ struct SessionSettingsSheet: View {
                         ForEach(reverbRooms, id: \.1) { Text($0.0).tag($0.1) }
                     }
                     .labelsHidden()
-                    .help("The room the tracks' ambience sends go to")
+                    .help("Ambience room")
                 }
                 GridRow {
                     Text("Reverb")
@@ -135,7 +134,7 @@ struct SessionSettingsSheet: View {
                         ForEach(reverbRooms, id: \.1) { Text($0.0).tag($0.1) }
                     }
                     .labelsHidden()
-                    .help("The room the tracks' reverb sends go to")
+                    .help("Reverb room")
                 }
             }
             .padding(4)
@@ -156,9 +155,9 @@ struct SessionSettingsSheet: View {
                     .disabled(present.isEmpty)
                     .controlSize(.small)
                     .padding(.top, 4)
-                    .help(present.isEmpty ? "The R16 recording isn't there any more (or its drive isn't connected)."
-                                          : "Moves " + present.map { $0.path(percentEncoded: false) }.joined(separator: ", ")
-                                            + " to the Trash. The session keeps its own copy of the audio.")
+                    .help(present.isEmpty ? "Original not found"
+                                          : "Trash " + present.map { $0.path(percentEncoded: false) }.joined(separator: ", ")
+                                            + " (the session has its own copy)")
             }
             .foregroundStyle(.secondary)
             .padding(4)
@@ -178,19 +177,17 @@ struct SessionSettingsSheet: View {
                         let date = found?.0.saved.map { $0.formatted(date: .abbreviated, time: .omitted) }
                         Text("\(owner)'s, saved \(date ?? "before")").foregroundStyle(.secondary)
                         Button("Use Band Default") { controller.useBandMix() }
-                            .help("Give the tracks the band's default levels, pans, effects, instruments and order, "
-                                  + "and its master (one undo step)")
+                            .help("Apply the band's mix")
                     case .reaper?:
                         Text("\(owner) has none saved yet; its REAPER template has levels, pans and sends")
                             .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         Button("Use REAPER Template Mix") { controller.useBandMix() }
-                            .help("Levels, pans, mutes and ambience/reverb sends from the band's template.RPP. "
-                                  + "Its plugins (ReaComp, ReaEQ…) can't be read, so levels may need adjusting.")
+                            .help("From template.RPP (no plugins)")
                     case nil:
                         Text("\(owner) has none saved yet").foregroundStyle(.secondary)
                     }
                     Button("Save as Band Default…") { controller.saveBandMix() }
-                        .help("New sessions of the band will start with this mix")
+                        .help("Default for new sessions")
                 } else {
                     Text("This session has no band").foregroundStyle(.secondary)
                 }

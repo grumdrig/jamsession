@@ -139,7 +139,7 @@ struct SessionCommands: Commands {
         CommandGroup(after: .toolbar) {
             Button("Deselect All") { controller?.deselectAll() }
                 .disabled(controller == nil)
-                .help("Deselect the track and the timeline selection")
+                .help("Deselect")
             Button("Zoom to Song") { controller?.zoomToSong() }
                 .keyboardShortcut("2")
                 .disabled(controller?.activeSongID == nil)

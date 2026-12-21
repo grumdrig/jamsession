@@ -101,7 +101,7 @@ struct TransportBar: View {
             Button { controller.togglePlay() } label: {
                 Image(systemName: controller.isPlaying ? "pause.fill" : "play.fill").frame(width: 18)
             }
-            .help("Play or pause (Space); from the start of the timeline selection, if any")
+            .help("Play/pause (Space)")
             Button { controller.loop.toggle() } label: {
                 Image(systemName: "repeat")
                     .foregroundStyle(controller.loop ? Color.accentColor : .primary)
@@ -109,8 +109,7 @@ struct TransportBar: View {
                     .background(controller.loop ? Color.accentColor.opacity(0.2) : .clear,
                                 in: RoundedRectangle(cornerRadius: 4))
             }
-            .help("Loop (\(controller.loop ? "on" : "off")): play the timeline selection (or else the selected song) "
-                  + "over and over")
+            .help("Loop selection or song")
             TimelineView(.periodic(from: .now, by: 0.1)) { _ in
                 Text("\(clock(controller.position)) / \(clock(controller.duration))")
                     .font(.body.monospacedDigit())
@@ -123,11 +122,11 @@ struct TransportBar: View {
                 let inSong = controller.session.songIndex(at: controller.position) != nil
                 HStack(spacing: 10) {
                     Button("Split") { controller.splitAtPlayhead() }.disabled(!inSong)
-                        .help(inSong ? "Split the song at the playhead (⌘T)" : "Move the playhead into a song to split it")
+                        .help(inSong ? "Split song at playhead (⌘T)" : "Split (playhead not in a song)")
                     Button("Add") { controller.addSongFromSelection() }.disabled(controller.addableSpan == nil)
-                        .help(controller.timeSelection == nil ? "Drag across the tracks to select where a new song is"
-                              : controller.addableSpan == nil ? "The selection is already in a song"
-                              : "Make a song of the timeline selection (the part not in a song already) (⇧⌘A)")
+                        .help(controller.timeSelection == nil ? "Add song (select a time range first)"
+                              : controller.addableSpan == nil ? "Already a song"
+                              : "Add song from selection (⇧⌘A)")
                 }
             }
             Divider().frame(height: 18)
@@ -139,14 +138,13 @@ struct TransportBar: View {
                 .help("Zoom to fit (⌘0)")
             Button { controller.zoomToSong() } label: { Image(systemName: "arrow.right.and.line.vertical.and.arrow.left") }
                 .disabled(controller.activeSongID == nil)
-                .help("Zoom to the song the playhead's in (⌘2)")
+                .help("Zoom to song (⌘2)")
             Toggle(isOn: $controller.follow) { Image(systemName: "arrow.right.to.line") }
-                .toggleStyle(.button).help("Follow the playhead while playing")
+                .toggleStyle(.button).help("Follow playhead")
             Spacer()
             Button("Session Settings…") { controller.showSessionSettings = true }
                 .buttonStyle(.bordered)
-                .help("The album details, loudness, the rooms the tracks' sends go to, a summary of the "
-                      + "session, and the band's default mix (⌥⌘I)")
+                .help("Album, loudness, rooms, band mix (⌥⌘I)")
         }
         .buttonStyle(.borderless)
         .padding(.horizontal, 10)
@@ -176,7 +174,7 @@ extension TransportBar {
                     controller.modify("Reset Master Level") { $0.master.gainDB = 0 }
                 }
         }
-        .help("Master level: the whole mix (double-click the value for 0 dB)")
+        .help("Master level")
     }
 }
 

@@ -26,7 +26,7 @@ struct SongInfoView: View {
                     if song.nameGuessed {
                         Button("Confirm") { controller.confirmName(song.id) }
                             .controlSize(.small)
-                            .help("The name is a guess from the band's song library; confirm it's right (⌘K)")
+                            .help("Guessed name: confirm (⌘K)")
                     }
                 }
                 HStack(alignment: .top, spacing: 14) {
@@ -45,8 +45,7 @@ struct SongInfoView: View {
                 HStack(spacing: 6) {
                     Button("Suggest Levels") { controller.suggestLevels(song: song.id) }
                         .disabled(controller.suggesting)
-                        .help("Set this song's track levels to bring it back to the session's usual balance "
-                              + "(measured over every song). Song > Suggest Levels with no song selected does every song.")
+                        .help("Match the session's usual balance")
                     if controller.suggesting { ProgressView().controlSize(.small) }
                 }
                 Text(song.tracks.isEmpty ? "Every track follows the session's settings"
@@ -117,7 +116,7 @@ struct IdentifyMatches: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)
-                .help(m.name == current ? "That's its name already (click to confirm it)" : "Name the song \u{201C}\(m.name)\u{201D}")
+                .help(m.name == current ? "Confirm" : "Use this name")
             }
             Text("Click a name to use it.").font(.caption).foregroundStyle(.secondary)
         }

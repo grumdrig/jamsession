@@ -196,7 +196,7 @@ struct MeterBar: View {
             }
             .frame(height: 4)
         }
-        .help("Level while playing; the tick marks the recent peak")
+        .help("Level (tick: recent peak)")
     }
 
     static func fraction(_ db: Double) -> CGFloat { CGFloat(max(0, min(1, (db + 60) / 60))) }
@@ -368,7 +368,7 @@ struct LabeledKnob: View {
                 if overridden {
                     Button(action: reset) { Image(systemName: "arrow.uturn.backward") }
                         .buttonStyle(.borderless).controlSize(.mini)
-                        .help("Back to the session's setting (\(marker.map(format) ?? ""))")
+                        .help("Revert to session (\(marker.map(format) ?? ""))")
                 }
             }
             .frame(height: 14)

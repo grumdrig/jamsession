@@ -173,8 +173,7 @@ struct AdvancedEQView: View {
             if dragging != nil { controller.endContinuousEdit("Change EQ") }
             dragging = nil
         })
-        .help("Drag a point: across for its frequency, up and down for its gain. Grey: the track before the EQ; "
-              + "coloured: after it, with a line at its recent peaks (while playing).")
+        .help("Drag points: frequency, gain")
     }
 
     // MARK: The selected band
@@ -184,7 +183,7 @@ struct AdvancedEQView: View {
             if let k = selected, bands.indices.contains(k) {
                 let b = bands[k]
                 // Lit in the band's colour.
-                LightSwitch(label: "Enable", isOn: b.on, color: Self.colors[k], help: "Whether this band is part of the EQ") {
+                LightSwitch(label: "Enable", isOn: b.on, color: Self.colors[k], help: "Band on/off") {
                     change(k, b.on ? "Turn EQ Band Off" : "Turn EQ Band On") { $0.on.toggle() }
                 }
                 HStack(spacing: 16) {
@@ -194,10 +193,10 @@ struct AdvancedEQView: View {
                     .labelsHidden().fixedSize()
                     // Frequency and gain: drag the band's point on the graph.
                     Text(frequencyText(b.frequency)).monospacedDigit().fixedSize()
-                        .help("The band's frequency: drag its point across the graph")
+                        .help("Frequency")
                     if b.kind.hasGain {
                         Text(String(format: "%+.1f dB", b.gainDB)).monospacedDigit().fixedSize()
-                            .help("The band's gain: drag its point up or down")
+                            .help("Gain")
                     }
                     if b.kind.hasWidth {
                         bandKnob(k, label: String(format: "%.2f oct", b.width), "Width",
@@ -223,7 +222,7 @@ struct AdvancedEQView: View {
                  actionName: "Change EQ", format: { _ in label }, reset: {}, bubble: false)
             Text(label).monospacedDigit().fixedSize()
         }
-        .help(name + ": drag up or down to turn (Option: finely)")
+        .help(name)
     }
 
     func frequencyText(_ f: Float) -> String {

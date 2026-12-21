@@ -54,8 +54,7 @@ struct SongLaneHeader: View {
             Toggle("Song override", isOn: $controller.overrideSongs)
                 .toggleStyle(.checkbox)
                 .font(.callout)
-                .help("Change the settings of the song the playhead's in (its levels, mutes, pans and effects) "
-                      + "rather than the whole session's")
+                .help("Edit this song's mix, not the session's")
             HStack(spacing: 4) {
                 if let si = controller.editingSongIndex {
                     let song = controller.session.songs[si]
@@ -112,7 +111,7 @@ struct TrackHeader: View {
                     InstrumentIcon(instrument: track.shownInstrument)
                 }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                .help("The instrument (click to change)")
+                .help("Instrument")
                 EditableName(name: track.name, font: .callout.weight(.medium),
                              help: "Double-click to rename",
                              singleClick: { controller.toggleTrack(track.id) }) { controller.renameTrack(index, to: $0) }
@@ -120,16 +119,16 @@ struct TrackHeader: View {
             if !controller.hasAudio(track: index) {
                 Text("No audio in this song").font(.caption).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .help("This track is silent in this song (an unplugged mic?), so it has nothing to mix here")
+                    .help("Silent in this song")
             } else {
             HStack(spacing: 4) {
                 Toggle("M", isOn: Binding(get: { mix.mute }, set: { controller.setMute(track: index, $0) }))
                     .toggleStyle(.button).controlSize(.mini)
-                    .help(controller.songEditing ? "Mute in this song" : "Mute")
+                    .help("Mute")
                 Toggle("S", isOn: Binding(get: { controller.soloed.contains(track.id) },
                                           set: { _ in controller.toggleSolo(track.id) }))
                     .toggleStyle(.button).controlSize(.mini)
-                    .help("Solo (while listening; not saved)")
+                    .help("Solo")
                 Slider(value: Binding(get: { mix.gainDB }, set: { controller.setValue(track: index, \.gainDB, $0) }),
                        in: -36...12) { editing in
                     dragging = editing
@@ -147,10 +146,7 @@ struct TrackHeader: View {
                 .overlay(alignment: .bottomLeading) {   // overriding a song: a tick at the session's level
                     if controller.songEditing { SliderTick(fraction: CGFloat((track.mix.gainDB + 36) / 48)) }
                 }
-                .help((controller.songEditing ? "Level in this song: " : "Level: ")
-                      + String(format: "%+.1f dB", mix.gainDB)
-                      + (controller.overrides(track: index, \.gainDB) ? " (differs from the session's; orange)" : "")
-                      + (controller.songEditing ? ". Double-click for the session's level" : ". Double-click for 0 dB"))
+                .help(String(format: "Level %+.1f dB", mix.gainDB))
                 .overlay(alignment: .topTrailing) {
                     if dragging {
                         Text(String(format: "%+.1f dB", mix.gainDB))
@@ -168,9 +164,7 @@ struct TrackHeader: View {
                     }
                     .font(.caption2).foregroundStyle(.secondary)
                     .frame(width: Self.knobSize, height: 20)
-                    .help("Linked with \(controller.session.tracks[p].name) as a stereo pair, panned hard "
-                          + (p > index ? "left" : "right") + ": its other settings change with it, "
-                          + "but each has its own level (Control-click to unlink)")
+                    .help("Stereo pair with \(controller.session.tracks[p].name)")
                 } else {
                     let overridden = controller.overrides(track: index, \.pan)
                     Knob(controller: controller,
@@ -180,10 +174,7 @@ struct TrackHeader: View {
                          size: Self.knobSize, actionName: "Change \(track.name) Pan", format: Knob.panText,
                          reset: { controller.resetValue(track: index, \.pan) })
                         .frame(height: 20)   // the arc can reach over the rows above and below
-                        .help((controller.songEditing ? "Pan in this song: " : "Pan: ") + Knob.panText(mix.pan)
-                              + (overridden ? " (differs from the session's; orange)" : "")
-                              + ". Drag up or down to turn; double-click to centre"
-                              + (controller.songEditing ? " (to the session's)" : ""))
+                        .help("Pan " + Knob.panText(mix.pan))
                 }
             }
             MeterBar(controller: controller, track: index)

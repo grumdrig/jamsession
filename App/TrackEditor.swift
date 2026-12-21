@@ -31,23 +31,20 @@ struct TrackEditor: View {
                     eqGroup
                     knobGroup("Dyn", side: { dynamicsDetailsButton }) {
                         knob("Compression", \.compression, 0...1,
-                             help: "None to heavy, shown as its threshold: down to −40 dB, with make-up gain to match. "
-                                 + "While playing, red over its arc: how far the track's being turned down (to 20 dB)",
+                             help: "Threshold (red: attenuation)",
                              set: { controller.setCompression(track: ti, $0) },
                              reset: { controller.resetCompression(track: ti) },
                              meter: { compressorAttenuation / 20 },
                              format: { $0 <= 0 ? "Off" : dB(DynamicsSettings.threshold(for: $0)) })
                         knob("Noise Gate", \.gate, 0...1,
-                             help: "Silences the track when it's quiet (hum, bleed from other instruments): "
-                                 + "shown as the level it closes below, up to −30 dB. While playing, its arc lights "
-                                 + "yellow while it's closed",
+                             help: "Closes below (yellow: closed)",
                              flash: { controller.dynamicsActivity(ti).gating },
                              format: { $0 <= 0 ? "Off" : dB(DynamicsSettings.gateThreshold(for: $0)) })
                     }
                     knobGroup("Sends") {
-                        knob("Ambience", \.ambience, 0...1, help: "How much goes to the master's ambience room (its send level)",
+                        knob("Ambience", \.ambience, 0...1, help: "Ambience send",
                              format: sendText)
-                        knob("Reverb", \.reverb, 0...1, help: "How much goes to the master's reverb room (its send level)",
+                        knob("Reverb", \.reverb, 0...1, help: "Reverb send",
                              format: sendText)
                     }
                     }
@@ -91,14 +88,13 @@ struct TrackEditor: View {
         func eqKnob(_ key: WritableKeyPath<TrackMix, Float>, _ k: Int) -> some View {
             let band = b[k]
             return knob(frequencyText(band.frequency), key, -12...12, centered: true,
-                        help: "The EQ's \(["3rd", "5th", "7th"][k / 2 - 1]) band (\(band.kind.title.lowercased()) at "
-                            + "\(frequencyText(band.frequency))): its gain. Its details (⋯) shape all eight bands")
+                        help: "\(band.kind.title) gain")
         }
         return knobGroup("EQ", side: {
             if controller.overridesEQ(track: ti) {
                 Button { controller.resetSongEQ(track: ti) } label: { Image(systemName: "arrow.uturn.backward") }
                     .buttonStyle(.borderless).controlSize(.mini)
-                    .help("Back to the session's EQ in this song")
+                    .help("Revert to session")
             }
             eqDetailsButton
         }) {
@@ -123,7 +119,7 @@ struct TrackEditor: View {
                 .foregroundStyle(controller.advancedEQOpen ? Color.accentColor : .secondary)
         }
         .buttonStyle(.borderless)
-        .help("Details: all eight of the EQ's bands, on a graph over the track's spectrum")
+        .help("EQ details")
     }
 
     /// The 8-band EQ's pop-up: closed by its ✕, Esc, or clicking away.
@@ -148,12 +144,12 @@ struct TrackEditor: View {
                 if controller.overridesEQ(track: ti) {
                     Button { controller.resetSongEQ(track: ti) } label: { Image(systemName: "arrow.uturn.backward") }
                         .controlSize(.small)
-                        .help("Back to the session's EQ in this song")
+                        .help("Revert to session")
                 }
                 Button("Flat") { controller.resetEQBands(track: ti) }
                     .controlSize(.small)
                     .disabled(mix.bands == ParametricEQ.defaults)
-                    .help("Back to the eight bands, flat")
+                    .help("Flatten")
                 Button { controller.advancedEQOpen = false } label: {
                     Image(systemName: "xmark.circle.fill").font(.system(size: 14)).foregroundStyle(.secondary)
                 }
@@ -187,7 +183,7 @@ struct TrackEditor: View {
                 .foregroundStyle(controller.dynamicsDetailsOpen ? Color.accentColor : .secondary)
         }
         .buttonStyle(.borderless)
-        .help("Details: the compressor and noise gate's settings, and their levels while playing")
+        .help("Dynamics details")
     }
 
     // MARK: knobs
@@ -241,8 +237,7 @@ struct TrackEditor: View {
             format: format,
             reset: reset ?? { controller.resetValue(track: ti, key) },
             meter: meter, flash: flash)
-            .help(help + ". Drag up or down to turn (Option: finely); double-click "
-                  + (inSong ? "for the session's setting" : "to reset"))
+            .help(help)
     }
 }
 

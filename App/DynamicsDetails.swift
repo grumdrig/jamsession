@@ -89,13 +89,12 @@ struct DynamicsDetails: View {
                 Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 3) {
                     section("Compression", String(format: "%.0f%%", mix.compression * 100))
                     row("Threshold", d.threshold, -40...0, String(format: "%.1f dB", d.threshold), "Change Threshold",
-                        help: "Moves the Compression knob, leaving the make-up gain") {
+                        help: "Moves the knob; keeps make-up") {
                         controller.setValue(track: ti, \.compression, DynamicsSettings.compression(for: $0))
                     }
                     row("Ratio", mix.ratio, DynamicsSettings.ratioRange, String(format: "%.1f:1", mix.ratio),
                         "Change Ratio", log: true,
-                        help: "Apple's compressor has no ratio: its head room (\(String(format: "%.1f dB", d.headRoom))) "
-                            + "is set for this on average, gentler just over the threshold and firmer near 0 dB") {
+                        help: "Average ratio (head room \(String(format: "%.1f dB", d.headRoom)))") {
                         controller.setValue(track: ti, \.ratio, $0)
                     }
                     row("Attack", mix.attackMS, 1...200, String(format: "%.0f ms", mix.attackMS), "Change Attack", log: true) {
@@ -106,13 +105,13 @@ struct DynamicsDetails: View {
                         controller.setValue(track: ti, \.releaseMS, $0)
                     }
                     row("Make-up gain", mix.makeUpDB, 0...12, String(format: "%+.1f dB", mix.makeUpDB), "Change Make-Up Gain",
-                        help: "Turning the Compression knob sets this to go with its threshold") {
+                        help: "Set by the knob") {
                         controller.setValue(track: ti, \.makeUpDB, $0)
                     }
                     section("Noise gate", String(format: "%.0f%%", mix.gate * 100))
                     row("Closes below", d.gateThreshold, -60...(-30),
                         mix.gate == 0 ? "off" : String(format: "%.0f dB", d.gateThreshold), "Change Noise Gate",
-                        help: "Moves the Noise Gate knob (all the way down: off)") {
+                        help: "Moves the knob") {
                         controller.setValue(track: ti, \.gate, DynamicsSettings.gate(for: $0))
                     }
                     GridRow {

@@ -50,13 +50,13 @@ struct SongRow: View {
             if song.nameGuessed {
                 Button { controller.confirmName(song.id) } label: { Image(systemName: "checkmark.circle") }
                     .buttonStyle(.borderless).foregroundStyle(.orange)
-                    .help("The name is a guess from the song library. Confirm it (⌘K), or type the right one.")
+                    .help("Guessed name: confirm (⌘K)")
             }
             Text(clock(song.length)).font(.caption.monospacedDigit()).foregroundStyle(song.share ? .secondary : .tertiary)
                 .fixedSize()
-            LightToggle(isOn: song.share, color: .green, help: "Include in album export",
+            LightToggle(isOn: song.share, color: .green, help: "Include",
                         toggle: { controller.setShare(song.id, !song.share) }) { IncludeIcon() }
-            LightToggle(isOn: song.fingerprint, color: .orange, help: "Fingerprint for future song identification",
+            LightToggle(isOn: song.fingerprint, color: .orange, help: "Fingerprint",
                         toggle: { controller.setFingerprint(song.id, !song.fingerprint) }) {
                 Image(systemName: "touchid").font(.system(size: 15))
             }

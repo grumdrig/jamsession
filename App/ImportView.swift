@@ -41,8 +41,7 @@ struct ImportView: View {
             HStack {
                 Text(model.status).font(.caption).foregroundStyle(model.failed ? .red : .secondary)
                     .lineLimit(2)
-                    .help(model.copyingFromCard ? "Copying the recording off the card in one go, so finding the songs and "
-                          + "encoding the audio don't each read it from the card. Cancel stops it." : "")
+                    .help(model.copyingFromCard ? "Copying from the card" : "")
                 Spacer()
                 if model.importing { ProgressView().controlSize(.small) }
                 Button("Cancel") { model.cancel(); dismissWindow(id: "import") }
