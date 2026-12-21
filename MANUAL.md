@@ -136,8 +136,7 @@ title (or Song > Rename Song, ⌘R).
 
 ### The track editor
 
-A selected track's settings open below it: knobs for the EQ (120 Hz, 1 kHz,
-6 kHz), compression and noise gate, and the ambience and reverb sends
+A selected track's settings open below it: knobs for the EQ, compression and noise gate, and the ambience and reverb sends
 (level and pan are in the track's header). The area under the track's
 header is shaded with it, as one. With Song override on, they're the active
 song's settings. A song follows
@@ -154,8 +153,10 @@ setting). Knobs and sliders change as you drag, and a whole drag is one undo ste
 
 - **Level** (−36 to +12 dB) and **pan**, in the track's header. Double-click
   the level slider for 0 dB (with Song override, for the session's level).
-- **EQ**: high shelf at 6 kHz, bell at 1 kHz, low shelf at 120 Hz, ±12 dB.
-  Or switch on **8-band** (under the EQ's title) for an eight-band EQ (below).
+- **EQ**: three knobs (±12 dB), the gains of the eight-band EQ's 3rd, 5th
+  and 7th bands (at first a bell at 250 Hz, a bell at 2.5 kHz and a high shelf
+  at 10 kHz; each knob is labelled with its band's frequency). The ⋯ by the
+  EQ's title shapes all eight bands (below).
 - **Compression**: none to heavy (labelled with its threshold, or Off), after GarageBand's: the threshold goes
   down to −40 dB at about 1.8:1 (Apple's compressor has no ratio setting, so
   it's a head room that averages that: gentler just over the threshold,
@@ -179,8 +180,11 @@ setting). Knobs and sliders change as you drag, and a whole drag is one undo ste
   Session Settings (small room to cathedral).
 - **Master level** (in the transport bar), and a peak limiter so the mix never clips.
 
-**8-band EQ.** Eight bands on a graph: a low cut, a low shelf, four bells,
-a high shelf and a high cut (the cuts start off). Drag a band's point across
+**EQ details.** The ⋯ by the EQ's title pops up all eight bands on a graph:
+a low cut, a low shelf, four bells, a high shelf and a high cut (the cuts
+start off). The three knobs are the 3rd, 5th and 7th bands' gains, so
+turning one moves its point, and dragging the point turns the knob (turning a
+knob also switches its band on). Drag a band's point across
 for its frequency and up or down for its gain (±18 dB). Click one to work
 on it below the graph: its Enable switch (click on, click off, lit in the
 band's colour; an off band's other controls are dimmed), its type, its frequency and gain as numbers, and
@@ -188,17 +192,17 @@ a knob for its width (bells, in octaves). Dragging an off band's point turns
 it on. Click elsewhere on the graph to deselect it. Flat puts all eight back. While playing, the track's spectrum is
 drawn behind the curve: grey before the EQ, teal after it, with a line at
 the recent peaks that falls slowly, so bursts like cymbal crashes show.
-With Song override on, the 8-band switch and the bands are the song's own: the
-switch and its label turn orange where the song differs from the session,
-the session's curve is drawn dashed behind the song's (in the pop-up and
-the picture), and **↺ Session's** (or Session's in the pop-up) goes back to
-the session's 8-band EQ. A song switched to the 8-band EQ keeps its three
-knob settings, for when it's switched off again. Only the session's
-8-band EQ is saved in band mixes. While
-it's on, the track editor shows a small picture of it (its curve and its
-bands' points) in place of the knobs. It's edited in a pop-up, which opens
-when you switch 8-band on, or when you click the picture. Its
-✕, Esc, or a click outside it closes it.
+With Song override on, the EQ is the song's own: the session's curve is
+drawn dashed behind the song's, a knob whose band differs shows the
+session's setting as a tick (double-click: back to it), and **↺ Session's**
+by the EQ's title (or Session's in the pop-up) puts all eight bands back to
+the session's. The pop-up stays open while you turn the knobs; its ✕, Esc,
+the ⋯ again, or selecting another track closes it.
+
+Sessions saved when the three knobs were a separate EQ (a 120 Hz low shelf,
+a 1 kHz bell and a 6 kHz high shelf, with the eight-band EQ switched on
+instead) open sounding the same: a knob that was turned makes its band that
+shape, and a song (or session) that had the eight-band EQ on keeps its bands.
 
 Mute and solo are in the track headers. Solo is for listening and isn't
 saved. Muted waveforms are grey (and soloing greys out the others); a muted

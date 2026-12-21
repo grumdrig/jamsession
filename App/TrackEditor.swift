@@ -73,32 +73,35 @@ struct TrackEditor: View {
 
     /// The mix being shown: overriding a song, the song's.
     var mix: TrackMix { controller.mix(track: ti) }
-    /// Overriding a song with its own 8-band bands: the session's, for comparison.
+    /// Overriding a song with its own EQ: the session's, for comparison.
     var sessionBands: [EQBand]? { controller.songEditing && mix.bands != track.mix.bands ? track.mix.bands : nil }
 
-    /// "EQ" and the 8-band switch, at the left of its three knobs, or with
-    /// the 8-band EQ on, of a small picture of it (click: its pop-up).
+    /// "EQ" and its details (the eight bands' pop-up) over its three knobs
+    /// (the gains of the EQ's 3rd, 5th and 7th bands).
     var eqGroup: some View {
-        GroupBox {
-            HStack(alignment: .center, spacing: 10) {
-                VStack(alignment: .leading, spacing: 8) {
+        let b = mix.bands
+        func eqKnob(_ key: WritableKeyPath<TrackMix, Float>, _ k: Int) -> some View {
+            let band = b[k]
+            return knob(frequencyText(band.frequency), key, -12...12, centered: true,
+                        help: "The EQ's \(["3rd", "5th", "7th"][k / 2 - 1]) band (\(band.kind.title.lowercased()) at "
+                            + "\(frequencyText(band.frequency))): its gain. Its details (⋯) shape all eight bands")
+        }
+        return GroupBox {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 4) {
                     Text("EQ").font(.headline)
-                    advancedToggle
+                    if controller.overridesEQ(track: ti) {
+                        Button("↺ Session's") { controller.resetSongEQ(track: ti) }
+                            .buttonStyle(.borderless).controlSize(.mini)
+                            .help("Back to the session's EQ (all eight bands) in this song")
+                    }
+                    Spacer()
+                    eqDetailsButton
                 }
-                if mix.advancedEQ {
-                    Button { controller.advancedEQOpen = true } label: {
-                        MiniEQ(bands: mix.bands, sessionBands: sessionBands)
-                    }
-                    .buttonStyle(.plain)
-                    .popover(isPresented: $controller.advancedEQOpen, arrowEdge: .bottom) { advancedEditor }
-                    .help(controller.songEditing ? "The 8-band EQ in this song (dashed: the session's): click to shape it"
-                          : "The 8-band EQ: click to shape it")
-                } else {
-                    HStack(alignment: .top, spacing: 6) {
-                        knob("120 Hz", \.lowDB, -12...12, centered: true, help: "Low: a shelf at 120 Hz")
-                        knob("1 kHz", \.midDB, -12...12, centered: true, help: "Mid: a bell at 1 kHz")
-                        knob("6 kHz", \.highDB, -12...12, centered: true, help: "High: a shelf at 6 kHz")
-                    }
+                HStack(alignment: .top, spacing: 6) {
+                    eqKnob(\.lowDB, 2)
+                    eqKnob(\.midDB, 4)
+                    eqKnob(\.highDB, 6)
                 }
             }
             .padding(4)
@@ -106,35 +109,30 @@ struct TrackEditor: View {
         .fixedSize()
     }
 
-    var advancedToggle: some View {
-        let overridden = controller.overridesEQ(track: ti)
-        return VStack(alignment: .leading, spacing: 2) {
-            Text("8-band").font(.caption)
-                .padding(.horizontal, overridden ? 3 : 0)
-                .background(overridden ? Color.orange.opacity(0.35) : .clear, in: RoundedRectangle(cornerRadius: 3))
-            Toggle("8-band", isOn: Binding(get: { mix.advancedEQ },
-                                           set: { v in
-                                               controller.setAdvancedEQ(track: ti, v)
-                                               if v { controller.advancedEQOpen = true }   // straight into its editor
-                                           }))
-                .toggleStyle(.switch).controlSize(.mini).labelsHidden()
-                .tint(overridden ? .orange : nil)
-            if overridden {
-                Button("↺ Session's") { controller.resetSongEQ(track: ti) }
-                    .buttonStyle(.borderless).controlSize(.mini)
-                    .help("Back to the session's 8-band EQ (on or off, and its bands) in this song")
-            }
+    func frequencyText(_ f: Float) -> String {
+        f >= 1000 ? String(format: f.truncatingRemainder(dividingBy: 1000) == 0 ? "%.0f kHz" : "%.1f kHz", f / 1000)
+                  : String(format: "%.0f Hz", f)
+    }
+
+    /// By the EQ's title: the eight bands, in a pop-up that stays open while knobs turn.
+    var eqDetailsButton: some View {
+        Button {
+            controller.advancedEQOpen.toggle()
+            if controller.advancedEQOpen { controller.dynamicsDetailsOpen = false }
+        } label: {
+            Image(systemName: "ellipsis.circle").font(.system(size: 11))
+                .foregroundStyle(controller.advancedEQOpen ? Color.accentColor : .secondary)
         }
-        .help("An eight-band EQ you shape on a graph over the track's spectrum, instead of the three knobs"
-              + (controller.songEditing ? ". In this song (orange: it differs from the session's; the song "
-                 + "keeps its three knob settings for when it's off)." : "."))
+        .buttonStyle(.borderless)
+        .help("Details: all eight of the EQ's bands, on a graph over the track's spectrum")
+        .background(PersistentPopover(isPresented: $controller.advancedEQOpen) { advancedEditor })
     }
 
     /// The 8-band EQ's pop-up: closed by its ✕, Esc, or clicking away.
     var advancedEditor: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                Text("8-band EQ: \(track.name)").font(.headline)
+                Text("EQ: \(track.name)").font(.headline)
                 if let si = controller.editingSongIndex {
                     let song = document.session.songs[si]
                     Text("in").foregroundStyle(.secondary)
@@ -152,7 +150,7 @@ struct TrackEditor: View {
                 if controller.overridesEQ(track: ti) {
                     Button("Session's") { controller.resetSongEQ(track: ti) }
                         .controlSize(.small)
-                        .help("Back to the session's 8-band EQ in this song")
+                        .help("Back to the session's EQ in this song")
                 }
                 Button("Flat") { controller.resetEQBands(track: ti) }
                     .controlSize(.small)
@@ -183,7 +181,10 @@ struct TrackEditor: View {
     /// In the Compression knob's corner: its details (the dynamics unit's
     /// settings and levels), in a pop-up that stays open while knobs turn.
     var dynamicsDetailsButton: some View {
-        Button { controller.dynamicsDetailsOpen.toggle() } label: {
+        Button {
+            controller.dynamicsDetailsOpen.toggle()
+            if controller.dynamicsDetailsOpen { controller.advancedEQOpen = false }
+        } label: {
             Image(systemName: "ellipsis.circle").font(.system(size: 11))
                 .foregroundStyle(controller.dynamicsDetailsOpen ? Color.accentColor : .secondary)
         }

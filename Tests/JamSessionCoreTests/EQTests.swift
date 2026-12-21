@@ -56,15 +56,40 @@ private func measuredGain(_ bands: [EQBand], at f: Double, rate: Double = 48000)
     #expect(pre[10] < -60 && s.snapshot().post.allSatisfy { $0 == Spectrum.floorDB })
 }
 
-@Test func advancedEQIsSavedOnlyOnceUsed() throws {
+@Test func eqIsSavedOnlyOnceUsed() throws {
     var m = TrackMix()
     #expect(!String(decoding: try JSONEncoder().encode(m), as: UTF8.self).contains("eq_bands"))
-    m.advancedEQ = true
     m.bands[4].gainDB = -9
+    #expect(m.midDB == -9)                                 // the knobs are bands 3, 5 and 7
+    m.highDB = 3
+    #expect(m.bands[6].gainDB == 3)
     let back = try JSONDecoder().decode(TrackMix.self, from: try JSONEncoder().encode(m))
     #expect(back == m && back.bands[4].gainDB == -9)
     m.bands = ParametricEQ.defaults
     #expect(m.eqBands == nil)
+}
+
+@Test func oldThreeBandEQsSoundTheSame() throws {
+    // Saved with the separate 3-band EQ: the session's knobs; a song with the 8-band EQ on; a song turning a knob.
+    let bands = try String(decoding: JSONEncoder().encode([EQBand(.bell, 300, gainDB: 5)] + ParametricEQ.defaults.dropFirst()), as: UTF8.self)
+    let json = """
+    {"name": "x", "date": "2025-01-01",
+     "tracks": [{"id": "a", "name": "gtr", "mix": {"low_db": 3, "mid_db": 0, "high_db": -2}}],
+     "songs": [{"id": "s0", "name": "A", "start": 0, "end": 10},
+               {"id": "s1", "name": "B", "start": 10, "end": 20, "tracks": {"a": {"advanced_eq": true, "eq_bands": \(bands)}}},
+               {"id": "s2", "name": "C", "start": 20, "end": 30, "tracks": {"a": {"mid_db": 4}}}]}
+    """
+    let s = try SessionPackage.decode(Data(json.utf8))
+    let m = s.tracks[0].mix
+    #expect(m.bands[2] == EQBand(.lowShelf, 120, gainDB: 3) && m.bands[6] == EQBand(.highShelf, 6000, gainDB: -2))
+    #expect(m.bands[4] == ParametricEQ.defaults[4] && m.lowDB == 3 && m.highDB == -2)
+    #expect(s.mix(song: 0, track: 0).bands == m.bands && s.songs[0].tracks["a"] == nil)
+    #expect(s.mix(song: 1, track: 0).bands[0].gainDB == 5 && s.mix(song: 1, track: 0).lowDB == 0)
+    #expect(s.mix(song: 2, track: 0).bands[4] == EQBand(.bell, 1000, gainDB: 4, width: 1.5))
+    #expect(s.mix(song: 2, track: 0).lowDB == 3)
+    let saved = String(decoding: try SessionPackage.encode(s), as: UTF8.self)
+    #expect(!saved.contains("low_db") && !saved.contains("advanced_eq"))
+    #expect(try SessionPackage.decode(SessionPackage.encode(s)) == s)
 }
 
 @Test func spectrumSeesHighFrequencies() throws {

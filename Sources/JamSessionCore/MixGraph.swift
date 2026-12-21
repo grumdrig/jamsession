@@ -5,9 +5,6 @@ import AudioToolbox
 public struct TrackMix: Codable, Sendable, Equatable {
     public var gainDB: Float = 0          // -inf...+24
     public var pan: Float = 0             // -1 (left) ... 1 (right)
-    public var lowDB: Float = 0           // low shelf, 120 Hz
-    public var midDB: Float = 0           // bell, 1 kHz
-    public var highDB: Float = 0          // high shelf, 6 kHz
     public var compression: Float = 0     // 0 (off) ... 1 (heavy): the threshold, 0 to -40 dB
     /// The compressor's other settings (its details): the knob sets the make-up
     /// gain to go with the threshold; the rest stay as they're set.
@@ -19,21 +16,41 @@ public struct TrackMix: Codable, Sendable, Equatable {
     public var ambience: Float = 0        // send to the shared ambience (room), 0...1
     public var reverb: Float = 0          // send to the shared reverb (hall), 0...1
     public var mute = false
-    /// The advanced EQ (`eqBands`) instead of the low, mid and high knobs.
-    public var advancedEQ = false
+    /// The EQ: eight bands (`ParametricEQ`); the three EQ knobs are the
+    /// gains of its 3rd, 5th and 7th (`lowDB`, `midDB`, `highDB`).
     public var eqBands: [EQBand]?         // nil: ParametricEQ.defaults (flat)
+    /// The EQ as saved before the knobs were the 8-band EQ's: kept from
+    /// decoding so a session can work out its songs' EQs (not saved).
+    public var legacyEQ: LegacyEQ?
     public init() {}
 
-    /// The advanced EQ's bands.
+    /// The EQ's bands.
     public var bands: [EQBand] {
         get { eqBands ?? ParametricEQ.defaults }
         set { eqBands = newValue == ParametricEQ.defaults ? nil : newValue }
     }
 
+    /// The EQ knobs: the gains of bands 2, 4 and 6 (the 3rd, 5th, 7th).
+    public var lowDB: Float { get { knobGain(2) } set { setKnobGain(2, newValue) } }
+    public var midDB: Float { get { knobGain(4) } set { setKnobGain(4, newValue) } }
+    public var highDB: Float { get { knobGain(6) } set { setKnobGain(6, newValue) } }
+    /// The EQ knobs' settings, and the band each turns.
+    nonisolated(unsafe) public static let eqKnobs: [(WritableKeyPath<TrackMix, Float>, Int)] = [(\.lowDB, 2), (\.midDB, 4), (\.highDB, 6)]
+    public static func eqKnobBand(_ key: WritableKeyPath<TrackMix, Float>) -> Int? { eqKnobs.first { $0.0 == key }?.1 }
+
+    func knobGain(_ k: Int) -> Float { let b = bands; return b.indices.contains(k) && b[k].on ? b[k].gainDB : 0 }
+    mutating func setKnobGain(_ k: Int, _ v: Float) {
+        var b = bands
+        guard b.indices.contains(k) else { return }
+        b[k].gainDB = v
+        if v != 0 { b[k].on = true }   // turning its knob switches a band on
+        bands = b
+    }
+
     enum CodingKeys: String, CodingKey {
         case gainDB = "gain_db", pan, lowDB = "low_db", midDB = "mid_db", highDB = "high_db"
         case compression, gate, ambience, reverb, mute
-        case advancedEQ = "advanced_eq", eqBands = "eq_bands"
+        case advancedEQ = "advanced_eq", eqBands = "eq_bands"   // advanced_eq, low/mid/high_db: old files
         case makeUpDB = "make_up_db", ratio, attackMS = "attack_ms", releaseMS = "release_ms"
     }
 
@@ -42,9 +59,6 @@ public struct TrackMix: Codable, Sendable, Equatable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         gainDB = try c.decodeIfPresent(Float.self, forKey: .gainDB) ?? 0
         pan = try c.decodeIfPresent(Float.self, forKey: .pan) ?? 0
-        lowDB = try c.decodeIfPresent(Float.self, forKey: .lowDB) ?? 0
-        midDB = try c.decodeIfPresent(Float.self, forKey: .midDB) ?? 0
-        highDB = try c.decodeIfPresent(Float.self, forKey: .highDB) ?? 0
         compression = try c.decodeIfPresent(Float.self, forKey: .compression) ?? 0
         makeUpDB = try c.decodeIfPresent(Float.self, forKey: .makeUpDB) ?? DynamicsSettings.makeUp(for: compression)
         ratio = try c.decodeIfPresent(Float.self, forKey: .ratio) ?? DynamicsSettings.defaultRatio
@@ -54,21 +68,50 @@ public struct TrackMix: Codable, Sendable, Equatable {
         ambience = try c.decodeIfPresent(Float.self, forKey: .ambience) ?? 0
         reverb = try c.decodeIfPresent(Float.self, forKey: .reverb) ?? 0
         mute = try c.decodeIfPresent(Bool.self, forKey: .mute) ?? false
-        advancedEQ = try c.decodeIfPresent(Bool.self, forKey: .advancedEQ) ?? false
         eqBands = try c.decodeIfPresent([EQBand].self, forKey: .eqBands)
+        if c.contains(.lowDB) {   // saved with a separate 3-band EQ: its EQ as it was
+            let old = LegacyEQ(low: try c.decodeIfPresent(Float.self, forKey: .lowDB),
+                               mid: try c.decodeIfPresent(Float.self, forKey: .midDB),
+                               high: try c.decodeIfPresent(Float.self, forKey: .highDB),
+                               advanced: try c.decodeIfPresent(Bool.self, forKey: .advancedEQ),
+                               bands: eqBands)
+            legacyEQ = old
+            bands = old.bands(over: nil)
+        }
     }
 
     public func encode(to encoder: Encoder) throws {   // the advanced EQ only if it's been used
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(gainDB, forKey: .gainDB); try c.encode(pan, forKey: .pan)
-        try c.encode(lowDB, forKey: .lowDB); try c.encode(midDB, forKey: .midDB); try c.encode(highDB, forKey: .highDB)
         try c.encode(compression, forKey: .compression); try c.encode(gate, forKey: .gate)
         try c.encode(makeUpDB, forKey: .makeUpDB); try c.encode(ratio, forKey: .ratio)
         try c.encode(attackMS, forKey: .attackMS); try c.encode(releaseMS, forKey: .releaseMS)
         try c.encode(ambience, forKey: .ambience); try c.encode(reverb, forKey: .reverb); try c.encode(mute, forKey: .mute)
-        if advancedEQ { try c.encode(true, forKey: .advancedEQ) }
         try c.encodeIfPresent(eqBands, forKey: .eqBands)
     }
+}
+
+/// An EQ as saved before the three knobs were the 8-band EQ's: the knobs
+/// (a 120 Hz low shelf, a 1 kHz bell, a 6 kHz high shelf), the 8-band EQ, and
+/// which was on. In a song, each is the song's if set, else the session's.
+public struct LegacyEQ: Sendable, Equatable {
+    public var low, mid, high: Float?
+    public var advanced: Bool?
+    public var bands: [EQBand]?
+
+    /// The same EQ as eight bands, over the session's (for a song's).
+    public func bands(over base: LegacyEQ?) -> [EQBand] {
+        if advanced ?? base?.advanced ?? false { return bands ?? base?.bands ?? ParametricEQ.defaults }
+        var b = ParametricEQ.defaults
+        // The knobs' bands become the old knobs' shapes where they were turned.
+        if let g = low ?? base?.low, g != 0 { b[2] = EQBand(.lowShelf, 120, gainDB: g) }
+        if let g = mid ?? base?.mid, g != 0 { b[4] = EQBand(.bell, 1000, gainDB: g, width: 1.5) }
+        if let g = high ?? base?.high, g != 0 { b[6] = EQBand(.highShelf, 6000, gainDB: g) }
+        return b
+    }
+
+    // Only for working out the EQ once: no difference to the mix.
+    public static func == (a: LegacyEQ, b: LegacyEQ) -> Bool { true }
 }
 
 /// What a track's dynamics settings set on its dynamics unit (Apple's dynamics
@@ -168,8 +211,8 @@ public struct MasterMix: Codable, Sendable, Equatable {
 final class TrackChain {
     let clips: [(file: AVAudioFile, clip: Recording.Clip)]
     let player = AVAudioPlayerNode()
-    /// Bands 0-2: the simple EQ (low, mid, high); 3...: the advanced EQ's.
-    let eq = AVAudioUnitEQ(numberOfBands: 3 + ParametricEQ.defaults.count)
+    /// The track's eight EQ bands.
+    let eq = AVAudioUnitEQ(numberOfBands: ParametricEQ.defaults.count)
     let comp = AVAudioUnitEffect(audioComponentDescription: AudioComponentDescription(
         componentType: kAudioUnitType_Effect, componentSubType: kAudioUnitSubType_DynamicsProcessor,
         componentManufacturer: kAudioUnitManufacturer_Apple, componentFlags: 0, componentFlagsMask: 0))
@@ -177,12 +220,7 @@ final class TrackChain {
 
     init(track: Recording.Track) throws {
         clips = try track.clips.map { (try AVAudioFile(forReading: $0.url), $0) }
-        let bands = eq.bands
-        bands[0].filterType = .lowShelf;  bands[0].frequency = 120
-        bands[1].filterType = .parametric; bands[1].frequency = 1000; bands[1].bandwidth = 1.5
-        bands[2].filterType = .highShelf; bands[2].frequency = 6000
-        for b in bands.prefix(3) { b.bypass = false; b.gain = 0 }
-        for b in bands.dropFirst(3) { b.bypass = true }
+        for b in eq.bands { b.bypass = true }
     }
 
     var format: AVAudioFormat? { clips.first?.file.processingFormat }
@@ -353,14 +391,9 @@ public final class MixGraph {
     public func apply(_ mix: TrackMix, track i: Int) {
         let t = tracks[i]
         t.eq.globalGain = max(-96, min(24, mix.gainDB))
-        let simple = !mix.advancedEQ
-        for (k, db) in [mix.lowDB, mix.midDB, mix.highDB].enumerated() {
-            t.eq.bands[k].gain = simple ? db : 0
-            t.eq.bands[k].bypass = !simple
-        }
-        let advanced = mix.bands
-        for k in 3..<t.eq.bands.count {
-            ParametricEQ.configure(t.eq.bands[k], simple || k - 3 >= advanced.count ? nil : advanced[k - 3])
+        let bands = mix.bands
+        for k in t.eq.bands.indices {
+            ParametricEQ.configure(t.eq.bands[k], k < bands.count ? bands[k] : nil)
         }
 
         let d = DynamicsSettings(mix)

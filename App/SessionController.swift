@@ -39,7 +39,7 @@ final class SessionController: ObservableObject {
     @Published var loop = false { didSet { updateFocus() } }
     @Published var showPublish = false
     @Published var showSessionSettings = false
-    /// The selected track's advanced EQ pop-up. Closing it makes the window
+    /// The selected track's EQ details pop-up. Closing it makes the window
     /// key again (the pop-up took the keys, which greyed the window's controls).
     /// The selected track's compression details pop-up (it stays open while
     /// the knobs are turned; its ✕, Esc or another track closes it).
@@ -568,20 +568,9 @@ final class SessionController: ObservableObject {
     /// Track ti and its stereo partner, if it's linked (in track order).
     func withPartner(_ ti: Int) -> [Int] { ([ti] + (session.partner(ti).map { [$0] } ?? [])).sorted() }
 
-    // MARK: - Advanced EQ (the track's, the same in every song)
+    // MARK: - EQ
 
-    /// The 8-band EQ on or off (overriding a song: in that song).
-    func setAdvancedEQ(track ti: Int, _ on: Bool) {
-        let name = on ? "Use 8-Band EQ" : "Use 3-Band EQ"
-        if let si = editingSongIndex {
-            let id = session.songs[si].id
-            modify(name + " in Song") { s in for t in withPartner(ti) { s.setSongAdvancedEQ(song: id, track: t, on) } }
-        } else {
-            modify(name) { s in for t in withPartner(ti) { s.tracks[t].mix.advancedEQ = on } }
-        }
-    }
-
-    /// Changes the 8-band EQ's bands during a drag (see beginContinuousEdit);
+    /// Changes the EQ's bands during a drag (see beginContinuousEdit);
     /// overriding a song, that song's.
     func setEQBands(track ti: Int, _ bands: [EQBand]) {
         if let si = editingSongIndex {
@@ -598,13 +587,13 @@ final class SessionController: ObservableObject {
         endContinuousEdit("Flatten EQ")
     }
 
-    /// Overriding a song: whether it has its own 8-band EQ (on or off, or bands).
+    /// Overriding a song: whether it has its own EQ.
     func overridesEQ(track ti: Int) -> Bool {
         guard let si = editingSongIndex, let t = session.songs[si].tracks[session.tracks[ti].id] else { return false }
-        return t.advancedEQ != nil || t.eqBands != nil
+        return t.eqBands != nil
     }
 
-    /// Overriding a song: back to the session's 8-band EQ in it.
+    /// Overriding a song: back to the session's EQ in it.
     func resetSongEQ(track ti: Int) {
         guard let si = editingSongIndex else { return }
         let id = session.songs[si].id
@@ -903,6 +892,9 @@ final class SessionController: ObservableObject {
         guard let path = UserDefaults.standard.string(forKey: "testSnapshot") else { return }
         if UserDefaults.standard.bool(forKey: "testPublish") { showPublish = true }   // -testPublish YES
         if UserDefaults.standard.bool(forKey: "testSessionSettings") { showSessionSettings = true }   // -testSessionSettings YES
+        if UserDefaults.standard.bool(forKey: "testEQDetails") {   // -testEQDetails YES: the selected track's EQ details
+            Task { try? await Task.sleep(for: .seconds(1.5)); advancedEQOpen = true }
+        }
         // -testDynamicsDetails YES: the selected track's (-testTrack) dynamics details;
         // then, as if its knob were turned to 60% and the Threshold slider to -32 dB, note the make-up gain and whether they stayed open; -testPlay YES plays.
         if UserDefaults.standard.bool(forKey: "testDynamicsDetails") {

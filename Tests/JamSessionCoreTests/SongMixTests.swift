@@ -178,7 +178,7 @@ func peak(_ url: URL, from a: Double, to b: Double) throws -> Float {
     s.setSongMute(song: s.songs[0].id, track: 1, true)
     let back = try SessionPackage.decode(SessionPackage.encode(s))
     #expect(back == s)
-    #expect(String(decoding: try SessionPackage.encode(s), as: UTF8.self).contains("\"high_db\" : 4"))
+    #expect(String(decoding: try SessionPackage.encode(s), as: UTF8.self).contains("\"gain_db\" : 4"))
 }
 
 @Test func instrumentGuesses() {
@@ -269,16 +269,20 @@ func peak(_ url: URL, from a: Double, to b: Double) throws -> Float {
     var bands = ParametricEQ.defaults
     bands[3].gainDB = 6
     let y = s.songs[1].id
-    s.setSongAdvancedEQ(song: y, track: 0, true)
+    bands[2].gainDB = 4
     s.setSongEQBands(song: y, track: 0, bands)
-    #expect(s.mix(song: 1, track: 0).advancedEQ && s.mix(song: 1, track: 0).bands == bands)
-    #expect(s.mix(song: 1, track: 0).lowDB == 4)              // the 3-band settings stay underneath
-    #expect(!s.mix(song: 0, track: 0).advancedEQ)
+    #expect(s.mix(song: 1, track: 0).bands == bands && s.mix(song: 1, track: 0).lowDB == 4)
+    #expect(s.mix(song: 0, track: 0).bands[3].gainDB == 0)
+    // A knob in a song: its band in the song's EQ, overriding just that knob.
+    s.setSongValue(song: y, track: 0, \.midDB, -3)
+    #expect(s.mix(song: 1, track: 0).midDB == -3 && s.mix(song: 1, track: 0).bands[3].gainDB == 6)
+    #expect(s.songOverrides(song: 1, track: 0, \.midDB) && !s.songOverrides(song: 1, track: 0, \.lowDB))
+    s.resetSongValue(song: y, track: 0, \.midDB)
+    #expect(s.mix(song: 1, track: 0).bands == bands)
     // Saved and read back.
     let back = try JSONDecoder().decode(Session.self, from: JSONEncoder().encode(s))
     #expect(back.songs[1].tracks["a"] == s.songs[1].tracks["a"])
     // The same as the session's: following it again.
-    s.setSongAdvancedEQ(song: y, track: 0, false)
     s.resetSongEQ(song: y, track: 0)
     #expect(s.songs[1].tracks["a"] == nil)
 }

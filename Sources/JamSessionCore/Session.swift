@@ -113,9 +113,6 @@ public struct Session: Codable, Sendable, Equatable {
         public var start: Double?           // the track comes in here (cut what's before)
         public var end: Double?             // and goes out here (cut late noodling)
         public var pan: Float?
-        public var lowDB: Float?
-        public var midDB: Float?
-        public var highDB: Float?
         public var compression: Float?
         public var makeUpDB: Float?
         public var ratio: Float?
@@ -125,10 +122,10 @@ public struct Session: Codable, Sendable, Equatable {
         public var ambience: Float?
         public var reverb: Float?
         public var mute: Bool?
-        /// The 8-band EQ on or off in this song (nil: as in the session).
-        public var advancedEQ: Bool?
-        /// The 8-band EQ's bands in this song (nil: the session's).
+        /// The EQ's bands in this song (nil: the session's).
         public var eqBands: [EQBand]?
+        /// The EQ as saved before the knobs were the 8-band EQ's (decoding only).
+        public var legacyEQ: LegacyEQ?
         public init() {}
 
         /// The track's mix in this song, given its session mix.
@@ -137,14 +134,13 @@ public struct Session: Codable, Sendable, Equatable {
             m.gainDB += gainDB
             for (k, o) in Self.overrides { if let v = self[keyPath: o] { m[keyPath: k] = v } }
             if let mute { m.mute = mute }
-            if let advancedEQ { m.advancedEQ = advancedEQ }
             if let eqBands { m.bands = eqBands }
             return m
         }
 
         /// Each song setting that replaces a session setting.
         nonisolated(unsafe) public static let overrides: [(WritableKeyPath<TrackMix, Float>, WritableKeyPath<SongTrack, Float?>)] = [
-            (\.pan, \.pan), (\.lowDB, \.lowDB), (\.midDB, \.midDB), (\.highDB, \.highDB),
+            (\.pan, \.pan),
             (\.compression, \.compression), (\.gate, \.gate), (\.ambience, \.ambience), (\.reverb, \.reverb),
             (\.makeUpDB, \.makeUpDB), (\.ratio, \.ratio), (\.attackMS, \.attackMS), (\.releaseMS, \.releaseMS),
         ]
@@ -200,6 +196,26 @@ extension Session {
         master = try c.decodeIfPresent(MasterMix.self, forKey: .master) ?? MasterMix()
         songs = try c.decodeIfPresent([Song].self, forKey: .songs) ?? []
         showSongList = try c.decodeIfPresent(Bool.self, forKey: .showSongList)
+        convertLegacyEQ()
+    }
+
+    /// Saved when the EQ knobs were a separate 3-band EQ (and the 8-band EQ
+    /// was switched on instead): each song's EQ as it sounded, as eight bands.
+    mutating func convertLegacyEQ() {
+        for ti in tracks.indices {
+            let id = tracks[ti].id
+            if let base = tracks[ti].mix.legacyEQ {
+                for i in songs.indices {
+                    guard var t = songs[i].tracks[id], let old = t.legacyEQ else { continue }
+                    let b = old.bands(over: base)
+                    t.eqBands = b == tracks[ti].mix.bands ? nil : b
+                    t.legacyEQ = nil
+                    songs[i].setTrack(id, t)
+                }
+                tracks[ti].mix.legacyEQ = nil
+            }
+            for i in songs.indices where songs[i].tracks[id]?.legacyEQ != nil { songs[i].tracks[id]!.legacyEQ = nil }
+        }
     }
 }
 
@@ -283,11 +299,13 @@ extension Session.Song {
 
 extension Session.SongTrack {
     enum CodingKeys: String, CodingKey {
-        case gainDB = "gain_db", start, end, pan, lowDB = "low_db", midDB = "mid_db", highDB = "high_db"
+        case gainDB = "gain_db", start, end, pan
         case compression, gate, ambience, reverb, mute
-        case advancedEQ = "advanced_eq", eqBands = "eq_bands"
+        case eqBands = "eq_bands"
         case makeUpDB = "make_up_db", ratio, attackMS = "attack_ms", releaseMS = "release_ms"
     }
+    /// Saved before the EQ knobs were the 8-band EQ's.
+    enum LegacyKeys: String, CodingKey { case lowDB = "low_db", midDB = "mid_db", highDB = "high_db", advancedEQ = "advanced_eq" }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -295,9 +313,6 @@ extension Session.SongTrack {
         start = try c.decodeIfPresent(Double.self, forKey: .start)
         end = try c.decodeIfPresent(Double.self, forKey: .end)
         pan = try c.decodeIfPresent(Float.self, forKey: .pan)
-        lowDB = try c.decodeIfPresent(Float.self, forKey: .lowDB)
-        midDB = try c.decodeIfPresent(Float.self, forKey: .midDB)
-        highDB = try c.decodeIfPresent(Float.self, forKey: .highDB)
         compression = try c.decodeIfPresent(Float.self, forKey: .compression)
         // Saved before make-up gain was its own setting: the knob's, with the song's compression.
         makeUpDB = try c.decodeIfPresent(Float.self, forKey: .makeUpDB) ?? compression.map(DynamicsSettings.makeUp(for:))
@@ -308,8 +323,14 @@ extension Session.SongTrack {
         ambience = try c.decodeIfPresent(Float.self, forKey: .ambience)
         reverb = try c.decodeIfPresent(Float.self, forKey: .reverb)
         mute = try c.decodeIfPresent(Bool.self, forKey: .mute)
-        advancedEQ = try c.decodeIfPresent(Bool.self, forKey: .advancedEQ)
         eqBands = try c.decodeIfPresent([EQBand].self, forKey: .eqBands)
+        // As it might have been saved before (the session decides, by its tracks' mixes).
+        let l = try decoder.container(keyedBy: LegacyKeys.self)
+        legacyEQ = LegacyEQ(low: try l.decodeIfPresent(Float.self, forKey: .lowDB),
+                            mid: try l.decodeIfPresent(Float.self, forKey: .midDB),
+                            high: try l.decodeIfPresent(Float.self, forKey: .highDB),
+                            advanced: try l.decodeIfPresent(Bool.self, forKey: .advancedEQ),
+                            bands: eqBands)
     }
 }
 

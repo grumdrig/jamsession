@@ -84,7 +84,13 @@ offset on the session level, optional replacements for the other settings,
 a mute, and start/end trims. A track's `link` is its stereo partner's ID
 (on both; `Session.partner`, `linkedSetting`: level and pan aren't shared;
 linking pans upper/lower hard left/right); band mixes keep it as an index.
-`TrackMix.advancedEQ` and `eq_bands` (written only once used; nil: flat).
+`eq_bands`, the track's eight EQ bands (written only once used; nil: flat);
+the EQ knobs (`lowDB`, `midDB`, `highDB`) are computed: the gains of bands
+2, 4, 6 (`TrackMix.eqKnobs`; in a song, a knob sets the song's `eq_bands`).
+Older files had `low_db`/`mid_db`/`high_db` (a separate 120 Hz/1 kHz/6 kHz
+EQ) and `advanced_eq`: `LegacyEQ` converts them on decoding (the session's
+in `TrackMix`, the songs' in `Session.convertLegacyEQ`, which needs the
+session's), so they sound the same.
 `show_song_list`: whether the window shows the song list (UI state, saved
 without an undo step via `updateChangeCount`). Song `fade_in`/`fade_out` (seconds, default 1).
 
@@ -94,7 +100,7 @@ without an undo step via `updateChangeCount`). Song `fade_in`/`fade_out` (second
 in Debug, since the number crunching is ~50× slower without):
 
 - Audio: `Recording` (tracks of clips), `MixGraph` (per track player → EQ
-  (carries the level; bands 0-2 the simple EQ, 3-10 the advanced one) → AUDynamicsProcessor (compression; its expander is
+  (eight bands; carries the level) → AUDynamicsProcessor (compression; its expander is
   the noise gate; `DynamicsSettings` maps the knobs and the track's make-up,
   ratio, attack and release settings onto it: it has no ratio, so
   `headRoomFit`, measured from the unit, picks a head room averaging the ratio) → fader, into the master bus and ambience/reverb send
@@ -147,8 +153,7 @@ Info.plist aren't checked in):
   matches, shown as NSPopovers from the song's title), `Controls`
   (`Knob`, `LabeledKnob`, meters with `PeakHold`, `KnobLive` (a knob's attenuation arc / gate flash), light
   toggles and switches, instrument icons), `SongList`, `SessionSettings`,
-  `ImportView`, `PublishView`, `EQView` (the 8-band EQ's graph, and `MiniEQ`, its picture in the
-  track editor).
+  `ImportView`, `PublishView`, `EQView` (the EQ details' graph of the eight bands).
 
 `Tools/make-icon.swift` draws the app icon (a jam jar with a gingham lid and
 music notes on its label) into `App/AppIcon.icns` (not an asset catalog:
@@ -175,7 +180,7 @@ this Xcode's actool kept only two of its sizes):
 - Test options: `-testSelect <song number>` (playhead to its start, making it
   active), `-testOverride YES` (Song override on), `-testSongView YES` (zoom to
   it), `-testZoom <pts/s>`, `-testTime <s>`, `-testTrack <track id>`,
-  `-testSolo <track id>`, `-testEQBand <n>` (selects an 8-band EQ band), `-testSessionSettings YES`,
+  `-testSolo <track id>`, `-testEQDetails YES` (opens the selected track's EQ details), `-testEQBand <n>` (selects a band in them), `-testSessionSettings YES`,
   `-testDynamicsDetails YES` (with `-testTrack`: opens it, turns compression
   to 60% with the knob, then the Threshold slider to −32 dB (make-up should
   stay), writes `.dynamics.txt`; `-testPlay YES` plays too), `-testPublish YES`,

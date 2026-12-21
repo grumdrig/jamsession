@@ -145,7 +145,12 @@ extension Session {
         guard let i = songIndex(id) else { return }
         let tid = tracks[ti].id
         var t = songs[i].tracks[tid] ?? SongTrack()
-        if key == \TrackMix.gainDB { t.gainDB = value - tracks[ti].mix.gainDB }
+        if TrackMix.eqKnobBand(key) != nil {   // an EQ knob: its band's gain, in the song's EQ
+            var m = mix(song: i, track: ti)
+            m[keyPath: key] = value
+            t.eqBands = m.bands == tracks[ti].mix.bands ? nil : m.bands
+        }
+        else if key == \TrackMix.gainDB { t.gainDB = value - tracks[ti].mix.gainDB }
         else if let o = SongTrack.override(for: key) { t[keyPath: o] = value }
         songs[i].setTrack(tid, t)
     }
@@ -153,6 +158,10 @@ extension Session {
     /// Whether a song has its own value for a track setting (the level: an offset).
     public func songOverrides(song i: Int, track ti: Int, _ key: WritableKeyPath<TrackMix, Float>) -> Bool {
         guard let t = songs[i].tracks[tracks[ti].id] else { return false }
+        if let k = TrackMix.eqKnobBand(key) {
+            guard let b = t.eqBands, b.indices.contains(k) else { return false }
+            return b[k] != tracks[ti].mix.bands[k]
+        }
         if key == \TrackMix.gainDB { return t.gainDB != 0 }
         return SongTrack.override(for: key).map { t[keyPath: $0] != nil } ?? false
     }
@@ -162,7 +171,12 @@ extension Session {
         guard let i = songIndex(id) else { return }
         let tid = tracks[ti].id
         guard var t = songs[i].tracks[tid] else { return }
-        if key == \TrackMix.gainDB { t.gainDB = 0 }
+        if let k = TrackMix.eqKnobBand(key) {   // the band back to the session's
+            guard var b = t.eqBands, b.indices.contains(k) else { return }
+            b[k] = tracks[ti].mix.bands[k]
+            t.eqBands = b == tracks[ti].mix.bands ? nil : b
+        }
+        else if key == \TrackMix.gainDB { t.gainDB = 0 }
         else if let o = SongTrack.override(for: key) { t[keyPath: o] = nil }
         songs[i].setTrack(tid, t)
     }
@@ -176,16 +190,7 @@ extension Session {
         songs[i].setTrack(tid, t)
     }
 
-    /// Switches the 8-band EQ on or off in a song (following the session when they agree).
-    public mutating func setSongAdvancedEQ(song id: String, track ti: Int, _ on: Bool) {
-        guard let i = songIndex(id) else { return }
-        let tid = tracks[ti].id
-        var t = songs[i].tracks[tid] ?? SongTrack()
-        t.advancedEQ = on == tracks[ti].mix.advancedEQ ? nil : on
-        songs[i].setTrack(tid, t)
-    }
-
-    /// Sets the 8-band EQ's bands in a song (following the session when they agree).
+    /// Sets the EQ's bands in a song (following the session when they agree).
     public mutating func setSongEQBands(song id: String, track ti: Int, _ bands: [EQBand]) {
         guard let i = songIndex(id) else { return }
         let tid = tracks[ti].id
@@ -194,10 +199,10 @@ extension Session {
         songs[i].setTrack(tid, t)
     }
 
-    /// Back to the session's 8-band EQ (its bands, and on or off) in a song.
+    /// Back to the session's EQ in a song.
     public mutating func resetSongEQ(song id: String, track ti: Int) {
         guard let i = songIndex(id), var t = songs[i].tracks[tracks[ti].id] else { return }
-        t.advancedEQ = nil; t.eqBands = nil
+        t.eqBands = nil
         songs[i].setTrack(tracks[ti].id, t)
     }
 
