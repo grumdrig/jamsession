@@ -156,7 +156,11 @@ setting). Knobs and sliders change as you drag, and a whole drag is one undo ste
   the level slider for 0 dB (with Song override, for the session's level).
 - **EQ**: high shelf at 6 kHz, bell at 1 kHz, low shelf at 120 Hz, ±12 dB.
   Or switch on **8-band** (under the EQ's title) for an eight-band EQ (below).
-- **Compression**: none to heavy, with make-up gain. While playing, a light
+- **Compression**: none to heavy, after GarageBand's: the threshold goes
+  down to −40 dB at about 1.8:1 (Apple's compressor has no ratio setting, so
+  it's a head room that averages that: gentler just over the threshold,
+  firmer near 0 dB), 23 ms attack, and make-up gain of 0 dB at none, +1 dB
+  halfway (a −20 dB threshold) and +6 dB at the most. While playing, a light
   by its name is lit while it's turning the track down.
 - **Noise gate**: silences the track when it's quiet (hum, bleed); turned
   up, it closes at louder levels, up to −30 dB. Its light is lit while it's

@@ -81,3 +81,12 @@ private func measuredGain(_ bands: [EQBand], at f: Double, rate: Double = 48000)
         #expect(abs(pre[k] + 20) < 1.5, "\(f) Hz bin: \(pre[k]) dB")
     }
 }
+
+@Test func compressionIsLikeGarageBands() {
+    let off = DynamicsSettings(compression: 0, gate: 0), half = DynamicsSettings(compression: 0.5, gate: 0)
+    let full = DynamicsSettings(compression: 1, gate: 0)
+    #expect(off.bypassed && off.makeUp == 0)
+    #expect(half.threshold == -20 && abs(half.makeUp - 1) < 0.001)
+    #expect(full.threshold == -40 && abs(full.makeUp - 6) < 0.001)
+    #expect(full.attack == 0.023 && abs(full.headRoom - 36.5) < 0.1)
+}

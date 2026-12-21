@@ -87,7 +87,8 @@ struct DynamicsDetails: View {
                 Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 4) {
                     section("Compression", String(format: "%.0f%%", mix.compression * 100))
                     row("Threshold", d.threshold == 0 ? "0 dB (off)" : String(format: "%.1f dB", d.threshold))
-                    row("Head room", String(format: "%.0f dB", d.headRoom))
+                    row("Ratio", String(format: "%.1f:1", DynamicsSettings.ratio))
+                    row("Head room", String(format: "%.1f dB", d.headRoom))
                     row("Attack", String(format: "%.0f ms", d.attack * 1000))
                     row("Release", String(format: "%.0f ms", d.release * 1000))
                     row("Make-up gain", String(format: "%+.1f dB", d.makeUp))
@@ -98,7 +99,9 @@ struct DynamicsDetails: View {
                 .font(.callout)
                 LiveDynamics(controller: controller, ti: ti, settings: d)
             }
-            Text("Turn the Compression and Noise Gate knobs; these follow them.")
+            Text("Turn the Compression and Noise Gate knobs; these follow them. Apple's compressor has no ratio "
+                 + "setting: its head room is set for about 1.8:1 (gentler just over the threshold, firmer near 0 dB).")
+                .fixedSize(horizontal: false, vertical: true)
                 .font(.caption).foregroundStyle(.secondary)
         }
         .padding(14)
@@ -184,7 +187,7 @@ struct LiveDynamics: View {
             HStack {
                 Text("Turned down by").font(.caption)
                 Spacer()
-                Text(db.map { String(format: "%.1f dB", max(0, $0)) } ?? "–").font(.caption.monospacedDigit())
+                Text(db.map { String(format: "%.1f dB", $0 > 0.05 ? $0 : 0) } ?? "–").font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
             }
             GeometryReader { g in

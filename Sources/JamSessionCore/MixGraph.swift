@@ -59,13 +59,15 @@ public struct TrackMix: Codable, Sendable, Equatable {
 }
 
 /// What a track's compression and noise gate knobs (0…1) set on its dynamics
-/// unit (Apple's dynamics processor). Compression lowers the threshold to
-/// −30 dB, with make-up gain to match; the gate is the same unit's downward
+/// unit (Apple's dynamics processor), to be close to GarageBand's compressor.
+/// Compression lowers the threshold to −40 dB, at a ratio of about 1.8:1,
+/// with make-up gain rising faster as it goes: 0 dB at none, +1 dB at a −20 dB
+/// threshold, +6 dB at the most. The gate is the same unit's downward
 /// expander: its threshold rises from −60 to −30 dB and its ratio from 1 to 20
 /// (below the threshold, every dB quieter comes out 20 dB quieter: closed).
 public struct DynamicsSettings: Equatable, Sendable {
     public var threshold: Float        // dB
-    public var headRoom: Float         // dB above the threshold
+    public var headRoom: Float         // dB: sets the ratio (the unit has no ratio of its own)
     public var attack: Float           // seconds
     public var release: Float          // seconds
     public var makeUp: Float           // dB
@@ -73,13 +75,20 @@ public struct DynamicsSettings: Equatable, Sendable {
     public var gateRatio: Float        // 1: open
     public var bypassed: Bool
 
+    /// The compression ratio aimed at.
+    public static let ratio: Float = 1.8
+
     public init(compression: Float, gate: Float) {
         let a = max(0, min(1, compression)), g = max(0, min(1, gate))
-        threshold = -30 * a
-        headRoom = 6
-        attack = 0.01
+        threshold = -40 * a
+        // The unit compresses progressively harder above the threshold, levelling
+        // off around threshold + head room. This head room gives 1.8:1 on average
+        // from the threshold to 0 dB (measured on a sine: 12.8 dB at a −10 dB
+        // threshold, 20.7 at −20, 28.6 at −30, 36.5 at −40).
+        headRoom = 4.9 + 0.79 * -threshold
+        attack = 0.023
         release = 0.15
-        makeUp = 10 * a
+        makeUp = (powf(25, a) - 1) / 4       // 0, +1 dB at a = ½, +6 dB at 1
         gateThreshold = -60 + 30 * g
         gateRatio = 1 + 19 * g
         bypassed = a == 0 && g == 0
