@@ -475,6 +475,18 @@ final class SessionController: ObservableObject {
     }
 
     func setScrollY(_ y: CGFloat) { if y != scrollY { scrollY = y } }
+    /// The timeline's horizontal view: where it's scrolled to, its zoom and
+    /// width (for the track editor, which lines up with the active song).
+    struct TimelineSpan: Equatable { var scrollX: CGFloat = 0, pointsPerSecond: Double = 0, width: CGFloat = 0 }
+    @Published private(set) var timelineSpan = TimelineSpan()
+    func setTimelineSpan(_ s: TimelineSpan) { if s != timelineSpan { timelineSpan = s } }
+    /// Overriding a song: where it is across the visible timeline (x from its left edge).
+    var editingSongXs: (left: CGFloat, right: CGFloat)? {
+        guard let si = editingSongIndex else { return nil }
+        let v = timelineSpan, song = session.songs[si]
+        guard v.pointsPerSecond > 0 else { return nil }
+        return (CGFloat(song.start * v.pointsPerSecond) - v.scrollX, CGFloat(song.end * v.pointsPerSecond) - v.scrollX)
+    }
     func setTimelineHeight(_ h: CGFloat) { if h != timelineHeight { timelineHeight = h } }
 
     /// A track's latest peak level while playing (nil track: the master).

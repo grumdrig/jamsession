@@ -140,7 +140,8 @@ A selected track's settings open below it: knobs for the EQ, compression and noi
 (level and pan are in the track's header), in three groups, each titled on
 its side at its left, with its buttons (details ⋯, revert) at the bottom. The area under the track's
 header is shaded with it, as one. With Song override on, they're the active
-song's settings. A song follows
+song's settings, and when they fit inside the song (as the timeline is
+zoomed and scrolled), they line up with its left edge. A song follows
 the session's setting until you change it there; a tick on a knob's arc
 marks the session's setting, the label turns highlighted (and the arc
 orange) when the song has its own, and the revert icon (↶, by the value)

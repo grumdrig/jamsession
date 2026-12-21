@@ -14,7 +14,16 @@ final class TimelineNSView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
     static let edgeSlop: CGFloat = 5
 
     /// Zoom, in points per second of audio. 0 until the first layout fits the session.
-    private(set) var pointsPerSecond: Double = 0
+    private(set) var pointsPerSecond: Double = 0 { didSet { reportSpan() } }
+
+    /// Tells the controller where the timeline's scrolled and zoomed to (after this update).
+    func reportSpan() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let scroll = enclosingScrollView else { return }
+            controller?.setTimelineSpan(.init(scrollX: scroll.contentView.bounds.minX, pointsPerSecond: pointsPerSecond,
+                                              width: scroll.contentView.bounds.width))
+        }
+    }
     private var playheadX: CGFloat = -10
     private var timer: Timer?
 
@@ -915,12 +924,13 @@ struct TimelineRepresentable: NSViewRepresentable {
                                                queue: .main) { [weak controller, weak scroll] _ in
             MainActor.assumeIsolated {
                 if let y = scroll?.contentView.bounds.minY { controller?.setScrollY(y) }
+                (scroll?.documentView as? TimelineNSView)?.reportSpan()
                 (scroll?.documentView as? TimelineNSView)?.needsDisplay = true   // the song lane and ruler stay put
             }
         }
         NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: scroll,
                                                queue: .main) { [weak view] _ in
-            MainActor.assumeIsolated { view?.updateSize() }
+            MainActor.assumeIsolated { view?.updateSize(); view?.reportSpan() }
         }
         scroll.postsFrameChangedNotifications = true
         return scroll

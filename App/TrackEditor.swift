@@ -53,11 +53,12 @@ struct TrackEditor: View {
                     .background(PersistentPopover(isPresented: $controller.dynamicsDetailsOpen) {
                         DynamicsDetails(controller: controller, document: document, ti: ti)
                     })
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { contentWidth = $0 }
                 }
                 Spacer(minLength: 0)
             }
             .padding(.vertical, 6)
-            .padding(.leading, 14)
+            .padding(.leading, leading)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(Color(nsColor: .windowBackgroundColor))
             .overlay(alignment: .top) { line() }
@@ -75,6 +76,18 @@ struct TrackEditor: View {
 
 
     // MARK: EQ
+
+    /// The knobs' width, measured, for lining them up with the song.
+    @State private var contentWidth: CGFloat = 0
+
+    /// Where the knobs start: overriding a song, at its left edge (or the
+    /// timeline's, if it's scrolled off), when they fit inside it.
+    var leading: CGFloat {
+        let pad: CGFloat = 14
+        guard let s = controller.editingSongXs, contentWidth > 0 else { return pad }
+        let left = max(s.left, 0), right = min(s.right, controller.timelineSpan.width)
+        return right - left >= contentWidth + 2 * pad ? left + pad : pad
+    }
 
     /// The mix being shown: overriding a song, the song's.
     var mix: TrackMix { controller.mix(track: ti) }
