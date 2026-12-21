@@ -261,6 +261,8 @@ public final class MixGraph {
         }
     }
 
+    private var appliedRooms: [Int]?
+
     public var trackCount: Int { tracks.count }
 
     public func apply(_ mix: TrackMix, track i: Int) {
@@ -299,9 +301,15 @@ public final class MixGraph {
     }
 
     public func apply(_ master: MasterMix) {
-        for (send, room) in [(ambience, master.ambienceRoom), (reverb, master.reverbRoom)] {
-            if let p = AVAudioUnitReverbPreset(rawValue: room) { send.reverb.loadFactoryPreset(p) }
-            send.reverb.wetDryMix = 100
+        // Only when a room changes: loading a preset empties the reverb, so
+        // doing it on every change (each step of a slider's drag) silenced it.
+        let rooms = [master.ambienceRoom, master.reverbRoom]
+        if rooms != appliedRooms {
+            appliedRooms = rooms
+            for (send, room) in [(ambience, master.ambienceRoom), (reverb, master.reverbRoom)] {
+                if let p = AVAudioUnitReverbPreset(rawValue: room) { send.reverb.loadFactoryPreset(p) }
+                send.reverb.wetDryMix = 100
+            }
         }
         engine.mainMixerNode.outputVolume = min(1, powf(10, master.gainDB / 20))
     }

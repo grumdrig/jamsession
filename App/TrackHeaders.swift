@@ -93,6 +93,7 @@ struct TrackHeader: View {
     let index: Int
     let mix: TrackMix
     @State private var dragging = false        // the level slider
+    @State private var resetLevel = false      // it was double-clicked
     @State private var dropTarget = false
 
     static let knobSize: CGFloat = 28
@@ -132,8 +133,14 @@ struct TrackHeader: View {
                 Slider(value: Binding(get: { mix.gainDB }, set: { controller.setValue(track: index, \.gainDB, $0) }),
                        in: -36...12) { editing in
                     dragging = editing
-                    if editing { controller.beginContinuousEdit() }
-                    else { controller.endContinuousEdit("Change \(track.name) Level") }
+                    if editing {
+                        // A double-click: back to the session's level (in a song) or 0 dB.
+                        resetLevel = (NSApp.currentEvent?.clickCount ?? 1) >= 2
+                        controller.beginContinuousEdit()
+                    } else {
+                        controller.endContinuousEdit("Change \(track.name) Level")
+                        if resetLevel { controller.resetValue(track: index, \.gainDB); resetLevel = false }
+                    }
                 }
                 .controlSize(.mini)
                 .tint(controller.overrides(track: index, \.gainDB) ? .orange : nil)
@@ -142,7 +149,8 @@ struct TrackHeader: View {
                 }
                 .help((controller.songEditing ? "Level in this song: " : "Level: ")
                       + String(format: "%+.1f dB", mix.gainDB)
-                      + (controller.overrides(track: index, \.gainDB) ? " (differs from the session's; orange)" : ""))
+                      + (controller.overrides(track: index, \.gainDB) ? " (differs from the session's; orange)" : "")
+                      + (controller.songEditing ? ". Double-click for the session's level" : ". Double-click for 0 dB"))
                 .overlay(alignment: .topTrailing) {
                     if dragging {
                         Text(String(format: "%+.1f dB", mix.gainDB))

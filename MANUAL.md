@@ -152,7 +152,8 @@ setting). Knobs and sliders change as you drag, and a whole drag is one undo ste
 
 ### Effects
 
-- **Level** (−36 to +12 dB) and **pan**, in the track's header.
+- **Level** (−36 to +12 dB) and **pan**, in the track's header. Double-click
+  the level slider for 0 dB (with Song override, for the session's level).
 - **EQ**: high shelf at 6 kHz, bell at 1 kHz, low shelf at 120 Hz, ±12 dB.
   Or switch on **8-band** (under the EQ's title) for an eight-band EQ (below).
 - **Compression**: none to heavy, with make-up gain. While playing, a light
@@ -229,7 +230,7 @@ Track > Unlink Stereo Pair (or the header's menu) separates them again.
   version of its colour. Songs keep their numbers whether they're
   exported or not.
 - **Trims**: in the active song, each track's lane has a handle at each end
-  (a blue [ and ]); drag one in to cut a late start or noodling at the end,
+  (a thin blue bar); drag one in to cut a late start or noodling at the end,
   for that track in that song (Song override needn't be on: trims are
   always the song's). The cut part is washed out.
 - **Suggest Levels** (Song menu, or the song's Levels box) sets a song's track
