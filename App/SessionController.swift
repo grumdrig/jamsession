@@ -41,6 +41,9 @@ final class SessionController: ObservableObject {
     @Published var showSessionSettings = false
     /// The selected track's advanced EQ pop-up. Closing it makes the window
     /// key again (the pop-up took the keys, which greyed the window's controls).
+    /// The selected track's compression details pop-up (it stays open while
+    /// the knobs are turned; its ✕, Esc or another track closes it).
+    @Published var dynamicsDetailsOpen = false
     @Published var advancedEQOpen = false {
         didSet { if oldValue && !advancedEQOpen { DispatchQueue.main.async { self.window?.makeKey() } } }
     }
@@ -455,7 +458,7 @@ final class SessionController: ObservableObject {
     }
 
     func selectTrack(_ id: String?) {
-        if id != selectedTrackID { advancedEQOpen = false }
+        if id != selectedTrackID { advancedEQOpen = false; dynamicsDetailsOpen = false }
         selectedTrackID = id
         timeline?.needsDisplay = true
     }
@@ -485,6 +488,12 @@ final class SessionController: ObservableObject {
     }
 
     /// Whether a track's compressor and noise gate are acting on it now (while playing).
+    func dynamicsLevels(_ track: Int) -> (input: Float, reduction: Float)? {
+        guard let p = player, session.tracks.indices.contains(track),
+              let k = playerTrackIDs.firstIndex(of: session.tracks[track].id) else { return nil }
+        return p.dynamicsLevels(track: k)
+    }
+
     func dynamicsActivity(_ track: Int) -> (compressing: Bool, gating: Bool) {
         guard let p = player, session.tracks.indices.contains(track), !mix(track: track).mute,
               let k = playerTrackIDs.firstIndex(of: session.tracks[track].id) else { return (false, false) }
@@ -871,6 +880,27 @@ final class SessionController: ObservableObject {
         guard let path = UserDefaults.standard.string(forKey: "testSnapshot") else { return }
         if UserDefaults.standard.bool(forKey: "testPublish") { showPublish = true }   // -testPublish YES
         if UserDefaults.standard.bool(forKey: "testSessionSettings") { showSessionSettings = true }   // -testSessionSettings YES
+        // -testDynamicsDetails YES: the selected track's (-testTrack) dynamics details;
+        // then, as if its knob were turned to 60%, note whether they stayed open; -testPlay YES plays.
+        if UserDefaults.standard.bool(forKey: "testDynamicsDetails") {
+            Task {
+                try? await Task.sleep(for: .seconds(1.5))
+                dynamicsDetailsOpen = true
+                if UserDefaults.standard.bool(forKey: "testPlay") { togglePlay() }
+                try? await Task.sleep(for: .seconds(0.8))
+                if let ti = selectedTrackIndex {
+                    beginContinuousEdit()
+                    for v in stride(from: Float(0.1), through: 0.6, by: 0.1) {
+                        setValue(track: ti, \.compression, v)
+                        try? await Task.sleep(for: .seconds(0.1))
+                    }
+                    endContinuousEdit("Change Compression")
+                }
+                try? await Task.sleep(for: .seconds(0.5))
+                try? "details open after turning the knob: \(dynamicsDetailsOpen)\n"
+                    .write(to: URL(filePath: path + ".dynamics.txt"), atomically: true, encoding: .utf8)
+            }
+        }
         // -testKeys YES: → twice, Tab, →, ← twice, Tab, ⇧Tab, and note the playhead and song after each.
         if UserDefaults.standard.bool(forKey: "testKeys") {
             Task {
@@ -989,6 +1019,13 @@ final class SessionController: ObservableObject {
                 layer.render(in: ctx.cgContext)
             }
             try? rep.representation(using: .png, properties: [:])?.write(to: URL(filePath: path))
+            // Pop-ups showing (their own windows): beside it, as <file>.popup<n>.png.
+            for (n, w) in NSApp.windows.filter({ $0.isVisible && $0 !== window && "\(type(of: $0))".contains("Popover") }).enumerated() {
+                guard let v = w.contentView?.superview ?? w.contentView,
+                      let r = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { continue }
+                v.cacheDisplay(in: v.bounds, to: r)
+                try? r.representation(using: .png, properties: [:])?.write(to: URL(filePath: path + ".popup\(n).png"))
+            }
             let edited = window?.isDocumentEdited ?? false
             // -testSaveTwice YES: three edits, each autosaved, then a plain save;
             // note any sheet (e.g. "changed by another application").
@@ -1077,6 +1114,7 @@ final class SessionController: ObservableObject {
         case 27, 78: timeline?.zoom(by: 1 / 1.5)                // - (and the keypad's)
         case 36: playFromStart()                                // return
         case 53 where advancedEQOpen: advancedEQOpen = false     // escape: a pop-up,
+        case 53 where dynamicsDetailsOpen: dynamicsDetailsOpen = false
         case 53 where timeline?.closePopover() == true: break
         case 53 where timeSelection != nil: timeSelection = nil   // else the timeline selection
         default: return false

@@ -58,6 +58,34 @@ public struct TrackMix: Codable, Sendable, Equatable {
     }
 }
 
+/// What a track's compression and noise gate knobs (0…1) set on its dynamics
+/// unit (Apple's dynamics processor). Compression lowers the threshold to
+/// −30 dB, with make-up gain to match; the gate is the same unit's downward
+/// expander: its threshold rises from −60 to −30 dB and its ratio from 1 to 20
+/// (below the threshold, every dB quieter comes out 20 dB quieter: closed).
+public struct DynamicsSettings: Equatable, Sendable {
+    public var threshold: Float        // dB
+    public var headRoom: Float         // dB above the threshold
+    public var attack: Float           // seconds
+    public var release: Float          // seconds
+    public var makeUp: Float           // dB
+    public var gateThreshold: Float    // dB
+    public var gateRatio: Float        // 1: open
+    public var bypassed: Bool
+
+    public init(compression: Float, gate: Float) {
+        let a = max(0, min(1, compression)), g = max(0, min(1, gate))
+        threshold = -30 * a
+        headRoom = 6
+        attack = 0.01
+        release = 0.15
+        makeUp = 10 * a
+        gateThreshold = -60 + 30 * g
+        gateRatio = 1 + 19 * g
+        bypassed = a == 0 && g == 0
+    }
+}
+
 /// Settings for the whole mix: the two shared effects and the master level.
 public struct MasterMix: Codable, Sendable, Equatable {
     public var ambienceRoom: Int = AVAudioUnitReverbPreset.mediumRoom.rawValue
@@ -117,6 +145,13 @@ final class TrackChain {
         var v: Float = 0
         AudioUnitGetParameter(comp.audioUnit, id, kAudioUnitScope_Global, 0, &v)
         return v
+    }
+
+    /// The level going into the dynamics unit and how much it's turning the
+    /// track down now, in dB (nil when it's off).
+    var dynamicsLevels: (input: Float, reduction: Float)? {
+        guard !comp.bypass else { return nil }
+        return (compParam(kDynamicsProcessorParam_InputAmplitude), compParam(kDynamicsProcessorParam_CompressionAmount))
     }
 
     /// Whether the compressor and the noise gate are changing the signal now.
@@ -278,19 +313,15 @@ public final class MixGraph {
             ParametricEQ.configure(t.eq.bands[k], simple || k - 3 >= advanced.count ? nil : advanced[k - 3])
         }
 
-        // Compression amount → threshold down to -30 dB, with makeup gain.
-        // The noise gate is the same unit's downward expander: its threshold
-        // rises from -60 to -30 dB and its ratio from 1 to 20 (below the
-        // threshold, every dB quieter comes out 20 dB quieter: closed).
-        let a = max(0, min(1, mix.compression)), g = max(0, min(1, mix.gate))
-        t.comp.bypass = a == 0 && g == 0
-        t.setCompParam(kDynamicsProcessorParam_Threshold, -30 * a)
-        t.setCompParam(kDynamicsProcessorParam_HeadRoom, 6)
-        t.setCompParam(kDynamicsProcessorParam_AttackTime, 0.01)
-        t.setCompParam(kDynamicsProcessorParam_ReleaseTime, 0.15)
-        t.setCompParam(kDynamicsProcessorParam_ExpansionRatio, 1 + 19 * g)
-        t.setCompParam(kDynamicsProcessorParam_ExpansionThreshold, -60 + 30 * g)
-        t.setCompParam(6 /* master/overall gain */, 10 * a)
+        let d = DynamicsSettings(compression: mix.compression, gate: mix.gate)
+        t.comp.bypass = d.bypassed
+        t.setCompParam(kDynamicsProcessorParam_Threshold, d.threshold)
+        t.setCompParam(kDynamicsProcessorParam_HeadRoom, d.headRoom)
+        t.setCompParam(kDynamicsProcessorParam_AttackTime, d.attack)
+        t.setCompParam(kDynamicsProcessorParam_ReleaseTime, d.release)
+        t.setCompParam(kDynamicsProcessorParam_ExpansionRatio, d.gateRatio)
+        t.setCompParam(kDynamicsProcessorParam_ExpansionThreshold, d.gateThreshold)
+        t.setCompParam(6 /* master/overall gain */, d.makeUp)
 
         let on: Float = mix.mute ? 0 : 1
         for (node, level) in [(masterBus, Float(1)), (ambience.bus, mix.ambience), (reverb.bus, mix.reverb)] {

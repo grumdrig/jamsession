@@ -53,6 +53,12 @@ public final class Player {
 
     /// Whether a track's compressor and noise gate are changing its signal
     /// now (while playing).
+    /// The dynamics unit's input level and gain reduction now (dB), while playing.
+    public func dynamicsLevels(track k: Int) -> (input: Float, reduction: Float)? {
+        guard isPlaying, graph.tracks.indices.contains(k) else { return nil }
+        return graph.tracks[k].dynamicsLevels
+    }
+
     public func dynamicsActivity(track k: Int) -> (compressing: Bool, gating: Bool) {
         guard isPlaying, graph.tracks.indices.contains(k) else { return (false, false) }
         return graph.tracks[k].dynamicsActivity

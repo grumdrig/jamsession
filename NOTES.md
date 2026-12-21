@@ -139,7 +139,9 @@ Info.plist aren't checked in):
   Session Settings…, `StatusToast`), `TrackHeaders`
   (headers, `SliderTick`, `EditableName`), `TrackEditor` (the selected
   track's settings, overlaid below it; the timeline leaves
-  `editorHeight` for it), `SongInfo` (the song's ⓘ pop-up and Identify's
+  `editorHeight` for it), `DynamicsDetails` (the compression details pop-up, and
+  `PersistentPopover`, an NSPopover that stays open while the window's
+  used), `SongInfo` (the song's ⓘ pop-up and Identify's
   matches, shown as NSPopovers from the song's title), `Controls`
   (`Knob`, `LabeledKnob`, meters with `PeakHold`, light
   toggles and switches, instrument icons), `SongList`, `SessionSettings`,
@@ -165,13 +167,15 @@ this Xcode's actool kept only two of its sizes):
   copies only by their own pid; never `pkill` by name.
 - Checking the UI: launch a separate copy on a **copy** of a session (never
   one the user has open) with `-testSnapshot <file.png>`; the window draws
-  itself into the PNG after `-testSnapshotDelay` seconds (default 4; the
+  itself (and any pop-ups showing, as `<file>.popup<n>.png`) into the PNG after `-testSnapshotDelay` seconds (default 4; the
   sidebar comes out blank). Also pass `-ApplePersistenceIgnoreState YES`.
   Never take a full-screen screenshot.
 - Test options: `-testSelect <song number>` (playhead to its start, making it
   active), `-testOverride YES` (Song override on), `-testSongView YES` (zoom to
   it), `-testZoom <pts/s>`, `-testTime <s>`, `-testTrack <track id>`,
-  `-testSolo <track id>`, `-testEQBand <n>` (selects an 8-band EQ band), `-testSessionSettings YES`, `-testPublish YES`,
+  `-testSolo <track id>`, `-testEQBand <n>` (selects an 8-band EQ band), `-testSessionSettings YES`,
+  `-testDynamicsDetails YES` (with `-testTrack`: opens it, turns compression
+  to 60%, writes `.dynamics.txt`; `-testPlay YES` plays too), `-testPublish YES`,
   `-testPublishGo YES` with `-publishRoot <folder>`, `-testIdentify YES`,
   `-testKeys YES` (arrows and Tab; writes `.keys.txt`), `-testStopAtEnd YES`, `-testSelection YES`,
   `-testImportCancel <s>` (cancels an import that long after it starts; with

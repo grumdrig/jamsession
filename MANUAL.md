@@ -161,6 +161,12 @@ setting). Knobs and sliders change as you drag, and a whole drag is one undo ste
 - **Noise gate**: silences the track when it's quiet (hum, bleed); turned
   up, it closes at louder levels, up to −30 dB. Its light is lit while it's
   closed (silencing the track).
+- **Dynamics details**: the ⋯ in the Compression knob's corner pops up what
+  the two knobs set (the compressor's threshold, head room, attack, release
+  and make-up gain; the gate's threshold and expansion) and, while playing,
+  the level going in (with both thresholds marked) and how much the track's
+  being turned down. It stays open while you turn the knobs; its ✕, Esc, the
+  ⋯ again, or selecting another track closes it.
 - **Ambience** and **reverb** (under Sends): sends to two shared rooms, chosen in
   Session Settings (small room to cathedral).
 - **Master level** (in the transport bar), and a peak limiter so the mix never clips.

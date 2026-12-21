@@ -32,6 +32,7 @@ struct TrackEditor: View {
                         knob("Compression", \.compression, 0...1, help: "None to heavy, with make-up gain",
                              activity: { controller.dynamicsActivity(ti).compressing },
                              activityHelp: "Lit while the compressor is turning the track down")
+                            .overlay(alignment: .bottomTrailing) { dynamicsDetailsButton }
                         knob("Noise Gate", \.gate, 0...1,
                              help: "Silences the track when it's quiet (hum, bleed from other instruments): "
                                  + "more closes it at louder levels, up to -30 dB",
@@ -163,6 +164,20 @@ struct TrackEditor: View {
             AdvancedEQView(controller: controller, document: document, ti: ti)
         }
         .padding(14)
+    }
+
+    /// In the Compression knob's corner: its details (the dynamics unit's
+    /// settings and levels), in a pop-up that stays open while knobs turn.
+    var dynamicsDetailsButton: some View {
+        Button { controller.dynamicsDetailsOpen.toggle() } label: {
+            Image(systemName: "ellipsis.circle").font(.system(size: 11))
+                .foregroundStyle(controller.dynamicsDetailsOpen ? Color.accentColor : .secondary)
+        }
+        .buttonStyle(.borderless)
+        .help("Details: the compressor and noise gate's settings, and their levels while playing")
+        .background(PersistentPopover(isPresented: $controller.dynamicsDetailsOpen) {
+            DynamicsDetails(controller: controller, document: document, ti: ti)
+        })
     }
 
     // MARK: knobs
