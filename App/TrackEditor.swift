@@ -29,15 +29,18 @@ struct TrackEditor: View {
                 } else {
                     eqGroup
                     knobGroup {
-                        knob("Compression", \.compression, 0...1, help: "None to heavy, with make-up gain",
-                             activity: { controller.dynamicsActivity(ti).compressing },
-                             activityHelp: "Lit while the compressor is turning the track down")
+                        knob("Compression", \.compression, 0...1,
+                             help: "None to heavy: the threshold, down to −40 dB, with make-up gain to match. "
+                                 + "While playing, red over its arc: how far the track's being turned down (to 20 dB)",
+                             set: { controller.setCompression(track: ti, $0) },
+                             reset: { controller.resetCompression(track: ti) },
+                             meter: { compressorAttenuation / 20 })
                             .overlay(alignment: .bottomTrailing) { dynamicsDetailsButton }
                         knob("Noise Gate", \.gate, 0...1,
                              help: "Silences the track when it's quiet (hum, bleed from other instruments): "
-                                 + "more closes it at louder levels, up to -30 dB",
-                             activity: { controller.dynamicsActivity(ti).gating },
-                             activityHelp: "Lit while the gate is closed, silencing the track")
+                                 + "more closes it at louder levels, up to -30 dB. While playing, its arc lights "
+                                 + "yellow while it's closed",
+                             flash: { controller.dynamicsActivity(ti).gating })
                     }
                     knobGroup {
                         knob("Ambience", \.ambience, 0...1, help: "How much goes to the master's ambience room")
@@ -166,6 +169,15 @@ struct TrackEditor: View {
         .padding(14)
     }
 
+    /// How far the compressor's turning the track down now (dB): what the
+    /// dynamics unit reports, unless that's the gate, closed.
+    var compressorAttenuation: Float {
+        guard let l = controller.dynamicsLevels(ti) else { return 0 }
+        let m = controller.mix(track: ti)
+        if m.gate > 0 && l.input < DynamicsSettings.gateThreshold(for: m.gate) { return 0 }
+        return max(0, l.reduction)
+    }
+
     /// In the Compression knob's corner: its details (the dynamics unit's
     /// settings and levels), in a pop-up that stays open while knobs turn.
     var dynamicsDetailsButton: some View {
@@ -193,21 +205,22 @@ struct TrackEditor: View {
     /// 0...1 settings show as a percentage, others in dB.
     func knob(_ label: String, _ key: WritableKeyPath<TrackMix, Float>,
               _ range: ClosedRange<Float>, centered: Bool = false, help: String,
-              activity: (() -> Bool)? = nil, activityHelp: String = "") -> some View {
+              set: ((Float) -> Void)? = nil, reset: (() -> Void)? = nil,
+              meter: (() -> Float?)? = nil, flash: (() -> Bool)? = nil) -> some View {
         let inSong = controller.editingSongIndex != nil
         let format: (Float) -> String = range == 0...1 ? { String(format: "%.0f%%", $0 * 100) }
                                                        : { String(format: "%+.1f dB", $0) }
         return LabeledKnob(
             controller: controller, label: label,
             value: Binding(get: { controller.mix(track: ti)[keyPath: key] },
-                           set: { controller.setValue(track: ti, key, $0) }),
+                           set: { v in if let set { set(v) } else { controller.setValue(track: ti, key, v) } }),
             range: range, centered: centered,
             marker: inSong ? track.mix[keyPath: key] : nil,
             overridden: controller.overrides(track: ti, key),
             actionName: "Change \(track.name) \(label)",
             format: format,
-            reset: { controller.resetValue(track: ti, key) },
-            activity: activity, activityHelp: activityHelp)
+            reset: reset ?? { controller.resetValue(track: ti, key) },
+            meter: meter, flash: flash)
             .help(help + ". Drag up or down to turn (Option: finely); double-click "
                   + (inSong ? "for the session's setting" : "to reset"))
     }

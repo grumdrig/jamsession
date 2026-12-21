@@ -8,7 +8,13 @@ public struct TrackMix: Codable, Sendable, Equatable {
     public var lowDB: Float = 0           // low shelf, 120 Hz
     public var midDB: Float = 0           // bell, 1 kHz
     public var highDB: Float = 0          // high shelf, 6 kHz
-    public var compression: Float = 0     // 0 (off) ... 1 (heavy)
+    public var compression: Float = 0     // 0 (off) ... 1 (heavy): the threshold, 0 to -40 dB
+    /// The compressor's other settings (its details): the knob sets the make-up
+    /// gain to go with the threshold; the rest stay as they're set.
+    public var makeUpDB: Float = 0
+    public var ratio: Float = DynamicsSettings.defaultRatio
+    public var attackMS: Float = DynamicsSettings.defaultAttackMS
+    public var releaseMS: Float = DynamicsSettings.defaultReleaseMS
     public var gate: Float = 0            // noise gate: 0 (off) ... 1 (closes below -30 dB)
     public var ambience: Float = 0        // send to the shared ambience (room), 0...1
     public var reverb: Float = 0          // send to the shared reverb (hall), 0...1
@@ -28,6 +34,7 @@ public struct TrackMix: Codable, Sendable, Equatable {
         case gainDB = "gain_db", pan, lowDB = "low_db", midDB = "mid_db", highDB = "high_db"
         case compression, gate, ambience, reverb, mute
         case advancedEQ = "advanced_eq", eqBands = "eq_bands"
+        case makeUpDB = "make_up_db", ratio, attackMS = "attack_ms", releaseMS = "release_ms"
     }
 
     // Missing keys get their defaults, so older session files still load.
@@ -39,6 +46,10 @@ public struct TrackMix: Codable, Sendable, Equatable {
         midDB = try c.decodeIfPresent(Float.self, forKey: .midDB) ?? 0
         highDB = try c.decodeIfPresent(Float.self, forKey: .highDB) ?? 0
         compression = try c.decodeIfPresent(Float.self, forKey: .compression) ?? 0
+        makeUpDB = try c.decodeIfPresent(Float.self, forKey: .makeUpDB) ?? DynamicsSettings.makeUp(for: compression)
+        ratio = try c.decodeIfPresent(Float.self, forKey: .ratio) ?? DynamicsSettings.defaultRatio
+        attackMS = try c.decodeIfPresent(Float.self, forKey: .attackMS) ?? DynamicsSettings.defaultAttackMS
+        releaseMS = try c.decodeIfPresent(Float.self, forKey: .releaseMS) ?? DynamicsSettings.defaultReleaseMS
         gate = try c.decodeIfPresent(Float.self, forKey: .gate) ?? 0
         ambience = try c.decodeIfPresent(Float.self, forKey: .ambience) ?? 0
         reverb = try c.decodeIfPresent(Float.self, forKey: .reverb) ?? 0
@@ -52,22 +63,26 @@ public struct TrackMix: Codable, Sendable, Equatable {
         try c.encode(gainDB, forKey: .gainDB); try c.encode(pan, forKey: .pan)
         try c.encode(lowDB, forKey: .lowDB); try c.encode(midDB, forKey: .midDB); try c.encode(highDB, forKey: .highDB)
         try c.encode(compression, forKey: .compression); try c.encode(gate, forKey: .gate)
+        try c.encode(makeUpDB, forKey: .makeUpDB); try c.encode(ratio, forKey: .ratio)
+        try c.encode(attackMS, forKey: .attackMS); try c.encode(releaseMS, forKey: .releaseMS)
         try c.encode(ambience, forKey: .ambience); try c.encode(reverb, forKey: .reverb); try c.encode(mute, forKey: .mute)
         if advancedEQ { try c.encode(true, forKey: .advancedEQ) }
         try c.encodeIfPresent(eqBands, forKey: .eqBands)
     }
 }
 
-/// What a track's compression and noise gate knobs (0…1) set on its dynamics
-/// unit (Apple's dynamics processor), to be close to GarageBand's compressor.
-/// Compression lowers the threshold to −40 dB, at a ratio of about 1.8:1,
-/// with make-up gain rising faster as it goes: 0 dB at none, +1 dB at a −20 dB
-/// threshold, +6 dB at the most. The gate is the same unit's downward
-/// expander: its threshold rises from −60 to −30 dB and its ratio from 1 to 20
-/// (below the threshold, every dB quieter comes out 20 dB quieter: closed).
+/// What a track's dynamics settings set on its dynamics unit (Apple's dynamics
+/// processor), to be close to GarageBand's compressor. The Compression knob
+/// lowers the threshold to −40 dB and sets make-up gain to go with it (rising
+/// faster as it goes: 0 dB at none, +1 dB at a −20 dB threshold, +6 dB at the
+/// most); the ratio (1.8:1), attack (23 ms) and release (150 ms) are set in its
+/// details. The gate is the same unit's downward expander: its threshold rises
+/// from −60 to −30 dB and its ratio from 1 to 20 (below the threshold, every dB
+/// quieter comes out 20 dB quieter: closed).
 public struct DynamicsSettings: Equatable, Sendable {
     public var threshold: Float        // dB
-    public var headRoom: Float         // dB: sets the ratio (the unit has no ratio of its own)
+    public var ratio: Float
+    public var headRoom: Float         // dB: what gives the ratio (the unit has no ratio of its own)
     public var attack: Float           // seconds
     public var release: Float          // seconds
     public var makeUp: Float           // dB
@@ -75,23 +90,49 @@ public struct DynamicsSettings: Equatable, Sendable {
     public var gateRatio: Float        // 1: open
     public var bypassed: Bool
 
-    /// The compression ratio aimed at.
-    public static let ratio: Float = 1.8
+    public static let defaultRatio: Float = 1.8
+    public static let defaultAttackMS: Float = 23
+    public static let defaultReleaseMS: Float = 150
+    public static let ratioRange: ClosedRange<Float> = 1.2...10
 
-    public init(compression: Float, gate: Float) {
-        let a = max(0, min(1, compression)), g = max(0, min(1, gate))
-        threshold = -40 * a
-        // The unit compresses progressively harder above the threshold, levelling
-        // off around threshold + head room. This head room gives 1.8:1 on average
-        // from the threshold to 0 dB (measured on a sine: 12.8 dB at a −10 dB
-        // threshold, 20.7 at −20, 28.6 at −30, 36.5 at −40).
-        headRoom = 4.9 + 0.79 * -threshold
-        attack = 0.023
-        release = 0.15
-        makeUp = (powf(25, a) - 1) / 4       // 0, +1 dB at a = ½, +6 dB at 1
-        gateThreshold = -60 + 30 * g
-        gateRatio = 1 + 19 * g
-        bypassed = a == 0 && g == 0
+    /// The make-up gain the Compression knob sets with its threshold.
+    public static func makeUp(for compression: Float) -> Float {
+        (powf(25, max(0, min(1, compression))) - 1) / 4      // 0, +1 dB at ½, +6 dB at 1
+    }
+
+    public static func threshold(for compression: Float) -> Float { -40 * max(0, min(1, compression)) }
+    public static func compression(for threshold: Float) -> Float { max(0, min(1, -threshold / 40)) }
+    public static func gateThreshold(for gate: Float) -> Float { -60 + 30 * max(0, min(1, gate)) }
+    public static func gate(for threshold: Float) -> Float { max(0, min(1, (threshold + 60) / 30)) }
+
+    /// The unit compresses progressively harder above the threshold, levelling
+    /// off around threshold + head room. Measured on a sine, for each ratio the
+    /// head room that gives it on average from the threshold to 0 dB grows
+    /// linearly as the threshold goes down: a + b × |threshold|.
+    static let headRoomFit: [(ratio: Float, a: Float, b: Float)] = [
+        (1.2, 8.09, 1.882), (1.5, 5.82, 1.081), (1.8, 4.89, 0.790), (2.5, 3.88, 0.502),
+        (4, 2.96, 0.294), (6, 2.38, 0.197), (10, 1.79, 0.127),
+    ]
+
+    public static func headRoom(ratio: Float, threshold: Float) -> Float {
+        let fit = headRoomFit, r = max(fit.first!.ratio, min(fit.last!.ratio, ratio))
+        let k = max(1, fit.firstIndex { $0.ratio >= r } ?? fit.count - 1)
+        let (lo, hi) = (fit[k - 1], fit[k])
+        let f = (logf(r) - logf(lo.ratio)) / (logf(hi.ratio) - logf(lo.ratio))
+        let a = lo.a + f * (hi.a - lo.a), b = lo.b + f * (hi.b - lo.b)
+        return max(0.1, min(40, a + b * -threshold))   // the unit's range: low ratios at deep thresholds come out firmer
+    }
+
+    public init(_ mix: TrackMix) {
+        threshold = Self.threshold(for: mix.compression)
+        ratio = mix.ratio
+        headRoom = Self.headRoom(ratio: mix.ratio, threshold: threshold)
+        attack = mix.attackMS / 1000
+        release = mix.releaseMS / 1000
+        makeUp = mix.makeUpDB
+        gateThreshold = Self.gateThreshold(for: mix.gate)
+        gateRatio = 1 + 19 * max(0, min(1, mix.gate))
+        bypassed = threshold == 0 && makeUp == 0 && mix.gate <= 0
     }
 }
 
@@ -322,7 +363,7 @@ public final class MixGraph {
             ParametricEQ.configure(t.eq.bands[k], simple || k - 3 >= advanced.count ? nil : advanced[k - 3])
         }
 
-        let d = DynamicsSettings(compression: mix.compression, gate: mix.gate)
+        let d = DynamicsSettings(mix)
         t.comp.bypass = d.bypassed
         t.setCompParam(kDynamicsProcessorParam_Threshold, d.threshold)
         t.setCompParam(kDynamicsProcessorParam_HeadRoom, d.headRoom)

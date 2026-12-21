@@ -54,8 +54,10 @@ struct PersistentPopover<Content: View>: NSViewRepresentable {
     }
 }
 
-/// What the compression and noise gate knobs set, and while playing, the
-/// level going in and how much the track's being turned down.
+/// The compressor's and noise gate's settings, each with a small slider, and
+/// while playing, the level going in and the attenuation. The Threshold slider
+/// moves the Compression knob but leaves the make-up gain (turning the knob
+/// sets both); Closes Below moves the Noise Gate knob.
 struct DynamicsDetails: View {
     @ObservedObject var controller: SessionController
     @ObservedObject var document: SessionDocument
@@ -64,7 +66,7 @@ struct DynamicsDetails: View {
     var body: some View {
         let track = document.session.tracks[ti]
         let mix = controller.mix(track: ti)
-        let d = DynamicsSettings(compression: mix.compression, gate: mix.gate)
+        let d = DynamicsSettings(mix)
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Text("Dynamics: \(track.name)").font(.headline)
@@ -83,44 +85,77 @@ struct DynamicsDetails: View {
                 .buttonStyle(.borderless)
                 .help("Close (Esc)")
             }
-            HStack(alignment: .top, spacing: 24) {
-                Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 4) {
+            HStack(alignment: .top, spacing: 20) {
+                Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 3) {
                     section("Compression", String(format: "%.0f%%", mix.compression * 100))
-                    row("Threshold", d.threshold == 0 ? "0 dB (off)" : String(format: "%.1f dB", d.threshold))
-                    row("Ratio", String(format: "%.1f:1", DynamicsSettings.ratio))
-                    row("Head room", String(format: "%.1f dB", d.headRoom))
-                    row("Attack", String(format: "%.0f ms", d.attack * 1000))
-                    row("Release", String(format: "%.0f ms", d.release * 1000))
-                    row("Make-up gain", String(format: "%+.1f dB", d.makeUp))
+                    row("Threshold", d.threshold, -40...0, String(format: "%.1f dB", d.threshold), "Change Threshold",
+                        help: "Moves the Compression knob, leaving the make-up gain") {
+                        controller.setValue(track: ti, \.compression, DynamicsSettings.compression(for: $0))
+                    }
+                    row("Ratio", mix.ratio, DynamicsSettings.ratioRange, String(format: "%.1f:1", mix.ratio),
+                        "Change Ratio", log: true,
+                        help: "Apple's compressor has no ratio: its head room (\(String(format: "%.1f dB", d.headRoom))) "
+                            + "is set for this on average, gentler just over the threshold and firmer near 0 dB") {
+                        controller.setValue(track: ti, \.ratio, $0)
+                    }
+                    row("Attack", mix.attackMS, 1...200, String(format: "%.0f ms", mix.attackMS), "Change Attack", log: true) {
+                        controller.setValue(track: ti, \.attackMS, $0)
+                    }
+                    row("Release", mix.releaseMS, 20...1000, String(format: "%.0f ms", mix.releaseMS), "Change Release",
+                        log: true) {
+                        controller.setValue(track: ti, \.releaseMS, $0)
+                    }
+                    row("Make-up gain", mix.makeUpDB, 0...12, String(format: "%+.1f dB", mix.makeUpDB), "Change Make-Up Gain",
+                        help: "Turning the Compression knob sets this to go with its threshold") {
+                        controller.setValue(track: ti, \.makeUpDB, $0)
+                    }
                     section("Noise gate", String(format: "%.0f%%", mix.gate * 100))
-                    row("Closes below", mix.gate == 0 ? "off" : String(format: "%.0f dB", d.gateThreshold))
-                    row("Expansion", mix.gate == 0 ? "1:1 (off)" : String(format: "1:%.0f", d.gateRatio))
+                    row("Closes below", d.gateThreshold, -60...(-30),
+                        mix.gate == 0 ? "off" : String(format: "%.0f dB", d.gateThreshold), "Change Noise Gate",
+                        help: "Moves the Noise Gate knob (all the way down: off)") {
+                        controller.setValue(track: ti, \.gate, DynamicsSettings.gate(for: $0))
+                    }
+                    GridRow {
+                        Text("Expansion").foregroundStyle(.secondary).padding(.leading, 10)
+                        Text("follows the knob").font(.caption).foregroundStyle(.tertiary)
+                        Text(mix.gate == 0 ? "1:1" : String(format: "1:%.0f", d.gateRatio)).monospacedDigit()
+                    }
                 }
                 .font(.callout)
                 LiveDynamics(controller: controller, ti: ti, settings: d)
             }
-            Text("Turn the Compression and Noise Gate knobs; these follow them. Apple's compressor has no ratio "
-                 + "setting: its head room is set for about 1.8:1 (gentler just over the threshold, firmer near 0 dB).")
-                .fixedSize(horizontal: false, vertical: true)
-                .font(.caption).foregroundStyle(.secondary)
         }
         .padding(14)
-        .frame(width: 470)
+        .frame(width: 560)
     }
 
     @ViewBuilder func section(_ title: String, _ value: String) -> some View {
         GridRow {
             Text(title).font(.callout.weight(.semibold))
+            Color.clear.frame(width: 1, height: 1)
             Text(value).monospacedDigit().font(.callout.weight(.semibold))
         }
         .padding(.top, 4)
     }
 
-    @ViewBuilder func row(_ label: String, _ value: String) -> some View {
-        GridRow {
+    /// A setting with a small slider (on a log scale for times and the ratio);
+    /// a drag is one undo step.
+    func row(_ label: String, _ value: Float, _ range: ClosedRange<Float>, _ text: String, _ action: String,
+             log: Bool = false, help: String = "", set: @escaping (Float) -> Void) -> some View {
+        let to: (Float) -> Double = { log ? Double(logf($0)) : Double($0) }
+        let from: (Double) -> Float = { log ? expf(Float($0)) : Float($0) }
+        return GridRow {
             Text(label).foregroundStyle(.secondary).padding(.leading, 10)
-            Text(value).monospacedDigit()
+            Slider(value: Binding(get: { to(max(range.lowerBound, min(range.upperBound, value))) },
+                                  set: { set(from($0)) }),
+                   in: to(range.lowerBound)...to(range.upperBound)) { editing in
+                if editing { controller.beginContinuousEdit() } else { controller.endContinuousEdit(action) }
+            }
+            .controlSize(.mini)
+            .frame(width: 120)
+            Text(text).monospacedDigit()
         }
+        .help(help)
     }
 }
 
@@ -141,12 +176,8 @@ struct LiveDynamics: View {
                     (settings.gateRatio > 1.01 ? settings.gateThreshold : nil, Color.purple, "gate threshold"),
                 ])
                 reduction(levels?.reduction)
-                if levels == nil {
-                    Text(controller.isPlaying ? "Off (both knobs at 0)" : "Play to see the levels")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
             }
-            .frame(width: 190)
+            .frame(width: 170)
         }
     }
 
@@ -185,7 +216,7 @@ struct LiveDynamics: View {
     func reduction(_ db: Float?) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack {
-                Text("Turned down by").font(.caption)
+                Text("Attenuation").font(.caption)
                 Spacer()
                 Text(db.map { String(format: "%.1f dB", $0 > 0.05 ? $0 : 0) } ?? "–").font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)

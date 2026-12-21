@@ -673,6 +673,29 @@ final class SessionController: ObservableObject {
         return session.songOverrides(song: si, track: ti, key)
     }
 
+    /// The Compression knob (during a drag): the threshold, and the make-up
+    /// gain to go with it. (The details' Threshold slider sets only the threshold.)
+    func setCompression(track ti: Int, _ value: Float) {
+        setValue(track: ti, \.compression, value)
+        setValue(track: ti, \.makeUpDB, DynamicsSettings.makeUp(for: value))
+    }
+
+    /// Double-clicking the Compression knob: its threshold and make-up gain
+    /// back to the session's (in a song) or none.
+    func resetCompression(track ti: Int) {
+        if let si = editingSongIndex {
+            let id = session.songs[si].id
+            modify("Use Session Setting") { s in
+                for t in withPartner(ti) {
+                    s.resetSongValue(song: id, track: t, \.compression)
+                    s.resetSongValue(song: id, track: t, \.makeUpDB)
+                }
+            }
+        } else {
+            modify("Reset") { s in for t in withPartner(ti) { s.tracks[t].mix.compression = 0; s.tracks[t].mix.makeUpDB = 0 } }
+        }
+    }
+
     /// Song view: back to the session's setting. Session view: to the default.
     func resetValue(track ti: Int, _ key: WritableKeyPath<TrackMix, Float>) {
         if let si = editingSongIndex {
@@ -881,24 +904,33 @@ final class SessionController: ObservableObject {
         if UserDefaults.standard.bool(forKey: "testPublish") { showPublish = true }   // -testPublish YES
         if UserDefaults.standard.bool(forKey: "testSessionSettings") { showSessionSettings = true }   // -testSessionSettings YES
         // -testDynamicsDetails YES: the selected track's (-testTrack) dynamics details;
-        // then, as if its knob were turned to 60%, note whether they stayed open; -testPlay YES plays.
+        // then, as if its knob were turned to 60% and the Threshold slider to -32 dB, note the make-up gain and whether they stayed open; -testPlay YES plays.
         if UserDefaults.standard.bool(forKey: "testDynamicsDetails") {
             Task {
                 try? await Task.sleep(for: .seconds(1.5))
                 dynamicsDetailsOpen = true
                 if UserDefaults.standard.bool(forKey: "testPlay") { togglePlay() }
                 try? await Task.sleep(for: .seconds(0.8))
+                var log: [String] = []
                 if let ti = selectedTrackIndex {
                     beginContinuousEdit()
                     for v in stride(from: Float(0.1), through: 0.6, by: 0.1) {
-                        setValue(track: ti, \.compression, v)
+                        setCompression(track: ti, v)   // as the knob does
                         try? await Task.sleep(for: .seconds(0.1))
                     }
                     endContinuousEdit("Change Compression")
+                    let m = mix(track: ti)
+                    log.append(String(format: "knob to 60%%: compression %.2f, make-up %.2f dB", m.compression, m.makeUpDB))
+                    // The details' Threshold slider to -32 dB: the make-up gain stays.
+                    beginContinuousEdit()
+                    setValue(track: ti, \.compression, DynamicsSettings.compression(for: -32))
+                    endContinuousEdit("Change Threshold")
+                    let n = mix(track: ti)
+                    log.append(String(format: "threshold slider to -32 dB: compression %.2f, make-up %.2f dB", n.compression, n.makeUpDB))
                 }
                 try? await Task.sleep(for: .seconds(0.5))
-                try? "details open after turning the knob: \(dynamicsDetailsOpen)\n"
-                    .write(to: URL(filePath: path + ".dynamics.txt"), atomically: true, encoding: .utf8)
+                log.append("details open after turning the knob: \(dynamicsDetailsOpen)")
+                try? log.joined(separator: "\n").write(to: URL(filePath: path + ".dynamics.txt"), atomically: true, encoding: .utf8)
             }
         }
         // -testKeys YES: → twice, Tab, →, ← twice, Tab, ⇧Tab, and note the playhead and song after each.

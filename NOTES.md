@@ -95,7 +95,9 @@ in Debug, since the number crunching is ~50× slower without):
 
 - Audio: `Recording` (tracks of clips), `MixGraph` (per track player → EQ
   (carries the level; bands 0-2 the simple EQ, 3-10 the advanced one) → AUDynamicsProcessor (compression; its expander is
-  the noise gate) → fader, into the master bus and ambience/reverb send
+  the noise gate; `DynamicsSettings` maps the knobs and the track's make-up,
+  ratio, attack and release settings onto it: it has no ratio, so
+  `headRoomFit`, measured from the unit, picks a head room averaging the ratio) → fader, into the master bus and ambience/reverb send
   buses; master bus → peak limiter → main mixer; `TrackMix`, `MasterMix`),
   `Player` (realtime; song levels and fades follow the playhead on a 20 ms
   timer; `region` and `loop` stop or loop playback; `fades` are the selected
@@ -143,7 +145,7 @@ Info.plist aren't checked in):
   `PersistentPopover`, an NSPopover that stays open while the window's
   used), `SongInfo` (the song's ⓘ pop-up and Identify's
   matches, shown as NSPopovers from the song's title), `Controls`
-  (`Knob`, `LabeledKnob`, meters with `PeakHold`, light
+  (`Knob`, `LabeledKnob`, meters with `PeakHold`, `KnobLive` (a knob's attenuation arc / gate flash), light
   toggles and switches, instrument icons), `SongList`, `SessionSettings`,
   `ImportView`, `PublishView`, `EQView` (the 8-band EQ's graph, and `MiniEQ`, its picture in the
   track editor).
@@ -175,7 +177,8 @@ this Xcode's actool kept only two of its sizes):
   it), `-testZoom <pts/s>`, `-testTime <s>`, `-testTrack <track id>`,
   `-testSolo <track id>`, `-testEQBand <n>` (selects an 8-band EQ band), `-testSessionSettings YES`,
   `-testDynamicsDetails YES` (with `-testTrack`: opens it, turns compression
-  to 60%, writes `.dynamics.txt`; `-testPlay YES` plays too), `-testPublish YES`,
+  to 60% with the knob, then the Threshold slider to −32 dB (make-up should
+  stay), writes `.dynamics.txt`; `-testPlay YES` plays too), `-testPublish YES`,
   `-testPublishGo YES` with `-publishRoot <folder>`, `-testIdentify YES`,
   `-testKeys YES` (arrows and Tab; writes `.keys.txt`), `-testStopAtEnd YES`, `-testSelection YES`,
   `-testImportCancel <s>` (cancels an import that long after it starts; with

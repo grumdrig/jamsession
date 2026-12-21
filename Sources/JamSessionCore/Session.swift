@@ -117,6 +117,10 @@ public struct Session: Codable, Sendable, Equatable {
         public var midDB: Float?
         public var highDB: Float?
         public var compression: Float?
+        public var makeUpDB: Float?
+        public var ratio: Float?
+        public var attackMS: Float?
+        public var releaseMS: Float?
         public var gate: Float?
         public var ambience: Float?
         public var reverb: Float?
@@ -142,6 +146,7 @@ public struct Session: Codable, Sendable, Equatable {
         nonisolated(unsafe) public static let overrides: [(WritableKeyPath<TrackMix, Float>, WritableKeyPath<SongTrack, Float?>)] = [
             (\.pan, \.pan), (\.lowDB, \.lowDB), (\.midDB, \.midDB), (\.highDB, \.highDB),
             (\.compression, \.compression), (\.gate, \.gate), (\.ambience, \.ambience), (\.reverb, \.reverb),
+            (\.makeUpDB, \.makeUpDB), (\.ratio, \.ratio), (\.attackMS, \.attackMS), (\.releaseMS, \.releaseMS),
         ]
 
         public static func override(for key: WritableKeyPath<TrackMix, Float>) -> WritableKeyPath<SongTrack, Float?>? {
@@ -281,6 +286,7 @@ extension Session.SongTrack {
         case gainDB = "gain_db", start, end, pan, lowDB = "low_db", midDB = "mid_db", highDB = "high_db"
         case compression, gate, ambience, reverb, mute
         case advancedEQ = "advanced_eq", eqBands = "eq_bands"
+        case makeUpDB = "make_up_db", ratio, attackMS = "attack_ms", releaseMS = "release_ms"
     }
 
     public init(from decoder: Decoder) throws {
@@ -293,6 +299,11 @@ extension Session.SongTrack {
         midDB = try c.decodeIfPresent(Float.self, forKey: .midDB)
         highDB = try c.decodeIfPresent(Float.self, forKey: .highDB)
         compression = try c.decodeIfPresent(Float.self, forKey: .compression)
+        // Saved before make-up gain was its own setting: the knob's, with the song's compression.
+        makeUpDB = try c.decodeIfPresent(Float.self, forKey: .makeUpDB) ?? compression.map(DynamicsSettings.makeUp(for:))
+        ratio = try c.decodeIfPresent(Float.self, forKey: .ratio)
+        attackMS = try c.decodeIfPresent(Float.self, forKey: .attackMS)
+        releaseMS = try c.decodeIfPresent(Float.self, forKey: .releaseMS)
         gate = try c.decodeIfPresent(Float.self, forKey: .gate)
         ambience = try c.decodeIfPresent(Float.self, forKey: .ambience)
         reverb = try c.decodeIfPresent(Float.self, forKey: .reverb)

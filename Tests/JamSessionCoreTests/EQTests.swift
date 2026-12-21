@@ -83,10 +83,25 @@ private func measuredGain(_ bands: [EQBand], at f: Double, rate: Double = 48000)
 }
 
 @Test func compressionIsLikeGarageBands() {
-    let off = DynamicsSettings(compression: 0, gate: 0), half = DynamicsSettings(compression: 0.5, gate: 0)
-    let full = DynamicsSettings(compression: 1, gate: 0)
+    func knob(_ a: Float) -> DynamicsSettings {
+        var m = TrackMix(); m.compression = a; m.makeUpDB = DynamicsSettings.makeUp(for: a); return DynamicsSettings(m)
+    }
+    let off = knob(0), half = knob(0.5), full = knob(1)
     #expect(off.bypassed && off.makeUp == 0)
     #expect(half.threshold == -20 && abs(half.makeUp - 1) < 0.001)
     #expect(full.threshold == -40 && abs(full.makeUp - 6) < 0.001)
     #expect(full.attack == 0.023 && abs(full.headRoom - 36.5) < 0.1)
+}
+
+@Test func compressorDetailsAreSettings() throws {
+    // The head room for a ratio, from the measured fit.
+    #expect(abs(DynamicsSettings.headRoom(ratio: 1.8, threshold: -20) - 20.7) < 0.1)
+    #expect(abs(DynamicsSettings.headRoom(ratio: 4, threshold: -40) - 14.7) < 0.1)
+    #expect(DynamicsSettings.headRoom(ratio: 1.2, threshold: -40) == 40)   // the unit's most
+    // Make-up gain saved before it was a setting: the knob's, in the session and in songs.
+    let old = #"{"tracks": {"a": {"compression": 0.5}}, "id": "x", "name": "x", "start": 0, "end": 10}"#
+    let song = try JSONDecoder().decode(Session.Song.self, from: Data(old.utf8))
+    #expect(abs((song.tracks["a"]?.makeUpDB ?? 0) - 1) < 0.001)
+    let mix = try JSONDecoder().decode(TrackMix.self, from: Data(#"{"compression": 1}"#.utf8))
+    #expect(abs(mix.makeUpDB - 6) < 0.001 && mix.ratio == 1.8 && mix.attackMS == 23)
 }

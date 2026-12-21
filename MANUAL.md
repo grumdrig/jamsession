@@ -160,17 +160,21 @@ setting). Knobs and sliders change as you drag, and a whole drag is one undo ste
   down to −40 dB at about 1.8:1 (Apple's compressor has no ratio setting, so
   it's a head room that averages that: gentler just over the threshold,
   firmer near 0 dB), 23 ms attack, and make-up gain of 0 dB at none, +1 dB
-  halfway (a −20 dB threshold) and +6 dB at the most. While playing, a light
-  by its name is lit while it's turning the track down.
+  halfway (a −20 dB threshold) and +6 dB at the most. While playing, a red
+  arc drawn over the knob's blue one shows how far it's turning the track
+  down (the whole way round is 20 dB).
 - **Noise gate**: silences the track when it's quiet (hum, bleed); turned
-  up, it closes at louder levels, up to −30 dB. Its light is lit while it's
-  closed (silencing the track).
-- **Dynamics details**: the ⋯ in the Compression knob's corner pops up what
-  the two knobs set (the compressor's threshold, head room, attack, release
-  and make-up gain; the gate's threshold and expansion) and, while playing,
-  the level going in (with both thresholds marked) and how much the track's
-  being turned down. It stays open while you turn the knobs; its ✕, Esc, the
-  ⋯ again, or selecting another track closes it.
+  up, it closes at louder levels, up to −30 dB. Its arc turns yellow while
+  it's closed (silencing the track).
+- **Dynamics details**: the ⋯ in the Compression knob's corner pops up the
+  compressor's and gate's settings, each with a small slider: threshold,
+  ratio (Apple's head room, shown alongside), attack, release, make-up gain;
+  the gate's "closes below" (its expansion follows its knob). Moving the
+  Threshold slider moves the Compression knob but leaves make-up gain alone;
+  turning the knob again sets both as usual. While playing it also shows the
+  level going in (both thresholds marked) and the attenuation. It stays open
+  while you turn the knobs; its ✕, Esc, the ⋯ again, or selecting another
+  track closes it.
 - **Ambience** and **reverb** (under Sends): sends to two shared rooms, chosen in
   Session Settings (small room to cathedral).
 - **Master level** (in the transport bar), and a peak limiter so the mix never clips.

@@ -239,6 +239,10 @@ struct Knob: View {
     let reset: () -> Void
     /// Shows the value above the knob while dragging (when it isn't shown beside it).
     var bubble = true
+    /// While playing: a meter drawn over the arc from its start (0…1 of it; the
+    /// compressor's attenuation), and whether to light the arc yellow (the gate's closed).
+    var meter: (() -> Float?)? = nil
+    var flash: (() -> Bool)? = nil
     @State private var last: CGFloat?
     static let arcWidth: CGFloat = 5
     static let travel: CGFloat = 150   // points of drag from one end to the other
@@ -268,6 +272,10 @@ struct Knob: View {
             Arc(from: from, to: a)
                 .stroke(tint, style: StrokeStyle(lineWidth: Self.arcWidth, lineCap: .butt))
                 .padding(inset)
+            if meter != nil || flash != nil {
+                KnobLive(controller: controller, from: from, to: a, meter: meter, flash: flash)
+                    .padding(inset)
+            }
             if let marker {   // the session's value
                 Capsule().fill(Color.primary.opacity(0.8))
                     .frame(width: 1.5, height: Self.arcWidth + 2)
@@ -340,14 +348,13 @@ struct LabeledKnob: View {
     let actionName: String
     let format: (Float) -> String
     let reset: () -> Void
-    /// A light beside the label, lit while this returns true (checked while playing).
-    var activity: (() -> Bool)?
-    var activityHelp = ""
+    /// While playing: a meter over the knob's arc, and lighting the arc (see Knob).
+    var meter: (() -> Float?)?
+    var flash: (() -> Bool)?
 
     var body: some View {
         VStack(spacing: 2) {
             HStack(spacing: 3) {
-                if let activity { ActivityLight(controller: controller, active: activity).help(activityHelp) }
                 Text(label).font(.caption)
                     .foregroundStyle(overridden ? Color.accentColor : .primary)
                     .fontWeight(overridden ? .semibold : .regular)
@@ -355,7 +362,7 @@ struct LabeledKnob: View {
             }
             Knob(controller: controller, value: $value, range: range, centered: centered,
                  tint: overridden ? .orange : .accentColor, marker: marker, size: 38,
-                 actionName: actionName, format: format, reset: reset, bubble: false)
+                 actionName: actionName, format: format, reset: reset, bubble: false, meter: meter, flash: flash)
             HStack(spacing: 2) {
                 Text(format(value)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                 if overridden {
@@ -367,6 +374,31 @@ struct LabeledKnob: View {
             .frame(height: 14)
         }
         .frame(minWidth: 64)
+    }
+}
+
+/// A knob's live arcs while playing (see Knob's `meter` and `flash`).
+struct KnobLive: View {
+    @ObservedObject var controller: SessionController
+    let from: Double, to: Double
+    let meter: (() -> Float?)?
+    let flash: (() -> Bool)?
+    @State private var hold = ActivityLight.Hold()
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: !controller.isPlaying)) { context in
+            ZStack {
+                if let flash, controller.isPlaying, hold.update(flash(), at: context.date) {
+                    Knob.Arc(from: from, to: to)
+                        .stroke(Color.yellow, style: StrokeStyle(lineWidth: Knob.arcWidth, lineCap: .butt))
+                }
+                if let f = meter?(), controller.isPlaying, f > 0.005 {
+                    Knob.Arc(from: -Knob.sweep, to: -Knob.sweep + 2 * Knob.sweep * Double(min(1, f)))
+                        .stroke(Color.red.opacity(0.9), style: StrokeStyle(lineWidth: Knob.arcWidth, lineCap: .butt))
+                }
+            }
+        }
+        .allowsHitTesting(false)
     }
 }
 
