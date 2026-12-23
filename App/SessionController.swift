@@ -515,21 +515,29 @@ final class SessionController: ObservableObject {
     /// Renames a track. Its instrument, if it was guessed from the old name, stays.
     func renameTrack(_ i: Int, to name: String) {
         let name = name.trimmingCharacters(in: .whitespaces)
-        guard !name.isEmpty, session.tracks.indices.contains(i), session.tracks[i].name != name else { return }
+        guard !name.isEmpty, session.tracks.indices.contains(i),
+              withPartner(i).contains(where: { session.tracks[$0].name != name }) else { return }
         modify("Rename Track") { s in
-            s.tracks[i].instrument = s.tracks[i].shownInstrument
-            s.tracks[i].name = name
+            for t in withPartner(i) {   // a stereo pair: both halves
+                s.tracks[t].instrument = s.tracks[t].shownInstrument
+                s.tracks[t].name = name
+            }
         }
     }
 
-    /// Moves a track to a new place among the tracks (before the track now at `index`).
+    /// Moves a track (with its stereo partner) to a new place among the
+    /// tracks (before the track now at `index`; not between a pair's halves).
     func moveTrack(_ id: String, to index: Int) {
         guard let from = session.tracks.firstIndex(where: { $0.id == id }) else { return }
-        let to = index > from ? index - 1 : index
-        guard to != from, session.tracks.indices.contains(to) || to == session.tracks.count else { return }
+        let moving = withPartner(from)
+        var index = index
+        if let p = session.partner(index), p == index - 1 { index -= 1 }   // before a pair: its upper half
+        guard !moving.contains(index), index != moving.last! + 1 else { return }
         modify("Move Track") { s in
-            let t = s.tracks.remove(at: from)
-            s.tracks.insert(t, at: min(to, s.tracks.count))
+            let before = index < s.tracks.count ? s.tracks[index].id : nil
+            let ts = moving.reversed().map { s.tracks.remove(at: $0) }.reversed()
+            let at = before.flatMap { b in s.tracks.firstIndex { $0.id == b } } ?? s.tracks.count
+            s.tracks.insert(contentsOf: ts, at: at)
         }
     }
 
@@ -568,7 +576,7 @@ final class SessionController: ObservableObject {
     /// Changes a setting during a drag (see beginContinuousEdit). A stereo
     /// pair's other half follows, except in level.
     func setValue(track ti: Int, _ key: WritableKeyPath<TrackMix, Float>, _ value: Float) {
-        let pair = Session.linkedSetting(key) ? withPartner(ti) : [ti]
+        let pair = settingTracks(ti, key)
         if let si = editingSongIndex {
             let id = session.songs[si].id
             update { s in for t in pair { s.setSongValue(song: id, track: t, key, value) } }
@@ -579,6 +587,12 @@ final class SessionController: ObservableObject {
 
     /// Track ti and its stereo partner, if it's linked (in track order).
     func withPartner(_ ti: Int) -> [Int] { ([ti] + (session.partner(ti).map { [$0] } ?? [])).sorted() }
+
+    /// The tracks a setting of track ti is on: a stereo pair's level and pan
+    /// (balance) are its upper track's; its other settings are both halves'.
+    func settingTracks(_ ti: Int, _ key: WritableKeyPath<TrackMix, Float>) -> [Int] {
+        Session.linkedSetting(key) ? withPartner(ti) : [withPartner(ti)[0]]
+    }
 
     // MARK: - EQ
 
@@ -671,7 +685,7 @@ final class SessionController: ObservableObject {
     /// Whether the song in song view has its own value for the setting.
     func overrides(track ti: Int, _ key: WritableKeyPath<TrackMix, Float>) -> Bool {
         guard let si = editingSongIndex else { return false }
-        return session.songOverrides(song: si, track: ti, key)
+        return session.songOverrides(song: si, track: settingTracks(ti, key)[0], key)
     }
 
     /// The Compression knob (during a drag): the threshold, and the make-up
@@ -701,10 +715,10 @@ final class SessionController: ObservableObject {
     func resetValue(track ti: Int, _ key: WritableKeyPath<TrackMix, Float>) {
         if let si = editingSongIndex {
             let id = session.songs[si].id
-            let pair = Session.linkedSetting(key) ? withPartner(ti) : [ti]
+            let pair = settingTracks(ti, key)
             modify("Use Session Setting") { s in for t in pair { s.resetSongValue(song: id, track: t, key) } }
         } else {
-            let pair = Session.linkedSetting(key) ? withPartner(ti) : [ti]
+            let pair = settingTracks(ti, key)
             modify("Reset") { s in for t in pair { s.tracks[t].mix[keyPath: key] = TrackMix()[keyPath: key] } }
         }
     }

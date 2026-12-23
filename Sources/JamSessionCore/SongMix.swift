@@ -16,6 +16,9 @@ public struct MixPlan: Sendable, Equatable {
     public var spans: [Span] = []
     /// Per track: times (seconds) when it's trimmed out of a song.
     public var silences: [[Range<Double>]] = []
+    /// Stereo pairs (track indexes): the upper's level and pan are the
+    /// pair's level and balance (`resolved` makes them each half's).
+    public var pairs: [Session.Pair] = []
 
     public init(spans: [Span] = [], silences: [[Range<Double>]] = []) {
         self.spans = spans; self.silences = silences
@@ -35,13 +38,25 @@ public struct MixPlan: Sendable, Equatable {
 
     /// The track mixes to use at time t: each track's level plus the song's offset.
     public func mixes(_ base: [TrackMix], at t: Double) -> [TrackMix] {
-        guard let i = spanIndex(at: t) else { return base }
+        guard let i = spanIndex(at: t) else { return resolved(base) }
         return mixes(base, span: i)
     }
 
     public func mixes(_ base: [TrackMix], span i: Int) -> [TrackMix] {
         let t = spans[i].tracks
-        return base.indices.map { k in k < t.count ? t[k].mix(over: base[k]) : base[k] }
+        return resolved(base.indices.map { k in k < t.count ? t[k].mix(over: base[k]) : base[k] })
+    }
+
+    /// The mixes as played: each stereo pair's level and balance (on its
+    /// upper track) made into its halves' levels, panned hard left and right.
+    public func resolved(_ mixes: [TrackMix]) -> [TrackMix] {
+        var m = mixes
+        for p in pairs where p.upper < m.count && p.lower < m.count {
+            let level = m[p.upper].gainDB, b = m[p.upper].pan
+            m[p.upper].gainDB = level + Session.balanceDB(b, right: false); m[p.upper].pan = -1
+            m[p.lower].gainDB = level + Session.balanceDB(b, right: true); m[p.lower].pan = 1
+        }
+        return m
     }
 
     /// Times between start and end where the level changes.
@@ -82,6 +97,7 @@ extension Session {
             MixPlan.Span(start: span.lowerBound, end: span.upperBound,
                          tracks: tracks.map { song.tracks[$0.id] ?? SongTrack() })
         }
+        plan.pairs = pairs
         plan.silences = tracks.map { track in
             var out: [Range<Double>] = []
             for (i, s) in songs.enumerated() {

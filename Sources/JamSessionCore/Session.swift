@@ -24,7 +24,8 @@ public struct Session: Codable, Sendable, Equatable {
     /// Whether the window shows the song list (restored when it's opened).
     public var showSongList: Bool?
 
-    public static let currentFormat = 1
+    /// 2: a stereo pair's level and balance are its upper track's level and pan.
+    public static let currentFormat = 2
 
     /// The album's title (and, without the characters folders can't have, its folder's name).
     public var albumTitle: String { title.flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 } ?? name }
@@ -197,6 +198,15 @@ extension Session {
         songs = try c.decodeIfPresent([Song].self, forKey: .songs) ?? []
         showSongList = try c.decodeIfPresent(Bool.self, forKey: .showSongList)
         convertLegacyEQ()
+        if format < 2 {   // stereo pairs had each half's level, panned hard left and right
+            for id in pairs.map({ tracks[$0.upper].id }) {   // (moving tracks changes the indexes)
+                guard let u = tracks.firstIndex(where: { $0.id == id }), let l = partner(u), l > u else { continue }
+                // Next to each other, the upper first.
+                if l != u + 1 { let t = tracks.remove(at: l); tracks.insert(t, at: u + 1) }
+                pairUp(u, u + 1)
+            }
+            format = Session.currentFormat
+        }
     }
 
     /// Saved when the EQ knobs were a separate 3-band EQ (and the 8-band EQ
@@ -244,34 +254,94 @@ extension Session {
         return tracks.firstIndex { $0.id == id && $0.link == tracks[ti].id }
     }
 
-    /// Links tracks a and b as a stereo pair (unlinking them from any others).
-    /// b takes a's effects, sends and mute; each keeps its level. The upper
-    /// one is panned hard left, the lower hard right, in every song.
+    /// Links tracks a and b as a stereo pair (unlinking them from any others):
+    /// b takes a's effects, sends and mute, and the lower one moves to just
+    /// below the upper. The pair has one level and a balance (see `Pair`),
+    /// set so each half sounds as it did, panned hard left and right.
     public mutating func link(_ a: Int, _ b: Int) {
         guard a != b, tracks.indices.contains(a), tracks.indices.contains(b) else { return }
         unlink(a); unlink(b)
-        tracks[a].link = tracks[b].id
-        tracks[b].link = tracks[a].id
+        let ida = tracks[a].id, idb = tracks[b].id
+        tracks[a].link = idb
+        tracks[b].link = ida
         let gain = tracks[b].mix.gainDB
         tracks[b].mix = tracks[a].mix
         tracks[b].mix.gainDB = gain
-        tracks[min(a, b)].mix.pan = -1
-        tracks[max(a, b)].mix.pan = 1
+        // Next to each other, the upper first.
+        let (u, l) = (min(a, b), max(a, b))
+        if l != u + 1 { let t = tracks.remove(at: l); tracks.insert(t, at: u + 1) }
+        pairUp(u, u + 1)
+    }
+
+    /// A newly linked pair (u above l), from each half's level (in the
+    /// session and each song) to the pair's level and balance on u.
+    /// `mixesPaired`: the session's already are (only the songs' are each half's).
+    mutating func pairUp(_ u: Int, _ l: Int, mixesPaired: Bool = false) {
+        let uid = tracks[u].id, lid = tracks[l].id
+        var gu = tracks[u].mix.gainDB, gl = tracks[l].mix.gainDB
+        if mixesPaired {
+            let level = tracks[u].mix.gainDB, b = tracks[u].mix.pan
+            gu = level + Self.balanceDB(b, right: false); gl = level + Self.balanceDB(b, right: true)
+        }
+        let (level, balance) = Self.pairLevel(left: gu, right: gl)
+        tracks[u].mix.gainDB = level; tracks[u].mix.pan = balance
+        tracks[l].mix.gainDB = 0; tracks[l].mix.pan = 0
         for i in songs.indices {
-            for id in [tracks[a].id, tracks[b].id] {
-                if var t = songs[i].tracks[id], t.pan != nil { t.pan = nil; songs[i].setTrack(id, t) }
-            }
+            var su = songs[i].tracks[uid] ?? SongTrack(), sl = songs[i].tracks[lid] ?? SongTrack()
+            let (sLevel, sBalance) = Self.pairLevel(left: gu + su.gainDB, right: gl + sl.gainDB)
+            su.gainDB = sLevel - level
+            su.pan = abs(sBalance - balance) < 0.0005 ? nil : sBalance
+            sl.gainDB = 0; sl.pan = nil
+            songs[i].setTrack(uid, su); songs[i].setTrack(lid, sl)
         }
     }
 
-    /// Whether a setting is shared by a stereo pair's halves (all but level and pan).
+    /// Whether a setting is shared by a stereo pair's halves (all but level
+    /// and pan, which are the pair's level and balance, on its upper track).
     public static func linkedSetting(_ key: WritableKeyPath<TrackMix, Float>) -> Bool {
         key != \TrackMix.gainDB && key != \TrackMix.pan
     }
 
+    /// Unlinks a stereo pair: each half keeps the level it had in the pair
+    /// (in the session and each song), panned hard left or right.
     public mutating func unlink(_ ti: Int) {
-        if let p = partner(ti) { tracks[p].link = nil }
-        if tracks.indices.contains(ti) { tracks[ti].link = nil }
+        guard tracks.indices.contains(ti) else { return }
+        guard let p = partner(ti) else { tracks[ti].link = nil; return }
+        let u = min(ti, p), l = max(ti, p), uid = tracks[u].id, lid = tracks[l].id
+        let level = tracks[u].mix.gainDB, b = tracks[u].mix.pan
+        let gu = level + Self.balanceDB(b, right: false), gl = level + Self.balanceDB(b, right: true)
+        tracks[u].mix.gainDB = gu; tracks[u].mix.pan = -1
+        tracks[l].mix.gainDB = gl; tracks[l].mix.pan = 1
+        for i in songs.indices {
+            var su = songs[i].tracks[uid] ?? SongTrack(), sl = songs[i].tracks[lid] ?? SongTrack()
+            let sb = su.pan ?? b, sLevel = level + su.gainDB
+            su.gainDB = sLevel + Self.balanceDB(sb, right: false) - gu
+            sl.gainDB = sLevel + Self.balanceDB(sb, right: true) - gl
+            su.pan = nil; sl.pan = nil
+            songs[i].setTrack(uid, su); songs[i].setTrack(lid, sl)
+        }
+        tracks[u].link = nil; tracks[l].link = nil
+    }
+
+    /// A stereo pair's tracks (indexes): the upper's level and pan are the
+    /// pair's level and balance; the lower's aren't used.
+    public struct Pair: Sendable, Equatable { public var upper, lower: Int }
+    public var pairs: [Pair] {
+        tracks.indices.compactMap { i in partner(i).flatMap { $0 > i ? Pair(upper: i, lower: $0) : nil } }
+    }
+
+    /// A half of a pair's level (dB) at a balance (-1 left ... 1 right): both
+    /// full in the middle; toward one side, the other half fades out, to silent.
+    public static func balanceDB(_ b: Float, right: Bool) -> Float {
+        let f = right ? min(1, 1 + b) : min(1, 1 - b)
+        return f <= 0.0001 ? -96 : 20 * log10(f)
+    }
+
+    /// The level and balance that give a pair's halves these levels (dB).
+    public static func pairLevel(left gl: Float, right gr: Float) -> (level: Float, balance: Float) {
+        if gl < gr { return (gr, 1 - pow(10, (gl - gr) / 20)) }
+        if gr < gl { return (gl, -(1 - pow(10, (gr - gl) / 20))) }
+        return (gl, 0)
     }
 }
 

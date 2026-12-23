@@ -18,8 +18,13 @@ struct TrackHeaders: View {
                 .frame(height: TimelineNSView.songHeight)
             VStack(spacing: 0) {
                 ForEach(Array(document.session.tracks.enumerated()), id: \.element.id) { i, track in
-                    TrackHeader(controller: controller, track: track, index: i, mix: controller.mix(track: i))
-                        .frame(height: TimelineNSView.trackHeight)
+                    // A stereo pair: one header across both its tracks.
+                    let lower = document.session.partner(i).flatMap { $0 == i + 1 ? $0 : nil }
+                    if document.session.partner(i) != i - 1 || i == 0 {
+                        TrackHeader(controller: controller, track: track, index: i, lower: lower,
+                                    mix: controller.mix(track: i))
+                            .frame(height: TimelineNSView.trackHeight * (lower == nil ? 1 : 2))
+                    }
                     if controller.editorAfterIndex == i {
                         Color.clear.frame(height: TimelineNSView.editorHeight)   // under the track editor
                     }
@@ -90,6 +95,8 @@ struct TrackHeader: View {
     @ObservedObject var controller: SessionController
     let track: Session.Track
     let index: Int
+    /// A stereo pair's lower half (this is its upper): one header for both.
+    var lower: Int? = nil
     let mix: TrackMix
     @State private var dragging = false        // the level slider
     @State private var resetLevel = false      // it was double-clicked
@@ -97,6 +104,14 @@ struct TrackHeader: View {
 
     static let knobSize: CGFloat = 28
     var selected: Bool { controller.isSelected(track: track.id) }
+    var indices: [Int] { [index] + (lower.map { [$0] } ?? []) }
+    /// "keys L + keys R", or for a pair whose halves share a name, it once.
+    var name: String {
+        guard let lower else { return track.name }
+        let other = controller.session.tracks[lower].name
+        return other == track.name ? track.name : "\(track.name) + \(other)"
+    }
+    var hasAudio: Bool { indices.contains { controller.hasAudio(track: $0) } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
@@ -112,11 +127,11 @@ struct TrackHeader: View {
                 }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                 .help("Instrument")
-                EditableName(name: track.name, font: .callout.weight(.medium),
+                EditableName(name: name, font: .callout.weight(.medium),
                              help: "Double-click to rename",
                              singleClick: { controller.toggleTrack(track.id) }) { controller.renameTrack(index, to: $0) }
             }
-            if !controller.hasAudio(track: index) {
+            if !hasAudio {
                 Text("No audio in this song").font(.caption).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .help("Silent in this song")
@@ -157,15 +172,7 @@ struct TrackHeader: View {
                             .fixedSize()
                     }
                 }
-                if let p = controller.session.partner(index) {   // in the knob's place: panned hard left or right
-                    HStack(spacing: 1) {
-                        Image(systemName: "link")
-                        Text(p > index ? "L" : "R").fontWeight(.semibold)
-                    }
-                    .font(.caption2).foregroundStyle(.secondary)
-                    .frame(width: Self.knobSize, height: 20)
-                    .help("Stereo pair with \(controller.session.tracks[p].name)")
-                } else {
+                do {   // a stereo pair's: its balance (all the way to one side silences the other half)
                     let overridden = controller.overrides(track: index, \.pan)
                     Knob(controller: controller,
                          value: Binding(get: { mix.pan }, set: { controller.setValue(track: index, \.pan, $0) }),
@@ -174,10 +181,10 @@ struct TrackHeader: View {
                          size: Self.knobSize, actionName: "Change \(track.name) Pan", format: Knob.panText,
                          reset: { controller.resetValue(track: index, \.pan) })
                         .frame(height: 20)   // the arc can reach over the rows above and below
-                        .help("Pan " + Knob.panText(mix.pan))
+                        .help((lower == nil ? "Pan " : "Balance ") + Knob.panText(mix.pan))
                 }
             }
-            MeterBar(controller: controller, track: index)
+            ForEach(indices, id: \.self) { MeterBar(controller: controller, track: $0) }
             }
         }
         .padding(.horizontal, 8)
@@ -185,7 +192,7 @@ struct TrackHeader: View {
         .frame(maxHeight: .infinity)
         .modifier(SelectedHeaderStyle(selected: selected))
         .overlay(alignment: .bottom) {   // none above the track editor: one with it
-            if controller.editorAfterIndex != index { Divider() }
+            if controller.editorAfterIndex != indices.last { Divider() }
         }
         .overlay(alignment: dropEdge) {
             if dropTarget { Rectangle().fill(Color.accentColor).frame(height: 3) }
@@ -196,7 +203,7 @@ struct TrackHeader: View {
         .onTapGesture {   // not the second click of a double-click (renaming)
             if (NSApp.currentEvent?.clickCount ?? 1) < 2 { controller.toggleTrack(track.id) }
         }
-        .opacity(mix.mute || !controller.hasAudio(track: index) ? 0.55 : 1)
+        .opacity(mix.mute || !hasAudio ? 0.55 : 1)
         .contextMenu {
             if controller.session.partner(index) != nil {
                 Button("Unlink Stereo Pair") { controller.unlinkTrack(index) }
@@ -213,7 +220,7 @@ struct TrackHeader: View {
         .onDrop(of: [.plainText], isTargeted: $dropTarget) { _ in
             guard let id = controller.draggingTrackID, id != track.id,
                   let from = controller.session.tracks.firstIndex(where: { $0.id == id }) else { return false }
-            controller.moveTrack(id, to: from < index ? index + 1 : index)   // takes this track's place
+            controller.moveTrack(id, to: from < index ? indices.last! + 1 : index)   // takes this track's (or pair's) place
             controller.draggingTrackID = nil
             return true
         }

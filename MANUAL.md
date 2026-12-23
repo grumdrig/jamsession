@@ -80,7 +80,8 @@ From the top:
   level, pan knob, meter) and its waveform, under the time ruler. Turn the
   pan knob by dragging up (right) or down (left); double-click it to centre
   it (in a song, to the session's pan). While turning, it shows L or R 1–90
-  (90: hard left or right). A stereo pair has a link icon and L or R there instead.
+  (90: hard left or right). A stereo pair has one header across its two
+  tracks (see Stereo pairs).
 - **Track editor**: the selected track's settings open below it (below
   both halves of a stereo pair), across the window (see below).
 - The **song list** is a sidebar, hidden at first (the sidebar button, or
@@ -131,8 +132,8 @@ session's.
 
 ⓘ in a song's title pops up its number, name and length (with Confirm for
 a guessed name), **Suggest Levels** for it, and where it was last published
-(with Show in Finder). Rename a song by double-clicking its name in the
-title (or Song > Rename Song, ⌘R).
+(with Show in Finder). Rename a song with the pencil after its name in the
+title (the playhead stays put), or Song > Rename Song (⌘R).
 
 ### The track editor
 
@@ -221,12 +222,20 @@ selected track is a washed-out yellow.
 Track > Link as Stereo Pair, or Control-click a track's header, pairs the
 selected track with the one below it (the last track: the one above), e.g.
 room mics left and right. The other track takes this one's effects and sends; the
-upper one is panned hard left and the lower hard right, and pan isn't shown
-for them. Both headers show a link icon with L or R where the pan knob would be, and selecting either selects both:
-the track editor (below the lower one) shows "mic L + mic R"; each half
-keeps its own level, in its header, to balance them. Every other setting, the EQ,
-mute, solo and trims are the same for both, in the session and in songs.
-Track > Unlink Stereo Pair (or the header's menu) separates them again.
+upper one is panned hard left and the lower hard right, and the lower one
+moves up to sit just below the upper. The pair has one header across both
+its tracks: one name ("mic L + mic R", or just "mics" if both are called
+that; renaming it renames both), one mute and one solo button, one level
+slider for both, and a **balance** knob in the pan knob's place: in the
+middle both halves are at the level; turned toward one side, the other half
+gets quieter, until all the way over it's silent. Under them, both halves'
+meters. Linking keeps each half sounding as it did (the level and balance
+are set from their levels). Every other setting, the EQ, mute, solo and
+trims are the same for both, in the session and in songs; dragging the
+header moves both.
+Track > Unlink Stereo Pair (or the header's menu) separates them again,
+each keeping the level it had in the pair. Sessions saved before pairs had
+one level open with each half's level made into the level and balance.
 
 ## Songs
 
@@ -238,9 +247,8 @@ Track > Unlink Stereo Pair (or the header's menu) separates them again.
   is used; Add is disabled if there's none.
 - **Split** at the playhead (⌘T), **Merge with Next** (⌘J), **Delete** (the
   Delete key).
-- **Names**: rename with a double-click on a song's name in its title (when
-  it's wide enough to show its whole name), or Song > Rename Song (⌘R, the
-  active song).
+- **Names**: rename with the pencil after a song's name in its title (when
+  there's room for it), or Song > Rename Song (⌘R, the active song).
   Guessed names show in italics with "?"; Confirm (⌘K) accepts one.
 - **Identify Song** (🔍, or Song > Identify Song) compares the song with the
   band's known songs and lists the closest, with how alike they are (green:

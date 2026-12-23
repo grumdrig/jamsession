@@ -82,8 +82,15 @@ written to the MP3 as `TXXX:soundmound_id`; the site keys plays and votes
 by it, so republishing keeps them. A song's per-track `SongTrack`: a level
 offset on the session level, optional replacements for the other settings,
 a mute, and start/end trims. A track's `link` is its stereo partner's ID
-(on both; `Session.partner`, `linkedSetting`: level and pan aren't shared;
-linking pans upper/lower hard left/right); band mixes keep it as an index.
+(on both; `Session.partner`, `pairs`; the lower half sits just below the
+upper). Format 2: a pair's level and balance are its upper track's
+`gain_db` and `pan` (in songs too; the lower's aren't used, `linkedSetting`);
+`MixPlan.resolved` makes them each half's level, panned hard left/right
+(`balanceDB`: the far side fades to silent). `link`/`unlink`/`pairUp` convert
+between that and each half's level (session and songs), keeping the sound;
+format-1 files (and format-1 band mixes, on `apply`) are converted with
+`pairUp`. Band mixes keep the link as an index. Suggest Levels gives a pair
+the mean of its halves' offsets.
 `eq_bands`, the track's eight EQ bands (written only once used; nil: flat);
 the EQ knobs (`lowDB`, `midDB`, `highDB`) are computed: the gains of bands
 2, 4, 6 (`TrackMix.eqKnobs`; in a song, a knob sets the song's `eq_bands`).

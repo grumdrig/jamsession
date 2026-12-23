@@ -249,8 +249,19 @@ func peak(_ url: URL, from a: Double, to b: Double) throws -> Float {
     s.tracks[0].mix.highDB = -6; s.tracks[0].mix.pan = 0.3; s.tracks[1].mix.gainDB = 2
     s.link(0, 1)
     #expect(s.partner(0) == 1 && s.partner(1) == 0 && s.partner(2) == nil)
-    #expect(s.tracks[1].mix.highDB == -6 && s.tracks[1].mix.gainDB == 2)
-    #expect(s.tracks[0].mix.pan == -1 && s.tracks[1].mix.pan == 1)
+    #expect(s.tracks[1].mix.highDB == -6)
+    // One level and a balance, on the upper half, that keep each half as it was (0 dB and +2 dB).
+    #expect(s.tracks[0].mix.gainDB == 2 && s.tracks[1].mix.gainDB == 0 && s.tracks[0].mix.pan > 0)
+    var played = s.mixPlan(duration: 10).resolved(s.tracks.map(\.mix))
+    #expect(abs(played[0].gainDB) < 0.01 && abs(played[1].gainDB - 2) < 0.01)
+    #expect(played[0].pan == -1 && played[1].pan == 1)
+    // Balanced all the way right, the left half is silent; in the middle, both at the level.
+    s.tracks[0].mix.pan = 1
+    played = s.mixPlan(duration: 10).resolved(s.tracks.map(\.mix))
+    #expect(played[0].gainDB <= -90 && played[1].gainDB == 2)
+    s.tracks[0].mix.pan = 0
+    played = s.mixPlan(duration: 10).resolved(s.tracks.map(\.mix))
+    #expect(played[0].gainDB == 2 && played[1].gainDB == 2)
     #expect(Session.linkedSetting(\.highDB) && !Session.linkedSetting(\.gainDB) && !Session.linkedSetting(\.pan))
     // Saved in a band mix, and linked again when it's applied.
     var t = Session(name: "y", date: "2025-01-02")
@@ -259,8 +270,29 @@ func peak(_ url: URL, from a: Double, to b: Double) throws -> Float {
     #expect(t.tracks.map(\.name) == ["mic L", "mic R", "bass"] && t.partner(0) == 1)
     let data = try JSONEncoder().encode(s)
     #expect(try JSONDecoder().decode(Session.self, from: data).partner(1) == 0)
+    s.tracks[0].mix.pan = 0.5   // unlinked, each keeps its level in the pair
     s.unlink(1)
     #expect(s.partner(0) == nil && s.tracks[0].link == nil)
+    #expect(abs(s.tracks[0].mix.gainDB - (2 + 20 * log10(0.5))) < 0.01 && s.tracks[1].mix.gainDB == 2)
+    #expect(s.tracks[0].mix.pan == -1 && s.tracks[1].mix.pan == 1)
+}
+
+@Test func oldStereoPairsKeepTheirLevels() throws {
+    // Saved with each half's level (and a song turning one half up): one level and a balance now.
+    let json = """
+    {"name": "x", "date": "2025-01-01",
+     "tracks": [{"id": "a", "name": "keys L", "link": "b", "mix": {"gain_db": -3, "pan": -1}},
+                {"id": "c", "name": "bass"},
+                {"id": "b", "name": "keys R", "link": "a", "mix": {"gain_db": 1, "pan": 1}}],
+     "songs": [{"id": "s0", "name": "A", "start": 0, "end": 10, "tracks": {"a": {"gain_db": 4}}}]}
+    """
+    let s = try SessionPackage.decode(Data(json.utf8))
+    #expect(s.tracks.map(\.name) == ["keys L", "keys R", "bass"] && s.partner(0) == 1)
+    let base = s.mixPlan(duration: 20).resolved(s.tracks.map(\.mix))
+    #expect(abs(base[0].gainDB + 3) < 0.01 && abs(base[1].gainDB - 1) < 0.01)
+    let song = s.mixPlan(duration: 20).mixes(s.tracks.map(\.mix), at: 5)
+    #expect(abs(song[0].gainDB - 1) < 0.01 && abs(song[1].gainDB - 1) < 0.01)
+    #expect(try SessionPackage.decode(SessionPackage.encode(s)) == s)
 }
 
 @Test func songsCanHaveTheirOwnEightBandEQ() throws {

@@ -412,17 +412,6 @@ final class TimelineNSView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
     }
 
     /// Where a song's name is drawn in its title.
-    private func nameRect(_ s: Session.Song) -> NSRect {
-        let r = songRect(s), size = songTitle(s).size()
-        return NSRect(x: r.minX + 2, y: r.minY, width: min(r.width - 4, size.width + 8), height: Self.lineHeight + 4)
-    }
-
-    /// Whether the song is wide enough in the view that its name leaves room
-    /// to spare, so double-clicking the name renames it rather than zooming.
-    private func nameFits(_ s: Session.Song) -> Bool {
-        songRect(s).width - (songTitle(s).size().width + 12) >= 40
-    }
-
     // MARK: renaming a song in place
 
     private var nameEditor: NSTextField?
@@ -504,6 +493,7 @@ final class TimelineNSView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
     /// fingerprint light in the middle and the fade-out slider at the right.
     private struct TitleLayout {
         var name: NSPoint
+        var edit: NSRect?
         var identify: NSRect?
         var info: NSRect?
         var length: NSRect?
@@ -517,7 +507,7 @@ final class TimelineNSView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
 
     private static let smallFont = NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .medium)
 
-    /// Line one: the name, Identify, the song's info (its pop-up), and the
+    /// Line one: the name, rename (a pencil), Identify, the song's info (its pop-up), and the
     /// length at the right. Line two: "In [slider] 1.0s" at the left, "Out
     /// [slider] 1.0s" at the right. In the middle, the album-export light
     /// (line one) above the fingerprint light (line two), labelled if
@@ -526,7 +516,7 @@ final class TimelineNSView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
         let r = songRect(s), top = r.minY + 2
         var l = TitleLayout(name: NSPoint(x: r.minX + 6, y: top))
         var x = r.minX + 6 + songTitle(s).size().width + 4
-        for path in [\TitleLayout.identify, \TitleLayout.info] where x + 18 <= r.maxX - 4 {
+        for path in [\TitleLayout.edit, \TitleLayout.identify, \TitleLayout.info] where x + 18 <= r.maxX - 4 {
             l[keyPath: path] = NSRect(x: x, y: top, width: 18, height: Self.lineHeight)
             x += 20
         }
@@ -579,6 +569,7 @@ final class TimelineNSView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
             drawSymbol("waveform.badge.magnifyingglass", in: rect, size: 12,
                        color: busy ? ink.withAlphaComponent(0.3) : ink)
         }
+        if let rect = l.edit { drawSymbol("pencil", in: rect, size: 12, color: ink) }
         if let rect = l.info { drawSymbol("info.circle", in: rect, size: 12, color: ink) }
         if let rect = l.length {
             NSAttributedString(string: clock(s.length), attributes: [.font: Self.smallFont, .foregroundColor: ink])
@@ -650,7 +641,7 @@ final class TimelineNSView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
                  from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
     }
 
-    private enum TitleControl { case identify, info, share, fingerprint, fadeIn, fadeOut }
+    private enum TitleControl { case edit, identify, info, share, fingerprint, fadeIn, fadeOut }
 
     /// The control in a song's title at a point, if any.
     private func titleControl(at p: NSPoint) -> (id: String, control: TitleControl)? {
@@ -658,7 +649,7 @@ final class TimelineNSView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
         let t = time(p.x)
         for s in c.session.songs where s.start - 1 <= t && t <= s.end + 1 {
             let l = titleLayout(s)
-            for (rect, control) in [(l.identify, TitleControl.identify), (l.info, .info), (l.share, .share), (l.fingerprint, .fingerprint),
+            for (rect, control) in [(l.edit, TitleControl.edit), (l.identify, .identify), (l.info, .info), (l.share, .share), (l.fingerprint, .fingerprint),
                                     (l.fadeIn, .fadeIn), (l.fadeOut, .fadeOut)] {
                 // The sliders take clicks a little around them.
                 let hit = (control == .fadeIn || control == .fadeOut) ? rect?.insetBy(dx: -4, dy: -2) : rect
@@ -780,6 +771,7 @@ final class TimelineNSView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
                 let song = c.session.songs[i]
                 drag = .none
                 switch control {
+                case .edit: beginRename(id)   // the playhead stays put
                 case .identify:   // the matches pop up from it (showIdentified)
                     c.identifySong(id)
                 case .info:
@@ -804,10 +796,7 @@ final class TimelineNSView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
                 drag = .edge(id: id, isStart: isStart)
             } else if let i = c.session.songIndex(at: t) {
                 let song = c.session.songs[i]
-                if event.clickCount == 2 && nameRect(song).contains(p) && nameFits(song) {
-                    beginRename(song.id)             // double-click a song's name to rename it
-                    drag = .none
-                } else if event.clickCount == 2 {
+                if event.clickCount == 2 {
                     drag = .none                     // the first click did it all
                 } else {
                     drag = .pan(startX: event.locationInWindow.x, startScroll: visibleRect.minX,
