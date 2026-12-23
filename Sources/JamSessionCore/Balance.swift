@@ -121,16 +121,9 @@ extension Session {
         }
         let adj = Balance.balance(levels: levels, names: tracks.map(\.name),
                                   usable: songs.map { $0.share || $0.fingerprint })
-        var adj2 = adj
-        for p in pairs {   // a stereo pair has one level (on its upper half): between its halves'
-            for s in songs.indices {
-                adj2[p.upper][s] = (adj[p.upper][s] + adj[p.lower][s]) / 2
-                adj2[p.lower][s] = 0
-            }
-        }
         var out: [String: [String: Float]] = [:]
         for (s, song) in songs.enumerated() {
-            out[song.id] = Dictionary(uniqueKeysWithValues: tracks.indices.map { (tracks[$0].id, adj2[$0][s]) })
+            out[song.id] = Dictionary(uniqueKeysWithValues: tracks.indices.map { (tracks[$0].id, adj[$0][s]) })
         }
         return out
     }

@@ -91,7 +91,7 @@ public final class Player {
         let span = plan.spanIndex(at: position)
         if span == appliedSpan && appliedSpan != nil { return }
         appliedSpan = span
-        let m = span.map { plan.mixes(mixes, span: $0) } ?? plan.resolved(mixes)
+        let m = span.map { plan.mixes(mixes, span: $0) } ?? mixes
         for (i, mix) in m.enumerated() where i < graph.trackCount { graph.apply(mix, track: i) }
     }
 

@@ -589,9 +589,56 @@ final class SessionController: ObservableObject {
     func withPartner(_ ti: Int) -> [Int] { ([ti] + (session.partner(ti).map { [$0] } ?? [])).sorted() }
 
     /// The tracks a setting of track ti is on: a stereo pair's level and pan
-    /// (balance) are its upper track's; its other settings are both halves'.
+    /// are each half's own; its other settings are both halves'.
     func settingTracks(_ ti: Int, _ key: WritableKeyPath<TrackMix, Float>) -> [Int] {
-        Session.linkedSetting(key) ? withPartner(ti) : [withPartner(ti)[0]]
+        Session.linkedSetting(key) ? withPartner(ti) : [ti]
+    }
+
+    // MARK: - Stereo pairs: one level slider and a balance knob, setting each half's own level
+
+    /// A pair's (upper u, lower l) levels as one level and a balance: as
+    /// shown (in a song, the song's), or the session's.
+    func pairLevel(_ u: Int, _ l: Int, sessions: Bool = false) -> (level: Float, balance: Float) {
+        let mu = sessions ? session.tracks[u].mix : mix(track: u), ml = sessions ? session.tracks[l].mix : mix(track: l)
+        return Session.pairLevel(left: mu.gainDB, right: ml.gainDB)
+    }
+
+    /// Sets both halves' levels (during a drag) for a level and balance.
+    func setPairLevel(_ u: Int, _ l: Int, level: Float? = nil, balance: Float? = nil) {
+        let now = pairLevel(u, l)
+        let lv = level ?? now.level, b = balance ?? now.balance
+        setValue(track: u, \.gainDB, Session.pairHalf(level: lv, balance: b, right: false))
+        setValue(track: l, \.gainDB, Session.pairHalf(level: lv, balance: b, right: true))
+    }
+
+    /// Double-clicking the pair's level: in a song, both halves back to the
+    /// session's levels; else the level to 0 dB, keeping the balance.
+    func resetPairLevel(_ u: Int, _ l: Int) {
+        if let si = editingSongIndex {
+            let id = session.songs[si].id
+            modify("Use Session Setting") { s in for t in [u, l] { s.resetSongValue(song: id, track: t, \.gainDB) } }
+        } else {
+            let b = pairLevel(u, l).balance
+            modify("Reset") { s in
+                s.tracks[u].mix.gainDB = Session.pairHalf(level: 0, balance: b, right: false)
+                s.tracks[l].mix.gainDB = Session.pairHalf(level: 0, balance: b, right: true)
+            }
+        }
+    }
+
+    /// Double-clicking the balance: in a song, back to the session's balance
+    /// (keeping the song's level); else centred.
+    func resetPairBalance(_ u: Int, _ l: Int) {
+        let b = editingSongIndex != nil ? pairLevel(u, l, sessions: true).balance : 0
+        beginContinuousEdit()
+        setPairLevel(u, l, balance: b)
+        endContinuousEdit(editingSongIndex != nil ? "Use Session Setting" : "Reset")
+    }
+
+    /// In a song: whether it has its own levels for the pair, or its own balance.
+    func overridesPairLevel(_ u: Int, _ l: Int) -> Bool { overrides(track: u, \.gainDB) || overrides(track: l, \.gainDB) }
+    func overridesPairBalance(_ u: Int, _ l: Int) -> Bool {
+        editingSongIndex != nil && abs(pairLevel(u, l).balance - pairLevel(u, l, sessions: true).balance) > 0.001
     }
 
     // MARK: - EQ
@@ -928,7 +975,7 @@ final class SessionController: ObservableObject {
                 togglePlay()
                 var log: [String] = []
                 for b in [Float(0), -1, 0, 1, 0.5] {
-                    beginContinuousEdit(); setValue(track: ti, \.pan, b); endContinuousEdit("Balance")
+                    beginContinuousEdit(); setPairLevel(halves[0], halves[1], balance: b); endContinuousEdit("Balance")
                     try? await Task.sleep(for: .seconds(1.5))
                     log.append(String(format: "balance %+.1f: ", b)
                                + halves.map { String(format: "%.4f", meterLevel($0)) }.joined(separator: ", "))

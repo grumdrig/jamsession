@@ -15,8 +15,7 @@ public struct BandMix: Codable, Sendable, Equatable {
         public var link: Int? = nil     // the other half of its stereo pair (an index in tracks)
     }
 
-    /// 2: a stereo pair's level and balance are its upper track's level and pan.
-    public var format = 2
+    public var format = 1
     public var tracks: [Track] = []
     public var master = MasterMix()
     public var saved: Date?
@@ -178,10 +177,6 @@ extension Session {
                   partner(i) != j else { continue }
             unlink(i); unlink(j)
             tracks[i].link = b; tracks[j].link = a
-            // Next to each other, the upper first; then one level and balance.
-            let (upper, lower) = (min(i, j), max(i, j))
-            if lower != upper + 1 { let t = tracks.remove(at: lower); tracks.insert(t, at: upper + 1) }
-            pairUp(upper, upper + 1, mixesPaired: band.format >= 2)
         }
         master = band.master
         return used.count

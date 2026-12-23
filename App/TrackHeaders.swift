@@ -113,6 +113,19 @@ struct TrackHeader: View {
     }
     var hasAudio: Bool { indices.contains { controller.hasAudio(track: $0) } }
 
+    // The level slider: a stereo pair's sets both halves' own levels (see SessionController.pairLevel).
+    var level: Float { lower.map { controller.pairLevel(index, $0).level } ?? mix.gainDB }
+    var sessionLevel: Float { lower.map { controller.pairLevel(index, $0, sessions: true).level } ?? track.mix.gainDB }
+    var levelOverridden: Bool {
+        lower.map { controller.overridesPairLevel(index, $0) } ?? controller.overrides(track: index, \.gainDB)
+    }
+    func setLevel(_ v: Float) {
+        if let lower { controller.setPairLevel(index, lower, level: v) } else { controller.setValue(track: index, \.gainDB, v) }
+    }
+    func resetLevelValue() {
+        if let lower { controller.resetPairLevel(index, lower) } else { controller.resetValue(track: index, \.gainDB) }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 4) {
@@ -144,7 +157,7 @@ struct TrackHeader: View {
                                           set: { _ in controller.toggleSolo(track.id) }))
                     .toggleStyle(.button).controlSize(.mini)
                     .help("Solo")
-                Slider(value: Binding(get: { mix.gainDB }, set: { controller.setValue(track: index, \.gainDB, $0) }),
+                Slider(value: Binding(get: { level }, set: { setLevel($0) }),
                        in: -36...12) { editing in
                     dragging = editing
                     if editing {
@@ -152,19 +165,19 @@ struct TrackHeader: View {
                         resetLevel = (NSApp.currentEvent?.clickCount ?? 1) >= 2
                         controller.beginContinuousEdit()
                     } else {
-                        controller.endContinuousEdit("Change \(track.name) Level")
-                        if resetLevel { controller.resetValue(track: index, \.gainDB); resetLevel = false }
+                        controller.endContinuousEdit("Change \(name) Level")
+                        if resetLevel { resetLevelValue(); resetLevel = false }
                     }
                 }
                 .controlSize(.mini)
-                .tint(controller.overrides(track: index, \.gainDB) ? .orange : nil)
+                .tint(levelOverridden ? .orange : nil)
                 .overlay(alignment: .bottomLeading) {   // overriding a song: a tick at the session's level
-                    if controller.songEditing { SliderTick(fraction: CGFloat((track.mix.gainDB + 36) / 48)) }
+                    if controller.songEditing { SliderTick(fraction: CGFloat((sessionLevel + 36) / 48)) }
                 }
-                .help(String(format: "Level %+.1f dB", mix.gainDB))
+                .help(String(format: "Level %+.1f dB", level))
                 .overlay(alignment: .topTrailing) {
                     if dragging {
-                        Text(String(format: "%+.1f dB", mix.gainDB))
+                        Text(String(format: "%+.1f dB", level))
                             .font(.caption2.monospacedDigit().weight(.medium))
                             .padding(.horizontal, 5).padding(.vertical, 1)
                             .background(.regularMaterial, in: Capsule())
@@ -172,7 +185,27 @@ struct TrackHeader: View {
                             .fixedSize()
                     }
                 }
-                do {   // a stereo pair's: its balance (all the way to one side silences the other half)
+                if let lower {   // a stereo pair: its balance (all the way to one side silences the other half)
+                    let b = controller.pairLevel(index, lower).balance
+                    Knob(controller: controller,
+                         value: Binding(get: { controller.pairLevel(index, lower).balance },
+                                        set: { controller.setPairLevel(index, lower, balance: $0) }),
+                         range: -1...1, centered: true,
+                         tint: controller.overridesPairBalance(index, lower) ? .orange : .accentColor,
+                         marker: controller.songEditing ? controller.pairLevel(index, lower, sessions: true).balance : nil,
+                         size: Self.knobSize, actionName: "Change \(name) Balance", format: Knob.panText,
+                         reset: { controller.resetPairBalance(index, lower) })
+                        .frame(height: 20)   // the arc can reach over the rows above and below
+                        .help("Balance " + Knob.panText(b))
+                } else if let p = controller.session.partner(index) {   // a pair's half on its own: panned hard
+                    HStack(spacing: 1) {
+                        Image(systemName: "link")
+                        Text(p > index ? "L" : "R").fontWeight(.semibold)
+                    }
+                    .font(.caption2).foregroundStyle(.secondary)
+                    .frame(width: Self.knobSize, height: 20)
+                    .help("Stereo pair with \(controller.session.tracks[p].name)")
+                } else {
                     let overridden = controller.overrides(track: index, \.pan)
                     Knob(controller: controller,
                          value: Binding(get: { mix.pan }, set: { controller.setValue(track: index, \.pan, $0) }),
@@ -181,7 +214,7 @@ struct TrackHeader: View {
                          size: Self.knobSize, actionName: "Change \(track.name) Pan", format: Knob.panText,
                          reset: { controller.resetValue(track: index, \.pan) })
                         .frame(height: 20)   // the arc can reach over the rows above and below
-                        .help((lower == nil ? "Pan " : "Balance ") + Knob.panText(mix.pan))
+                        .help("Pan " + Knob.panText(mix.pan))
                 }
             }
             ForEach(indices, id: \.self) { MeterBar(controller: controller, track: $0) }

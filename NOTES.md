@@ -82,17 +82,13 @@ written to the MP3 as `TXXX:soundmound_id`; the site keys plays and votes
 by it, so republishing keeps them. A song's per-track `SongTrack`: a level
 offset on the session level, optional replacements for the other settings,
 a mute, and start/end trims. A track's `link` is its stereo partner's ID
-(on both; `Session.partner`, `pairs`; the lower half sits just below the
-upper). Format 2: a pair's level and balance are its upper track's
-`gain_db` and `pan` (in songs too; the lower's aren't used, `linkedSetting`);
-`MixPlan.resolved` makes them each half's level, panned hard left/right
-(`balanceDB`: the far side fades to silent). `link`/`unlink`/`pairUp` convert
-between that and each half's level (session and songs), keeping the sound;
-format-1 files (and format-1 band mixes, on `apply`) are converted with
-`pairUp`. `pairUp` makes a song's two level offsets one (their mean) with no song
-balance, so the session's balance holds in every song (a song balance
-override there silently beat the session's knob). Band mixes keep the link as an index. Suggest Levels gives a pair
-the mean of its halves' offsets.
+(on both; `Session.partner`, `linkedSetting`: level and pan aren't shared;
+linking pans upper/lower hard left/right and puts the lower just below the
+upper); band mixes keep it as an index. Each half keeps its own level: the
+pair's header only shows and sets them as one level and a balance
+(`Session.pairLevel`/`pairHalf`, `SessionController.setPairLevel`), a UI
+change, not a storage one (an attempt to store a pair's level and balance
+instead was reverted: the user wants the storage per track).
 `eq_bands`, the track's eight EQ bands (written only once used; nil: flat);
 the EQ knobs (`lowDB`, `midDB`, `highDB`) are computed: the gains of bands
 2, 4, 6 (`TrackMix.eqKnobs`; in a song, a knob sets the song's `eq_bands`).

@@ -226,16 +226,16 @@ upper one is panned hard left and the lower hard right, and the lower one
 moves up to sit just below the upper. The pair has one header across both
 its tracks: one name ("mic L + mic R", or just "mics" if both are called
 that; renaming it renames both), one mute and one solo button, one level
-slider for both, and a **balance** knob in the pan knob's place: in the
-middle both halves are at the level; turned toward one side, the other half
-gets quieter, until all the way over it's silent. Under them, both halves'
-meters. Linking keeps each half sounding as it did (the level and balance
-are set from their levels). Every other setting, the EQ, mute, solo and
-trims are the same for both, in the session and in songs; dragging the
-header moves both.
-Track > Unlink Stereo Pair (or the header's menu) separates them again,
-each keeping the level it had in the pair. Sessions saved before pairs had
-one level open with each half's level made into the level and balance.
+slider for both, and a **balance** knob in the pan knob's place. Each half
+keeps its own level; the slider shows the louder half's and moves both
+together, and the balance shows how far the other is below it: in the
+middle both are at the level; turned toward one side, the other half gets
+quieter, until all the way over it's silent. Double-click the slider for
+0 dB (keeping the balance), the knob to centre it (in a song, both back to
+the session's). Under them, both halves' meters. Every other setting, the
+EQ, mute, solo and trims are the same for both, in the session and in
+songs; dragging the header moves both.
+Track > Unlink Stereo Pair (or the header's menu) separates them again.
 
 ## Songs
 
