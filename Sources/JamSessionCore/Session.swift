@@ -273,9 +273,11 @@ extension Session {
         pairUp(u, u + 1)
     }
 
-    /// A newly linked pair (u above l), from each half's level (in the
-    /// session and each song) to the pair's level and balance on u.
-    /// `mixesPaired`: the session's already are (only the songs' are each half's).
+    /// A newly linked pair (u above l), from each half's level to the pair's
+    /// level and balance on u. In each song, the halves' level offsets become
+    /// one, between them (as Suggest Levels gives a pair), so the session's
+    /// balance holds in every song. `mixesPaired`: the session's already are
+    /// (only the songs' are each half's).
     mutating func pairUp(_ u: Int, _ l: Int, mixesPaired: Bool = false) {
         let uid = tracks[u].id, lid = tracks[l].id
         var gu = tracks[u].mix.gainDB, gl = tracks[l].mix.gainDB
@@ -288,9 +290,8 @@ extension Session {
         tracks[l].mix.gainDB = 0; tracks[l].mix.pan = 0
         for i in songs.indices {
             var su = songs[i].tracks[uid] ?? SongTrack(), sl = songs[i].tracks[lid] ?? SongTrack()
-            let (sLevel, sBalance) = Self.pairLevel(left: gu + su.gainDB, right: gl + sl.gainDB)
-            su.gainDB = sLevel - level
-            su.pan = abs(sBalance - balance) < 0.0005 ? nil : sBalance
+            su.gainDB = (su.gainDB + sl.gainDB) / 2
+            su.pan = nil
             sl.gainDB = 0; sl.pan = nil
             songs[i].setTrack(uid, su); songs[i].setTrack(lid, sl)
         }

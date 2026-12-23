@@ -89,7 +89,9 @@ upper). Format 2: a pair's level and balance are its upper track's
 (`balanceDB`: the far side fades to silent). `link`/`unlink`/`pairUp` convert
 between that and each half's level (session and songs), keeping the sound;
 format-1 files (and format-1 band mixes, on `apply`) are converted with
-`pairUp`. Band mixes keep the link as an index. Suggest Levels gives a pair
+`pairUp`. `pairUp` makes a song's two level offsets one (their mean) with no song
+balance, so the session's balance holds in every song (a song balance
+override there silently beat the session's knob). Band mixes keep the link as an index. Suggest Levels gives a pair
 the mean of its halves' offsets.
 `eq_bands`, the track's eight EQ bands (written only once used; nil: flat);
 the EQ knobs (`lowDB`, `midDB`, `highDB`) are computed: the gains of bands
@@ -187,7 +189,7 @@ this Xcode's actool kept only two of its sizes):
 - Test options: `-testSelect <song number>` (playhead to its start, making it
   active), `-testOverride YES` (Song override on), `-testSongView YES` (zoom to
   it), `-testZoom <pts/s>`, `-testTime <s>`, `-testTrack <track id>`,
-  `-testSolo <track id>`, `-testEQDetails YES` (opens the selected track's EQ details), `-testEQBand <n>` (selects a band in them), `-testSessionSettings YES`,
+  `-testSolo <track id>`, `-testEQDetails YES` (opens the selected track's EQ details), `-testBalance YES` (with `-testTrack` a stereo pair's half: plays, turns its balance left/centre/right, writes each half's meter level to `.balance.txt`), `-testEQBand <n>` (selects a band in them), `-testSessionSettings YES`,
   `-testDynamicsDetails YES` (with `-testTrack`: opens it, turns compression
   to 60% with the knob, then the Threshold slider to −32 dB (make-up should
   stay), writes `.dynamics.txt`; `-testPlay YES` plays too), `-testPublish YES`,

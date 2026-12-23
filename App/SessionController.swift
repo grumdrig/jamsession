@@ -918,6 +918,25 @@ final class SessionController: ObservableObject {
         guard let path = UserDefaults.standard.string(forKey: "testSnapshot") else { return }
         if UserDefaults.standard.bool(forKey: "testPublish") { showPublish = true }   // -testPublish YES
         if UserDefaults.standard.bool(forKey: "testSessionSettings") { showSessionSettings = true }   // -testSessionSettings YES
+        // -testBalance YES (with -testTrack, a stereo pair's half): plays, turns its balance
+        // left, centre and right, and writes each half's meter level to .balance.txt.
+        if UserDefaults.standard.bool(forKey: "testBalance") {
+            Task {
+                try? await Task.sleep(for: .seconds(1.5))
+                guard let ti = selectedTrackIndex else { return }
+                let halves = withPartner(ti)
+                togglePlay()
+                var log: [String] = []
+                for b in [Float(0), -1, 0, 1, 0.5] {
+                    beginContinuousEdit(); setValue(track: ti, \.pan, b); endContinuousEdit("Balance")
+                    try? await Task.sleep(for: .seconds(1.5))
+                    log.append(String(format: "balance %+.1f: ", b)
+                               + halves.map { String(format: "%.4f", meterLevel($0)) }.joined(separator: ", "))
+                }
+                togglePlay()
+                try? log.joined(separator: "\n").write(to: URL(filePath: path + ".balance.txt"), atomically: true, encoding: .utf8)
+            }
+        }
         if UserDefaults.standard.bool(forKey: "testEQDetails") {   // -testEQDetails YES: the selected track's EQ details
             Task { try? await Task.sleep(for: .seconds(1.5)); advancedEQOpen = true }
         }

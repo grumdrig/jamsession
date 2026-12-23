@@ -290,8 +290,10 @@ func peak(_ url: URL, from a: Double, to b: Double) throws -> Float {
     #expect(s.tracks.map(\.name) == ["keys L", "keys R", "bass"] && s.partner(0) == 1)
     let base = s.mixPlan(duration: 20).resolved(s.tracks.map(\.mix))
     #expect(abs(base[0].gainDB + 3) < 0.01 && abs(base[1].gainDB - 1) < 0.01)
+    // The song's offsets (+4 dB and none) become one, between them, under the session's balance.
+    #expect(s.songs[0].tracks["a"]?.gainDB == 2 && s.songs[0].tracks["a"]?.pan == nil && s.songs[0].tracks["b"] == nil)
     let song = s.mixPlan(duration: 20).mixes(s.tracks.map(\.mix), at: 5)
-    #expect(abs(song[0].gainDB - 1) < 0.01 && abs(song[1].gainDB - 1) < 0.01)
+    #expect(abs(song[0].gainDB + 1) < 0.01 && abs(song[1].gainDB - 3) < 0.01)
     #expect(try SessionPackage.decode(SessionPackage.encode(s)) == s)
 }
 
